@@ -6091,6 +6091,3932 @@
         "profit factor OOS < 1.1 (0.8832)"
       ],
       "registered_at": "2026-11-28T14:28:00.854410+00:00"
+    },
+    {
+      "version": "v6-hunter",
+      "created_at": "2026-11-28T15:56:56.717915+00:00",
+      "entry_tf": "H1",
+      "scan_tfs": [
+        "M5",
+        "M15",
+        "H1"
+      ],
+      "kind": "hunter",
+      "symbols": [
+        "EURUSD",
+        "GBPUSD",
+        "USDJPY",
+        "AUDUSD",
+        "USDCAD",
+        "USDCHF",
+        "EURJPY",
+        "GBPJPY",
+        "XAUUSD"
+      ],
+      "capital": 10000.0,
+      "is_period": [
+        "2023-02-01 23:00:00+00:00",
+        "2024-10-31 16:29:18+00:00"
+      ],
+      "oos_period": [
+        "2024-10-31 16:29:18+00:00",
+        "2025-07-31 23:59:00+00:00"
+      ],
+      "data_end": "2026-02-28T23:59:59+00:00",
+      "oos_metrics": {
+        "n_trades": 55,
+        "net_profit": -842.65,
+        "return_pct": -8.4265,
+        "win_rate": 0.2545,
+        "profit_factor": 0.6384,
+        "expectancy": -15.3208,
+        "expectancy_r": -0.2341,
+        "avg_win": 106.2618,
+        "avg_loss": -56.8369,
+        "best": 272.2335,
+        "worst": -134.07,
+        "max_drawdown": 1048.72,
+        "max_drawdown_pct": 10.2755,
+        "max_consecutive_losses": 6,
+        "sharpe_r_daily": -4.908,
+        "by_strategy": {
+          "breakout": {
+            "n": 3,
+            "net": 184.18,
+            "win_rate": 0.6667,
+            "profit_factor": 4.6403,
+            "expectancy_r": 0.4979
+          },
+          "london_breakout": {
+            "n": 6,
+            "net": -91.87,
+            "win_rate": 0.5,
+            "profit_factor": 0.6735,
+            "expectancy_r": -0.1742
+          },
+          "momentum": {
+            "n": 2,
+            "net": 133.28,
+            "win_rate": 0.5,
+            "profit_factor": 4.1442,
+            "expectancy_r": 0.3671
+          },
+          "smc_sweep": {
+            "n": 14,
+            "net": -775.05,
+            "win_rate": 0.2143,
+            "profit_factor": 0.0137,
+            "expectancy_r": -0.6793
+          },
+          "trend_pullback": {
+            "n": 5,
+            "net": -168.33,
+            "win_rate": 0.2,
+            "profit_factor": 0.5313,
+            "expectancy_r": -0.1996
+          },
+          "trend_trail": {
+            "n": 25,
+            "net": -124.86,
+            "win_rate": 0.16,
+            "profit_factor": 0.846,
+            "expectancy_r": -0.1419
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 1,
+            "net": -134.07,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -1.0603
+          },
+          "EURJPY": {
+            "n": 12,
+            "net": -458.86,
+            "win_rate": 0.1667,
+            "profit_factor": 0.333,
+            "expectancy_r": -0.5224
+          },
+          "EURUSD": {
+            "n": 4,
+            "net": 70.4,
+            "win_rate": 0.5,
+            "profit_factor": 1.6286,
+            "expectancy_r": -0.0583
+          },
+          "GBPJPY": {
+            "n": 7,
+            "net": -290.76,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -0.9194
+          },
+          "GBPUSD": {
+            "n": 8,
+            "net": 258.38,
+            "win_rate": 0.375,
+            "profit_factor": 2.5431,
+            "expectancy_r": 0.9741
+          },
+          "USDCAD": {
+            "n": 3,
+            "net": -156.08,
+            "win_rate": 0.3333,
+            "profit_factor": 0.0431,
+            "expectancy_r": -0.6629
+          },
+          "USDJPY": {
+            "n": 8,
+            "net": -182.07,
+            "win_rate": 0.375,
+            "profit_factor": 0.3345,
+            "expectancy_r": -0.3112
+          },
+          "XAUUSD": {
+            "n": 12,
+            "net": 50.42,
+            "win_rate": 0.25,
+            "profit_factor": 1.1005,
+            "expectancy_r": -0.1826
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 25,
+            "net": 101.56,
+            "win_rate": 0.4,
+            "profit_factor": 1.1008,
+            "expectancy_r": 0.0382
+          },
+          "M15": {
+            "n": 27,
+            "net": -762.67,
+            "win_rate": 0.1481,
+            "profit_factor": 0.3317,
+            "expectancy_r": -0.4349
+          },
+          "M5": {
+            "n": 3,
+            "net": -181.54,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -0.6959
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 16,
+            "net": -780.79,
+            "win_rate": 0.125,
+            "profit_factor": 0.0047,
+            "expectancy_r": -0.7957
+          },
+          "TRANSITION": {
+            "n": 13,
+            "net": 146.37,
+            "win_rate": 0.4615,
+            "profit_factor": 1.2917,
+            "expectancy_r": 0.1443
+          },
+          "TREND_DOWN": {
+            "n": 15,
+            "net": -12.4,
+            "win_rate": 0.2667,
+            "profit_factor": 0.9782,
+            "expectancy_r": 0.1896
+          },
+          "TREND_UP": {
+            "n": 11,
+            "net": -195.83,
+            "win_rate": 0.1818,
+            "profit_factor": 0.5872,
+            "expectancy_r": -0.4421
+          }
+        }
+      },
+      "oos_equity_curve": [
+        {
+          "t": "2024-11-01T13:31:00+00:00",
+          "equity": 9963.49
+        },
+        {
+          "t": "2024-11-01T20:59:00+00:00",
+          "equity": 9932.31
+        },
+        {
+          "t": "2024-11-04T14:36:00+00:00",
+          "equity": 9886.88
+        },
+        {
+          "t": "2024-11-05T13:37:00+00:00",
+          "equity": 9815.92
+        },
+        {
+          "t": "2024-11-05T14:48:00+00:00",
+          "equity": 9780.85
+        },
+        {
+          "t": "2024-11-05T15:00:00+00:00",
+          "equity": 9681.65
+        },
+        {
+          "t": "2024-11-05T15:01:00+00:00",
+          "equity": 9684.16
+        },
+        {
+          "t": "2024-11-06T03:10:00+00:00",
+          "equity": 9654.28
+        },
+        {
+          "t": "2024-11-06T03:47:00+00:00",
+          "equity": 9557.71
+        },
+        {
+          "t": "2024-11-06T04:16:00+00:00",
+          "equity": 9829.94
+        },
+        {
+          "t": "2024-11-06T08:36:00+00:00",
+          "equity": 9789.23
+        },
+        {
+          "t": "2024-11-07T00:16:00+00:00",
+          "equity": 9790.42
+        },
+        {
+          "t": "2024-11-07T14:40:00+00:00",
+          "equity": 9967.66
+        },
+        {
+          "t": "2024-11-08T03:16:00+00:00",
+          "equity": 9868.82
+        },
+        {
+          "t": "2024-11-08T07:01:00+00:00",
+          "equity": 9780.44
+        },
+        {
+          "t": "2024-11-08T19:56:00+00:00",
+          "equity": 9749.13
+        },
+        {
+          "t": "2024-11-08T21:59:00+00:00",
+          "equity": 9972.64
+        },
+        {
+          "t": "2024-11-11T07:01:00+00:00",
+          "equity": 9933.24
+        },
+        {
+          "t": "2024-11-11T13:16:00+00:00",
+          "equity": 10108.9
+        },
+        {
+          "t": "2024-11-12T00:34:00+00:00",
+          "equity": 10103.45
+        },
+        {
+          "t": "2024-11-12T08:48:00+00:00",
+          "equity": 10206.08
+        },
+        {
+          "t": "2024-11-12T14:01:00+00:00",
+          "equity": 10119.27
+        },
+        {
+          "t": "2024-11-12T20:59:00+00:00",
+          "equity": 10126.0
+        },
+        {
+          "t": "2024-11-12T22:05:00+00:00",
+          "equity": 10057.61
+        },
+        {
+          "t": "2024-11-13T08:33:00+00:00",
+          "equity": 10007.01
+        },
+        {
+          "t": "2024-11-13T13:30:00+00:00",
+          "equity": 9972.48
+        },
+        {
+          "t": "2024-11-13T15:56:00+00:00",
+          "equity": 9942.81
+        },
+        {
+          "t": "2024-11-13T22:04:00+00:00",
+          "equity": 9902.88
+        },
+        {
+          "t": "2024-11-14T09:35:00+00:00",
+          "equity": 10086.7
+        },
+        {
+          "t": "2024-11-14T14:19:00+00:00",
+          "equity": 10017.1
+        },
+        {
+          "t": "2024-11-14T15:40:00+00:00",
+          "equity": 9946.89
+        },
+        {
+          "t": "2024-11-15T06:47:00+00:00",
+          "equity": 9916.88
+        },
+        {
+          "t": "2024-11-15T07:16:00+00:00",
+          "equity": 10004.68
+        },
+        {
+          "t": "2024-11-15T07:27:00+00:00",
+          "equity": 9948.33
+        },
+        {
+          "t": "2024-11-15T21:59:00+00:00",
+          "equity": 9999.29
+        },
+        {
+          "t": "2024-11-18T13:44:00+00:00",
+          "equity": 9956.21
+        },
+        {
+          "t": "2024-11-18T14:35:00+00:00",
+          "equity": 9822.14
+        },
+        {
+          "t": "2024-11-18T14:46:00+00:00",
+          "equity": 9827.69
+        },
+        {
+          "t": "2024-11-20T01:45:00+00:00",
+          "equity": 9796.04
+        },
+        {
+          "t": "2024-11-20T07:08:00+00:00",
+          "equity": 9709.44
+        },
+        {
+          "t": "2024-11-20T10:22:00+00:00",
+          "equity": 9631.71
+        },
+        {
+          "t": "2024-11-20T10:50:00+00:00",
+          "equity": 9638.74
+        },
+        {
+          "t": "2024-11-20T15:07:00+00:00",
+          "equity": 9633.51
+        },
+        {
+          "t": "2024-11-21T14:52:00+00:00",
+          "equity": 9553.53
+        },
+        {
+          "t": "2024-11-21T17:49:00+00:00",
+          "equity": 9521.94
+        },
+        {
+          "t": "2024-11-21T23:57:00+00:00",
+          "equity": 9438.8
+        },
+        {
+          "t": "2024-11-22T00:52:00+00:00",
+          "equity": 9406.95
+        },
+        {
+          "t": "2024-11-22T07:22:00+00:00",
+          "equity": 9374.25
+        },
+        {
+          "t": "2024-11-22T08:20:00+00:00",
+          "equity": 9565.06
+        },
+        {
+          "t": "2024-11-22T09:28:00+00:00",
+          "equity": 9533.93
+        },
+        {
+          "t": "2024-11-22T10:55:00+00:00",
+          "equity": 9491.54
+        },
+        {
+          "t": "2024-11-22T14:12:00+00:00",
+          "equity": 9396.86
+        },
+        {
+          "t": "2024-11-22T14:14:00+00:00",
+          "equity": 9330.41
+        },
+        {
+          "t": "2024-11-25T05:11:00+00:00",
+          "equity": 9253.53
+        },
+        {
+          "t": "2024-11-25T23:43:00+00:00",
+          "equity": 9157.35
+        }
+      ],
+      "oos_sans_timing": {
+        "n_trades": 67,
+        "net_profit": -910.79,
+        "return_pct": -9.1079,
+        "win_rate": 0.3731,
+        "profit_factor": 0.7363,
+        "expectancy": -13.5938,
+        "expectancy_r": -0.1354,
+        "avg_win": 101.7421,
+        "avg_loss": -82.2461,
+        "best": 331.5566,
+        "worst": -106.2,
+        "max_drawdown": 1209.24,
+        "max_drawdown_pct": 11.7419,
+        "max_consecutive_losses": 9,
+        "sharpe_r_daily": -4.3512,
+        "by_strategy": {
+          "breakout": {
+            "n": 5,
+            "net": 139.31,
+            "win_rate": 0.6,
+            "profit_factor": 2.3682,
+            "expectancy_r": 0.3105
+          },
+          "london_breakout": {
+            "n": 12,
+            "net": 89.54,
+            "win_rate": 0.5833,
+            "profit_factor": 1.1796,
+            "expectancy_r": 0.081
+          },
+          "momentum": {
+            "n": 1,
+            "net": -99.12,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -1.0202
+          },
+          "smc_sweep": {
+            "n": 14,
+            "net": -736.08,
+            "win_rate": 0.2857,
+            "profit_factor": 0.1169,
+            "expectancy_r": -0.5406
+          },
+          "trend_pullback": {
+            "n": 5,
+            "net": -344.68,
+            "win_rate": 0.2,
+            "profit_factor": 0.1087,
+            "expectancy_r": -0.7051
+          },
+          "trend_trail": {
+            "n": 30,
+            "net": 40.24,
+            "win_rate": 0.3333,
+            "profit_factor": 1.0262,
+            "expectancy_r": 0.0173
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 3,
+            "net": -97.62,
+            "win_rate": 0.6667,
+            "profit_factor": 0.0808,
+            "expectancy_r": -0.3324
+          },
+          "EURJPY": {
+            "n": 16,
+            "net": -650.77,
+            "win_rate": 0.25,
+            "profit_factor": 0.3623,
+            "expectancy_r": -0.4202
+          },
+          "EURUSD": {
+            "n": 5,
+            "net": 200.0,
+            "win_rate": 0.6,
+            "profit_factor": 2.0318,
+            "expectancy_r": 0.4028
+          },
+          "GBPJPY": {
+            "n": 12,
+            "net": -516.31,
+            "win_rate": 0.25,
+            "profit_factor": 0.2211,
+            "expectancy_r": -0.437
+          },
+          "GBPUSD": {
+            "n": 9,
+            "net": 291.56,
+            "win_rate": 0.4444,
+            "profit_factor": 1.7133,
+            "expectancy_r": 0.3299
+          },
+          "USDCAD": {
+            "n": 3,
+            "net": -128.48,
+            "win_rate": 0.3333,
+            "profit_factor": 0.3615,
+            "expectancy_r": -0.4478
+          },
+          "USDJPY": {
+            "n": 10,
+            "net": -364.47,
+            "win_rate": 0.4,
+            "profit_factor": 0.2459,
+            "expectancy_r": -0.3777
+          },
+          "XAUUSD": {
+            "n": 9,
+            "net": 355.3,
+            "win_rate": 0.4444,
+            "profit_factor": 1.9409,
+            "expectancy_r": 0.448
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 26,
+            "net": 289.66,
+            "win_rate": 0.5,
+            "profit_factor": 1.2664,
+            "expectancy_r": 0.1258
+          },
+          "M15": {
+            "n": 38,
+            "net": -997.35,
+            "win_rate": 0.3158,
+            "profit_factor": 0.5391,
+            "expectancy_r": -0.2693
+          },
+          "M5": {
+            "n": 3,
+            "net": -203.09,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -0.7022
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 19,
+            "net": -720.73,
+            "win_rate": 0.3684,
+            "profit_factor": 0.2367,
+            "expectancy_r": -0.3897
+          },
+          "TRANSITION": {
+            "n": 11,
+            "net": 332.54,
+            "win_rate": 0.5455,
+            "profit_factor": 1.665,
+            "expectancy_r": 0.3415
+          },
+          "TREND_DOWN": {
+            "n": 22,
+            "net": -275.64,
+            "win_rate": 0.2727,
+            "profit_factor": 0.791,
+            "expectancy_r": -0.1337
+          },
+          "TREND_UP": {
+            "n": 15,
+            "net": -246.95,
+            "win_rate": 0.4,
+            "profit_factor": 0.6428,
+            "expectancy_r": -0.1653
+          }
+        }
+      },
+      "walkforward": {
+        "windows": [
+          {
+            "test_start": "2024-02-01",
+            "test_end": "2024-05-01",
+            "trades": 30,
+            "net": -867.22,
+            "profit_factor": 0.3912,
+            "win_rate": 0.3333,
+            "max_dd_pct": 10.0568
+          },
+          {
+            "test_start": "2024-05-01",
+            "test_end": "2024-08-01",
+            "trades": 66,
+            "net": -309.35,
+            "profit_factor": 0.8954,
+            "win_rate": 0.3182,
+            "max_dd_pct": 10.751
+          },
+          {
+            "test_start": "2024-08-01",
+            "test_end": "2024-11-01",
+            "trades": 93,
+            "net": -305.36,
+            "profit_factor": 0.9173,
+            "win_rate": 0.4194,
+            "max_dd_pct": 10.2592
+          },
+          {
+            "test_start": "2024-11-01",
+            "test_end": "2025-02-01",
+            "trades": 24,
+            "net": -1016.62,
+            "profit_factor": 0.1539,
+            "win_rate": 0.2083,
+            "max_dd_pct": 10.1662
+          },
+          {
+            "test_start": "2025-02-01",
+            "test_end": "2025-05-01",
+            "trades": 154,
+            "net": 876.31,
+            "profit_factor": 1.1437,
+            "win_rate": 0.3571,
+            "max_dd_pct": 10.0195
+          },
+          {
+            "test_start": "2025-05-01",
+            "test_end": "2025-08-01",
+            "trades": 64,
+            "net": -708.41,
+            "profit_factor": 0.7296,
+            "win_rate": 0.2812,
+            "max_dd_pct": 10.1306
+          }
+        ],
+        "metrics": {
+          "n_trades": 431,
+          "net_profit": -2330.63,
+          "return_pct": -23.3063,
+          "win_rate": 0.3434,
+          "profit_factor": 0.8705,
+          "expectancy": -5.4075,
+          "expectancy_r": -0.0514,
+          "avg_win": 105.8148,
+          "avg_loss": -63.5732,
+          "best": 868.2988,
+          "worst": -127.3516,
+          "max_drawdown": 2861.88,
+          "max_drawdown_pct": 28.1849,
+          "max_consecutive_losses": 13,
+          "sharpe_r_daily": -0.8561,
+          "by_strategy": {
+            "breakout": {
+              "n": 63,
+              "net": -1557.42,
+              "win_rate": 0.2857,
+              "profit_factor": 0.3545,
+              "expectancy_r": -0.3658
+            },
+            "london_breakout": {
+              "n": 36,
+              "net": -319.14,
+              "win_rate": 0.3611,
+              "profit_factor": 0.8053,
+              "expectancy_r": -0.1901
+            },
+            "mean_reversion": {
+              "n": 1,
+              "net": 154.95,
+              "win_rate": 1.0,
+              "profit_factor": null,
+              "expectancy_r": 1.6275
+            },
+            "momentum": {
+              "n": 14,
+              "net": 519.14,
+              "win_rate": 0.6429,
+              "profit_factor": 2.3537,
+              "expectancy_r": 0.7877
+            },
+            "smc_sweep": {
+              "n": 77,
+              "net": -201.52,
+              "win_rate": 0.4416,
+              "profit_factor": 0.9411,
+              "expectancy_r": -0.0165
+            },
+            "trend_pullback": {
+              "n": 75,
+              "net": -1081.9,
+              "win_rate": 0.4133,
+              "profit_factor": 0.7244,
+              "expectancy_r": -0.1507
+            },
+            "trend_trail": {
+              "n": 165,
+              "net": 155.26,
+              "win_rate": 0.2545,
+              "profit_factor": 1.025,
+              "expectancy_r": 0.0463
+            }
+          },
+          "by_symbol": {
+            "AUDUSD": {
+              "n": 6,
+              "net": 251.97,
+              "win_rate": 0.3333,
+              "profit_factor": 1.9406,
+              "expectancy_r": 0.3993
+            },
+            "EURJPY": {
+              "n": 76,
+              "net": 1164.03,
+              "win_rate": 0.3947,
+              "profit_factor": 1.3679,
+              "expectancy_r": 0.4019
+            },
+            "EURUSD": {
+              "n": 18,
+              "net": -122.04,
+              "win_rate": 0.3333,
+              "profit_factor": 0.784,
+              "expectancy_r": -0.0005
+            },
+            "GBPJPY": {
+              "n": 95,
+              "net": -1052.49,
+              "win_rate": 0.2947,
+              "profit_factor": 0.7013,
+              "expectancy_r": -0.2132
+            },
+            "GBPUSD": {
+              "n": 31,
+              "net": -435.74,
+              "win_rate": 0.2258,
+              "profit_factor": 0.7718,
+              "expectancy_r": -0.0776
+            },
+            "USDCAD": {
+              "n": 12,
+              "net": -768.21,
+              "win_rate": 0.0833,
+              "profit_factor": 0.0006,
+              "expectancy_r": -0.9745
+            },
+            "USDCHF": {
+              "n": 32,
+              "net": -239.17,
+              "win_rate": 0.3125,
+              "profit_factor": 0.797,
+              "expectancy_r": -0.0524
+            },
+            "USDJPY": {
+              "n": 58,
+              "net": -870.45,
+              "win_rate": 0.3276,
+              "profit_factor": 0.6325,
+              "expectancy_r": -0.2553
+            },
+            "XAUUSD": {
+              "n": 103,
+              "net": -258.53,
+              "win_rate": 0.4369,
+              "profit_factor": 0.9391,
+              "expectancy_r": -0.0414
+            }
+          },
+          "by_timeframe": {
+            "H1": {
+              "n": 172,
+              "net": -1297.09,
+              "win_rate": 0.3953,
+              "profit_factor": 0.8299,
+              "expectancy_r": -0.0912
+            },
+            "M15": {
+              "n": 199,
+              "net": -249.1,
+              "win_rate": 0.3015,
+              "profit_factor": 0.9675,
+              "expectancy_r": 0.0076
+            },
+            "M5": {
+              "n": 60,
+              "net": -784.44,
+              "win_rate": 0.3333,
+              "profit_factor": 0.7098,
+              "expectancy_r": -0.1333
+            }
+          },
+          "by_regime": {
+            "RANGE": {
+              "n": 98,
+              "net": 176.33,
+              "win_rate": 0.4286,
+              "profit_factor": 1.0458,
+              "expectancy_r": -0.0157
+            },
+            "TRANSITION": {
+              "n": 120,
+              "net": -2354.64,
+              "win_rate": 0.25,
+              "profit_factor": 0.5459,
+              "expectancy_r": -0.2343
+            },
+            "TREND_DOWN": {
+              "n": 104,
+              "net": 374.12,
+              "win_rate": 0.3269,
+              "profit_factor": 1.0917,
+              "expectancy_r": 0.054
+            },
+            "TREND_UP": {
+              "n": 109,
+              "net": -526.44,
+              "win_rate": 0.3853,
+              "profit_factor": 0.8921,
+              "expectancy_r": 0.0171
+            }
+          }
+        }
+      },
+      "raw_by_tf": [
+        {
+          "strategy": "breakout",
+          "tf": "H1",
+          "size": 1497,
+          "mean": -0.028
+        },
+        {
+          "strategy": "breakout",
+          "tf": "M15",
+          "size": 4712,
+          "mean": -0.149
+        },
+        {
+          "strategy": "breakout",
+          "tf": "M5",
+          "size": 10399,
+          "mean": -0.259
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "H1",
+          "size": 3788,
+          "mean": -0.062
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "M15",
+          "size": 2556,
+          "mean": -0.105
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "M5",
+          "size": 782,
+          "mean": -0.159
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "H1",
+          "size": 299,
+          "mean": -0.159
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "M15",
+          "size": 948,
+          "mean": -0.272
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "M5",
+          "size": 2940,
+          "mean": -0.43
+        },
+        {
+          "strategy": "momentum",
+          "tf": "H1",
+          "size": 294,
+          "mean": 0.038
+        },
+        {
+          "strategy": "momentum",
+          "tf": "M15",
+          "size": 948,
+          "mean": -0.202
+        },
+        {
+          "strategy": "momentum",
+          "tf": "M5",
+          "size": 2826,
+          "mean": -0.319
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "H1",
+          "size": 3,
+          "mean": 1.062
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "M15",
+          "size": 37,
+          "mean": -0.256
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "M5",
+          "size": 247,
+          "mean": -0.388
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "H1",
+          "size": 1686,
+          "mean": -0.067
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "M15",
+          "size": 5855,
+          "mean": -0.112
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "M5",
+          "size": 15195,
+          "mean": -0.239
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "H1",
+          "size": 458,
+          "mean": -0.058
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "M15",
+          "size": 1715,
+          "mean": -0.122
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "M5",
+          "size": 4735,
+          "mean": -0.179
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "H1",
+          "size": 1248,
+          "mean": 0.025
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "M15",
+          "size": 6104,
+          "mean": -0.107
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "M5",
+          "size": 18118,
+          "mean": -0.275
+        }
+      ],
+      "brain_config": {
+        "min_score": 62.0,
+        "min_ev_r": 0.05,
+        "min_trades_cell": 30,
+        "shrink_k": 20.0,
+        "cost_r": 0.0,
+        "conflict_margin": 10.0,
+        "allow_unproven": false,
+        "signal_valid_minutes": 30
+      },
+      "hunter_config": {
+        "min_ev_r": 0.05,
+        "min_score": 60.0,
+        "shrink_k": 20.0,
+        "min_trades_cell": 30,
+        "conflict_margin_r": 0.05,
+        "chase_frac": 0.25,
+        "stretch_atr": 1.2,
+        "spread_wide_mult": 1.6,
+        "expiry_bars": {
+          "M5": 6,
+          "M15": 4,
+          "M30": 3,
+          "H1": 3,
+          "H4": 2
+        },
+        "max_new_per_round": 1
+      },
+      "risk_config": {
+        "risk_per_trade_pct": 1.0,
+        "max_daily_loss_pct": 3.0,
+        "max_weekly_loss_pct": 6.0,
+        "max_drawdown_pct": 10.0,
+        "max_open_positions": 3,
+        "max_total_risk_pct": 3.0,
+        "max_currency_exposure_pct": 2.0,
+        "min_rr": 1.5,
+        "max_spread_pips": {
+          "DEFAULT": 2.5,
+          "XAUUSD": 5.0,
+          "GBPJPY": 4.0,
+          "EURJPY": 3.0
+        },
+        "max_spread_sl_ratio": 0.15,
+        "max_slippage_pips": 1.5,
+        "duplicate_window_min": 60,
+        "min_sl_pips": 5.0,
+        "max_sl_pips": {
+          "DEFAULT": 150.0,
+          "XAUUSD": 600.0,
+          "GBPJPY": 250.0,
+          "EURJPY": 200.0
+        },
+        "min_score": 60.0
+      },
+      "artifacts": "models/v6-hunter",
+      "meta_model_active": false,
+      "duration_s": 194.8,
+      "status": "rejected",
+      "gate": [
+        "espérance OOS non positive (-0.2341)",
+        "profit factor OOS < 1.1 (0.6384)"
+      ],
+      "registered_at": "2026-11-28T15:56:56.720175+00:00"
+    },
+    {
+      "version": "v7-hunter",
+      "created_at": "2026-11-28T16:02:25.783793+00:00",
+      "entry_tf": "H1",
+      "scan_tfs": [
+        "M5",
+        "M15",
+        "H1"
+      ],
+      "kind": "hunter",
+      "symbols": [
+        "EURUSD",
+        "GBPUSD",
+        "USDJPY",
+        "AUDUSD",
+        "USDCAD",
+        "USDCHF",
+        "EURJPY",
+        "GBPJPY",
+        "XAUUSD"
+      ],
+      "capital": 10000.0,
+      "is_period": [
+        "2023-02-01 23:00:00+00:00",
+        "2024-10-31 16:29:18+00:00"
+      ],
+      "oos_period": [
+        "2024-10-31 16:29:18+00:00",
+        "2025-07-31 23:59:00+00:00"
+      ],
+      "data_end": "2026-02-28T23:59:59+00:00",
+      "oos_metrics": {
+        "n_trades": 82,
+        "net_profit": -721.46,
+        "return_pct": -7.2146,
+        "win_rate": 0.3049,
+        "profit_factor": 0.7793,
+        "expectancy": -8.7983,
+        "expectancy_r": -0.2054,
+        "avg_win": 101.8792,
+        "avg_loss": -57.3411,
+        "best": 272.2335,
+        "worst": -137.76,
+        "max_drawdown": 1075.81,
+        "max_drawdown_pct": 10.39,
+        "max_consecutive_losses": 6,
+        "sharpe_r_daily": -4.7486,
+        "by_strategy": {
+          "breakout": {
+            "n": 4,
+            "net": 214.05,
+            "win_rate": 0.75,
+            "profit_factor": 7.9496,
+            "expectancy_r": 0.3736
+          },
+          "london_breakout": {
+            "n": 8,
+            "net": 24.39,
+            "win_rate": 0.5,
+            "profit_factor": 1.0689,
+            "expectancy_r": -0.0131
+          },
+          "momentum": {
+            "n": 4,
+            "net": 128.73,
+            "win_rate": 0.25,
+            "profit_factor": 3.7427,
+            "expectancy_r": 0.1716
+          },
+          "smc_sweep": {
+            "n": 19,
+            "net": -1224.93,
+            "win_rate": 0.1579,
+            "profit_factor": 0.0038,
+            "expectancy_r": -0.7771
+          },
+          "trend_pullback": {
+            "n": 12,
+            "net": 84.71,
+            "win_rate": 0.5833,
+            "profit_factor": 1.1748,
+            "expectancy_r": 0.0802
+          },
+          "trend_trail": {
+            "n": 35,
+            "net": 51.6,
+            "win_rate": 0.2,
+            "profit_factor": 1.046,
+            "expectancy_r": -0.1461
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 2,
+            "net": 50.89,
+            "win_rate": 0.5,
+            "profit_factor": 1.3694,
+            "expectancy_r": 0.4583
+          },
+          "EURJPY": {
+            "n": 20,
+            "net": -563.17,
+            "win_rate": 0.2,
+            "profit_factor": 0.4428,
+            "expectancy_r": -0.5169
+          },
+          "EURUSD": {
+            "n": 6,
+            "net": 358.0,
+            "win_rate": 0.6667,
+            "profit_factor": 4.6532,
+            "expectancy_r": 0.4344
+          },
+          "GBPJPY": {
+            "n": 8,
+            "net": -276.9,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -0.6777
+          },
+          "GBPUSD": {
+            "n": 11,
+            "net": 120.06,
+            "win_rate": 0.2727,
+            "profit_factor": 1.3884,
+            "expectancy_r": 0.4
+          },
+          "USDCAD": {
+            "n": 5,
+            "net": -102.1,
+            "win_rate": 0.6,
+            "profit_factor": 0.3992,
+            "expectancy_r": -0.2759
+          },
+          "USDCHF": {
+            "n": 6,
+            "net": -269.39,
+            "win_rate": 0.3333,
+            "profit_factor": 0.0361,
+            "expectancy_r": -0.5342
+          },
+          "USDJPY": {
+            "n": 10,
+            "net": -469.65,
+            "win_rate": 0.3,
+            "profit_factor": 0.0245,
+            "expectancy_r": -0.6181
+          },
+          "XAUUSD": {
+            "n": 14,
+            "net": 430.79,
+            "win_rate": 0.3571,
+            "profit_factor": 1.853,
+            "expectancy_r": 0.1259
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 39,
+            "net": 408.2,
+            "win_rate": 0.4872,
+            "profit_factor": 1.2947,
+            "expectancy_r": 0.0757
+          },
+          "M15": {
+            "n": 40,
+            "net": -928.92,
+            "win_rate": 0.15,
+            "profit_factor": 0.4479,
+            "expectancy_r": -0.442
+          },
+          "M5": {
+            "n": 3,
+            "net": -200.74,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -0.7031
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 18,
+            "net": -978.06,
+            "win_rate": 0.1111,
+            "profit_factor": 0.0038,
+            "expectancy_r": -0.8242
+          },
+          "TRANSITION": {
+            "n": 17,
+            "net": 275.46,
+            "win_rate": 0.5294,
+            "profit_factor": 1.46,
+            "expectancy_r": 0.1901
+          },
+          "TREND_DOWN": {
+            "n": 32,
+            "net": -86.98,
+            "win_rate": 0.2812,
+            "profit_factor": 0.9219,
+            "expectancy_r": -0.0722
+          },
+          "TREND_UP": {
+            "n": 15,
+            "net": 68.12,
+            "win_rate": 0.3333,
+            "profit_factor": 1.1188,
+            "expectancy_r": -0.195
+          }
+        }
+      },
+      "oos_equity_curve": [
+        {
+          "t": "2024-11-01T13:31:00+00:00",
+          "equity": 9963.49
+        },
+        {
+          "t": "2024-11-01T20:59:00+00:00",
+          "equity": 9932.31
+        },
+        {
+          "t": "2024-11-04T14:36:00+00:00",
+          "equity": 9886.88
+        },
+        {
+          "t": "2024-11-05T04:50:00+00:00",
+          "equity": 9822.95
+        },
+        {
+          "t": "2024-11-05T13:37:00+00:00",
+          "equity": 9753.11
+        },
+        {
+          "t": "2024-11-05T14:48:00+00:00",
+          "equity": 9718.04
+        },
+        {
+          "t": "2024-11-05T15:00:00+00:00",
+          "equity": 9719.91
+        },
+        {
+          "t": "2024-11-05T15:00:00+00:00",
+          "equity": 9625.02
+        },
+        {
+          "t": "2024-11-05T15:01:00+00:00",
+          "equity": 9627.54
+        },
+        {
+          "t": "2024-11-06T03:10:00+00:00",
+          "equity": 9598.72
+        },
+        {
+          "t": "2024-11-06T03:47:00+00:00",
+          "equity": 9502.15
+        },
+        {
+          "t": "2024-11-06T04:16:00+00:00",
+          "equity": 9774.38
+        },
+        {
+          "t": "2024-11-06T08:36:00+00:00",
+          "equity": 9733.67
+        },
+        {
+          "t": "2024-11-07T00:16:00+00:00",
+          "equity": 9734.86
+        },
+        {
+          "t": "2024-11-07T14:40:00+00:00",
+          "equity": 9912.1
+        },
+        {
+          "t": "2024-11-08T03:16:00+00:00",
+          "equity": 9820.32
+        },
+        {
+          "t": "2024-11-08T07:01:00+00:00",
+          "equity": 9731.94
+        },
+        {
+          "t": "2024-11-08T13:40:00+00:00",
+          "equity": 9920.59
+        },
+        {
+          "t": "2024-11-08T19:56:00+00:00",
+          "equity": 9888.48
+        },
+        {
+          "t": "2024-11-08T21:59:00+00:00",
+          "equity": 10111.98
+        },
+        {
+          "t": "2024-11-11T07:01:00+00:00",
+          "equity": 10071.85
+        },
+        {
+          "t": "2024-11-11T13:16:00+00:00",
+          "equity": 10247.52
+        },
+        {
+          "t": "2024-11-12T00:34:00+00:00",
+          "equity": 10241.99
+        },
+        {
+          "t": "2024-11-12T08:48:00+00:00",
+          "equity": 10346.03
+        },
+        {
+          "t": "2024-11-12T14:01:00+00:00",
+          "equity": 10255.45
+        },
+        {
+          "t": "2024-11-12T20:59:00+00:00",
+          "equity": 10262.17
+        },
+        {
+          "t": "2024-11-12T22:05:00+00:00",
+          "equity": 10192.09
+        },
+        {
+          "t": "2024-11-13T13:38:00+00:00",
+          "equity": 10200.21
+        },
+        {
+          "t": "2024-11-13T15:56:00+00:00",
+          "equity": 10170.53
+        },
+        {
+          "t": "2024-11-14T09:35:00+00:00",
+          "equity": 10354.35
+        },
+        {
+          "t": "2024-11-14T14:15:00+00:00",
+          "equity": 10245.42
+        },
+        {
+          "t": "2024-11-14T15:40:00+00:00",
+          "equity": 10175.21
+        },
+        {
+          "t": "2024-11-14T22:00:00+00:00",
+          "equity": 10257.65
+        },
+        {
+          "t": "2024-11-15T06:47:00+00:00",
+          "equity": 10225.88
+        },
+        {
+          "t": "2024-11-15T07:27:00+00:00",
+          "equity": 10169.54
+        },
+        {
+          "t": "2024-11-15T21:59:00+00:00",
+          "equity": 10229.9
+        },
+        {
+          "t": "2024-11-15T21:59:00+00:00",
+          "equity": 10282.82
+        },
+        {
+          "t": "2024-11-18T13:44:00+00:00",
+          "equity": 10238.54
+        },
+        {
+          "t": "2024-11-18T14:35:00+00:00",
+          "equity": 10100.78
+        },
+        {
+          "t": "2024-11-18T14:46:00+00:00",
+          "equity": 10106.58
+        },
+        {
+          "t": "2024-11-19T18:03:00+00:00",
+          "equity": 10088.75
+        },
+        {
+          "t": "2024-11-20T01:45:00+00:00",
+          "equity": 10055.95
+        },
+        {
+          "t": "2024-11-20T10:22:00+00:00",
+          "equity": 9976.29
+        },
+        {
+          "t": "2024-11-20T15:07:00+00:00",
+          "equity": 9970.7
+        },
+        {
+          "t": "2024-11-20T17:07:00+00:00",
+          "equity": 10232.21
+        },
+        {
+          "t": "2024-11-21T14:52:00+00:00",
+          "equity": 10149.57
+        },
+        {
+          "t": "2024-11-21T23:57:00+00:00",
+          "equity": 10062.27
+        },
+        {
+          "t": "2024-11-22T00:52:00+00:00",
+          "equity": 10028.06
+        },
+        {
+          "t": "2024-11-22T07:22:00+00:00",
+          "equity": 9993.06
+        },
+        {
+          "t": "2024-11-22T08:30:00+00:00",
+          "equity": 9908.92
+        },
+        {
+          "t": "2024-11-22T09:10:00+00:00",
+          "equity": 10100.09
+        },
+        {
+          "t": "2024-11-22T09:28:00+00:00",
+          "equity": 10067.32
+        },
+        {
+          "t": "2024-11-22T10:55:00+00:00",
+          "equity": 10021.79
+        },
+        {
+          "t": "2024-11-22T13:30:00+00:00",
+          "equity": 10293.03
+        },
+        {
+          "t": "2024-11-22T14:12:00+00:00",
+          "equity": 10189.47
+        },
+        {
+          "t": "2024-11-22T14:14:00+00:00",
+          "equity": 10116.21
+        },
+        {
+          "t": "2024-11-22T21:59:00+00:00",
+          "equity": 10158.23
+        },
+        {
+          "t": "2024-11-25T01:05:00+00:00",
+          "equity": 10088.77
+        },
+        {
+          "t": "2024-11-25T23:43:00+00:00",
+          "equity": 9984.01
+        },
+        {
+          "t": "2024-11-26T00:26:00+00:00",
+          "equity": 9951.01
+        },
+        {
+          "t": "2024-11-26T01:02:00+00:00",
+          "equity": 9895.56
+        },
+        {
+          "t": "2024-11-26T01:51:00+00:00",
+          "equity": 9863.52
+        },
+        {
+          "t": "2024-11-26T12:09:00+00:00",
+          "equity": 9799.83
+        },
+        {
+          "t": "2024-11-26T14:51:00+00:00",
+          "equity": 9806.31
+        },
+        {
+          "t": "2024-11-26T19:05:00+00:00",
+          "equity": 9705.98
+        },
+        {
+          "t": "2024-11-27T07:20:00+00:00",
+          "equity": 9705.1
+        },
+        {
+          "t": "2024-11-27T08:33:00+00:00",
+          "equity": 9704.57
+        },
+        {
+          "t": "2024-11-28T00:20:00+00:00",
+          "equity": 9712.79
+        },
+        {
+          "t": "2024-11-28T07:20:00+00:00",
+          "equity": 9652.77
+        },
+        {
+          "t": "2024-11-28T08:45:00+00:00",
+          "equity": 9686.08
+        },
+        {
+          "t": "2024-11-28T10:38:00+00:00",
+          "equity": 9652.13
+        },
+        {
+          "t": "2024-11-29T01:08:00+00:00",
+          "equity": 9837.09
+        },
+        {
+          "t": "2024-11-29T02:30:00+00:00",
+          "equity": 9805.4
+        },
+        {
+          "t": "2024-11-29T08:05:00+00:00",
+          "equity": 9774.6
+        },
+        {
+          "t": "2024-11-29T14:44:00+00:00",
+          "equity": 9730.84
+        },
+        {
+          "t": "2024-11-29T14:45:00+00:00",
+          "equity": 9656.96
+        },
+        {
+          "t": "2024-11-29T15:25:00+00:00",
+          "equity": 9556.82
+        },
+        {
+          "t": "2024-11-29T17:08:00+00:00",
+          "equity": 9557.81
+        },
+        {
+          "t": "2024-12-02T00:04:00+00:00",
+          "equity": 9460.25
+        },
+        {
+          "t": "2024-12-02T08:08:00+00:00",
+          "equity": 9428.65
+        },
+        {
+          "t": "2024-12-02T12:12:00+00:00",
+          "equity": 9376.18
+        },
+        {
+          "t": "2024-12-02T12:13:00+00:00",
+          "equity": 9278.54
+        }
+      ],
+      "oos_sans_timing": {
+        "n_trades": 68,
+        "net_profit": -610.03,
+        "return_pct": -6.1003,
+        "win_rate": 0.4118,
+        "profit_factor": 0.8224,
+        "expectancy": -8.971,
+        "expectancy_r": -0.0868,
+        "avg_win": 100.8935,
+        "avg_loss": -85.8762,
+        "best": 331.5566,
+        "worst": -108.9248,
+        "max_drawdown": 1079.02,
+        "max_drawdown_pct": 10.3069,
+        "max_consecutive_losses": 5,
+        "sharpe_r_daily": -3.0095,
+        "by_strategy": {
+          "breakout": {
+            "n": 6,
+            "net": 334.88,
+            "win_rate": 0.8333,
+            "profit_factor": 4.4099,
+            "expectancy_r": 0.6087
+          },
+          "london_breakout": {
+            "n": 9,
+            "net": 160.67,
+            "win_rate": 0.5556,
+            "profit_factor": 1.3982,
+            "expectancy_r": 0.2012
+          },
+          "momentum": {
+            "n": 1,
+            "net": -95.58,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -1.0202
+          },
+          "smc_sweep": {
+            "n": 16,
+            "net": -717.86,
+            "win_rate": 0.375,
+            "profit_factor": 0.1365,
+            "expectancy_r": -0.4635
+          },
+          "trend_pullback": {
+            "n": 8,
+            "net": 97.0,
+            "win_rate": 0.625,
+            "profit_factor": 1.3453,
+            "expectancy_r": 0.1267
+          },
+          "trend_trail": {
+            "n": 28,
+            "net": -389.15,
+            "win_rate": 0.25,
+            "profit_factor": 0.7745,
+            "expectancy_r": -0.1409
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 4,
+            "net": -24.29,
+            "win_rate": 0.5,
+            "profit_factor": 0.8853,
+            "expectancy_r": -0.0366
+          },
+          "EURJPY": {
+            "n": 12,
+            "net": -616.8,
+            "win_rate": 0.1667,
+            "profit_factor": 0.3005,
+            "expectancy_r": -0.5283
+          },
+          "EURUSD": {
+            "n": 5,
+            "net": 377.47,
+            "win_rate": 0.8,
+            "profit_factor": 4.9494,
+            "expectancy_r": 0.7768
+          },
+          "GBPJPY": {
+            "n": 9,
+            "net": -430.65,
+            "win_rate": 0.3333,
+            "profit_factor": 0.067,
+            "expectancy_r": -0.4843
+          },
+          "GBPUSD": {
+            "n": 8,
+            "net": 249.93,
+            "win_rate": 0.375,
+            "profit_factor": 1.7315,
+            "expectancy_r": 0.3244
+          },
+          "USDCAD": {
+            "n": 3,
+            "net": 29.81,
+            "win_rate": 0.6667,
+            "profit_factor": 1.2957,
+            "expectancy_r": 0.1068
+          },
+          "USDCHF": {
+            "n": 2,
+            "net": -96.15,
+            "win_rate": 0.5,
+            "profit_factor": 0.0439,
+            "expectancy_r": -0.4891
+          },
+          "USDJPY": {
+            "n": 10,
+            "net": -368.0,
+            "win_rate": 0.5,
+            "profit_factor": 0.0985,
+            "expectancy_r": -0.377
+          },
+          "XAUUSD": {
+            "n": 15,
+            "net": 268.65,
+            "win_rate": 0.4,
+            "profit_factor": 1.3225,
+            "expectancy_r": 0.1926
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 31,
+            "net": 403.35,
+            "win_rate": 0.5161,
+            "profit_factor": 1.2931,
+            "expectancy_r": 0.1426
+          },
+          "M15": {
+            "n": 35,
+            "net": -913.14,
+            "win_rate": 0.3429,
+            "profit_factor": 0.5338,
+            "expectancy_r": -0.2644
+          },
+          "M5": {
+            "n": 2,
+            "net": -100.24,
+            "win_rate": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_r": -0.5355
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 18,
+            "net": -834.9,
+            "win_rate": 0.2778,
+            "profit_factor": 0.1997,
+            "expectancy_r": -0.4775
+          },
+          "TRANSITION": {
+            "n": 14,
+            "net": 705.02,
+            "win_rate": 0.6429,
+            "profit_factor": 2.4182,
+            "expectancy_r": 0.5576
+          },
+          "TREND_DOWN": {
+            "n": 19,
+            "net": 115.06,
+            "win_rate": 0.4211,
+            "profit_factor": 1.1262,
+            "expectancy_r": 0.0598
+          },
+          "TREND_UP": {
+            "n": 17,
+            "net": -595.21,
+            "win_rate": 0.3529,
+            "profit_factor": 0.3946,
+            "expectancy_r": -0.3678
+          }
+        }
+      },
+      "walkforward": {
+        "windows": [
+          {
+            "test_start": "2024-02-01",
+            "test_end": "2024-05-01",
+            "trades": 50,
+            "net": -1013.28,
+            "profit_factor": 0.5725,
+            "win_rate": 0.26,
+            "max_dd_pct": 10.201
+          },
+          {
+            "test_start": "2024-05-01",
+            "test_end": "2024-08-01",
+            "trades": 68,
+            "net": -350.4,
+            "profit_factor": 0.8805,
+            "win_rate": 0.3382,
+            "max_dd_pct": 11.352
+          },
+          {
+            "test_start": "2024-08-01",
+            "test_end": "2024-11-01",
+            "trades": 167,
+            "net": 105.8,
+            "profit_factor": 1.0155,
+            "win_rate": 0.4072,
+            "max_dd_pct": 10.2552
+          },
+          {
+            "test_start": "2024-11-01",
+            "test_end": "2025-02-01",
+            "trades": 37,
+            "net": -1031.81,
+            "profit_factor": 0.3462,
+            "win_rate": 0.2973,
+            "max_dd_pct": 10.3181
+          },
+          {
+            "test_start": "2025-02-01",
+            "test_end": "2025-05-01",
+            "trades": 94,
+            "net": 440.87,
+            "profit_factor": 1.1097,
+            "win_rate": 0.3511,
+            "max_dd_pct": 10.9947
+          },
+          {
+            "test_start": "2025-05-01",
+            "test_end": "2025-08-01",
+            "trades": 72,
+            "net": -1053.15,
+            "profit_factor": 0.6349,
+            "win_rate": 0.3056,
+            "max_dd_pct": 11.3325
+          }
+        ],
+        "metrics": {
+          "n_trades": 488,
+          "net_profit": -2901.98,
+          "return_pct": -29.0198,
+          "win_rate": 0.3484,
+          "profit_factor": 0.8592,
+          "expectancy": -5.9467,
+          "expectancy_r": -0.0696,
+          "avg_win": 104.1669,
+          "avg_loss": -64.8124,
+          "best": 900.458,
+          "worst": -134.7481,
+          "max_drawdown": 2909.57,
+          "max_drawdown_pct": 29.0737,
+          "max_consecutive_losses": 10,
+          "sharpe_r_daily": -1.2551,
+          "by_strategy": {
+            "breakout": {
+              "n": 58,
+              "net": -26.93,
+              "win_rate": 0.4483,
+              "profit_factor": 0.9861,
+              "expectancy_r": -0.0807
+            },
+            "london_breakout": {
+              "n": 58,
+              "net": -1181.48,
+              "win_rate": 0.2931,
+              "profit_factor": 0.5749,
+              "expectancy_r": -0.3346
+            },
+            "mean_reversion": {
+              "n": 7,
+              "net": 152.47,
+              "win_rate": 0.5714,
+              "profit_factor": 1.4731,
+              "expectancy_r": 0.2515
+            },
+            "momentum": {
+              "n": 10,
+              "net": 43.58,
+              "win_rate": 0.5,
+              "profit_factor": 1.122,
+              "expectancy_r": -0.1024
+            },
+            "smc_sweep": {
+              "n": 82,
+              "net": -494.7,
+              "win_rate": 0.439,
+              "profit_factor": 0.8624,
+              "expectancy_r": -0.0781
+            },
+            "trend_pullback": {
+              "n": 84,
+              "net": -1830.59,
+              "win_rate": 0.3929,
+              "profit_factor": 0.597,
+              "expectancy_r": -0.2191
+            },
+            "trend_trail": {
+              "n": 189,
+              "net": 435.68,
+              "win_rate": 0.2593,
+              "profit_factor": 1.0615,
+              "expectancy_r": 0.0752
+            }
+          },
+          "by_symbol": {
+            "AUDUSD": {
+              "n": 12,
+              "net": 233.63,
+              "win_rate": 0.4167,
+              "profit_factor": 1.4303,
+              "expectancy_r": 0.3187
+            },
+            "EURJPY": {
+              "n": 91,
+              "net": 781.93,
+              "win_rate": 0.3846,
+              "profit_factor": 1.2065,
+              "expectancy_r": 0.1985
+            },
+            "EURUSD": {
+              "n": 18,
+              "net": -276.71,
+              "win_rate": 0.2778,
+              "profit_factor": 0.6215,
+              "expectancy_r": -0.2519
+            },
+            "GBPJPY": {
+              "n": 94,
+              "net": -1381.55,
+              "win_rate": 0.2872,
+              "profit_factor": 0.6324,
+              "expectancy_r": -0.2322
+            },
+            "GBPUSD": {
+              "n": 42,
+              "net": 514.32,
+              "win_rate": 0.4286,
+              "profit_factor": 1.2818,
+              "expectancy_r": 0.2431
+            },
+            "USDCAD": {
+              "n": 16,
+              "net": -754.91,
+              "win_rate": 0.0625,
+              "profit_factor": 0.1734,
+              "expectancy_r": -0.6129
+            },
+            "USDCHF": {
+              "n": 33,
+              "net": 400.72,
+              "win_rate": 0.3939,
+              "profit_factor": 1.3618,
+              "expectancy_r": 0.038
+            },
+            "USDJPY": {
+              "n": 58,
+              "net": -1549.34,
+              "win_rate": 0.2586,
+              "profit_factor": 0.4644,
+              "expectancy_r": -0.3534
+            },
+            "XAUUSD": {
+              "n": 124,
+              "net": -870.06,
+              "win_rate": 0.4113,
+              "profit_factor": 0.8278,
+              "expectancy_r": -0.0858
+            }
+          },
+          "by_timeframe": {
+            "H1": {
+              "n": 212,
+              "net": -1618.5,
+              "win_rate": 0.3868,
+              "profit_factor": 0.8275,
+              "expectancy_r": -0.128
+            },
+            "M15": {
+              "n": 212,
+              "net": 186.21,
+              "win_rate": 0.3113,
+              "profit_factor": 1.0237,
+              "expectancy_r": 0.0481
+            },
+            "M5": {
+              "n": 64,
+              "net": -1469.69,
+              "win_rate": 0.3438,
+              "profit_factor": 0.5626,
+              "expectancy_r": -0.2659
+            }
+          },
+          "by_regime": {
+            "RANGE": {
+              "n": 126,
+              "net": -920.38,
+              "win_rate": 0.4048,
+              "profit_factor": 0.8227,
+              "expectancy_r": -0.1281
+            },
+            "TRANSITION": {
+              "n": 112,
+              "net": -2264.26,
+              "win_rate": 0.2768,
+              "profit_factor": 0.5412,
+              "expectancy_r": -0.2328
+            },
+            "TREND_DOWN": {
+              "n": 115,
+              "net": 870.29,
+              "win_rate": 0.3043,
+              "profit_factor": 1.1887,
+              "expectancy_r": 0.0847
+            },
+            "TREND_UP": {
+              "n": 135,
+              "net": -587.63,
+              "win_rate": 0.3926,
+              "profit_factor": 0.8999,
+              "expectancy_r": -0.011
+            }
+          }
+        }
+      },
+      "raw_by_tf": [
+        {
+          "strategy": "breakout",
+          "tf": "H1",
+          "size": 1100,
+          "mean": -0.051
+        },
+        {
+          "strategy": "breakout",
+          "tf": "M15",
+          "size": 3249,
+          "mean": -0.16
+        },
+        {
+          "strategy": "breakout",
+          "tf": "M5",
+          "size": 7039,
+          "mean": -0.279
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "H1",
+          "size": 2669,
+          "mean": -0.08
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "M15",
+          "size": 1891,
+          "mean": -0.136
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "M5",
+          "size": 618,
+          "mean": -0.19
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "H1",
+          "size": 217,
+          "mean": -0.162
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "M15",
+          "size": 648,
+          "mean": -0.294
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "M5",
+          "size": 2007,
+          "mean": -0.461
+        },
+        {
+          "strategy": "momentum",
+          "tf": "H1",
+          "size": 203,
+          "mean": 0.029
+        },
+        {
+          "strategy": "momentum",
+          "tf": "M15",
+          "size": 674,
+          "mean": -0.227
+        },
+        {
+          "strategy": "momentum",
+          "tf": "M5",
+          "size": 1962,
+          "mean": -0.343
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "H1",
+          "size": 3,
+          "mean": 1.062
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "M15",
+          "size": 30,
+          "mean": -0.167
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "M5",
+          "size": 185,
+          "mean": -0.397
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "H1",
+          "size": 1172,
+          "mean": -0.061
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "M15",
+          "size": 4102,
+          "mean": -0.121
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "M5",
+          "size": 10434,
+          "mean": -0.255
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "H1",
+          "size": 259,
+          "mean": -0.02
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "M15",
+          "size": 1160,
+          "mean": -0.13
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "M5",
+          "size": 3215,
+          "mean": -0.193
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "H1",
+          "size": 750,
+          "mean": 0.022
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "M15",
+          "size": 4182,
+          "mean": -0.111
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "M5",
+          "size": 12395,
+          "mean": -0.297
+        }
+      ],
+      "brain_config": {
+        "min_score": 62.0,
+        "min_ev_r": 0.05,
+        "min_trades_cell": 30,
+        "shrink_k": 20.0,
+        "cost_r": 0.0,
+        "conflict_margin": 10.0,
+        "allow_unproven": false,
+        "signal_valid_minutes": 30
+      },
+      "hunter_config": {
+        "min_ev_r": 0.05,
+        "min_score": 60.0,
+        "shrink_k": 20.0,
+        "min_trades_cell": 30,
+        "conflict_margin_r": 0.05,
+        "chase_frac": 0.25,
+        "stretch_atr": 1.2,
+        "spread_wide_mult": 1.6,
+        "expiry_bars": {
+          "M5": 6,
+          "M15": 4,
+          "M30": 3,
+          "H1": 3,
+          "H4": 2
+        },
+        "max_new_per_round": 1
+      },
+      "risk_config": {
+        "risk_per_trade_pct": 1.0,
+        "max_daily_loss_pct": 3.0,
+        "max_weekly_loss_pct": 6.0,
+        "max_drawdown_pct": 10.0,
+        "max_open_positions": 3,
+        "max_total_risk_pct": 3.0,
+        "max_currency_exposure_pct": 2.0,
+        "min_rr": 1.5,
+        "max_spread_pips": {
+          "DEFAULT": 2.5,
+          "XAUUSD": 5.0,
+          "GBPJPY": 4.0,
+          "EURJPY": 3.0
+        },
+        "max_spread_sl_ratio": 0.15,
+        "max_slippage_pips": 1.5,
+        "duplicate_window_min": 60,
+        "min_sl_pips": 5.0,
+        "max_sl_pips": {
+          "DEFAULT": 150.0,
+          "XAUUSD": 600.0,
+          "GBPJPY": 250.0,
+          "EURJPY": 200.0
+        },
+        "min_score": 60.0
+      },
+      "artifacts": "models/v7-hunter",
+      "meta_model_active": false,
+      "duration_s": 194.7,
+      "note": "Conçue après lecture de l'OOS de v6-hunter (estimation hiérarchique stratégie@TF -> paire -> régime) : cet OOS n'est donc plus totalement vierge. Juge final : test forward MT5 mars-novembre 2026.",
+      "status": "rejected",
+      "gate": [
+        "espérance OOS non positive (-0.2054)",
+        "profit factor OOS < 1.1 (0.7793)"
+      ],
+      "registered_at": "2026-11-28T16:02:25.785949+00:00"
+    },
+    {
+      "version": "v8-hunter",
+      "created_at": "2026-11-28T16:29:59.715834+00:00",
+      "entry_tf": "H1",
+      "scan_tfs": [
+        "M5",
+        "M15",
+        "H1"
+      ],
+      "kind": "hunter",
+      "symbols": [
+        "EURUSD",
+        "GBPUSD",
+        "USDJPY",
+        "AUDUSD",
+        "USDCAD",
+        "USDCHF",
+        "EURJPY",
+        "GBPJPY",
+        "XAUUSD"
+      ],
+      "capital": 10000.0,
+      "is_period": [
+        "2023-02-01 23:00:00+00:00",
+        "2024-10-31 16:29:18+00:00"
+      ],
+      "oos_period": [
+        "2024-10-31 16:29:18+00:00",
+        "2025-07-31 23:59:00+00:00"
+      ],
+      "data_end": "2026-02-28T23:59:59+00:00",
+      "oos_metrics": {
+        "n_trades": 206,
+        "net_profit": 2887.26,
+        "return_pct": 28.8726,
+        "win_rate": 0.4709,
+        "profit_factor": 1.2957,
+        "expectancy": 14.0158,
+        "expectancy_r": 0.1348,
+        "avg_win": 130.4163,
+        "avg_loss": -89.5699,
+        "best": 470.9245,
+        "worst": -130.5704,
+        "max_drawdown": 881.05,
+        "max_drawdown_pct": 7.0232,
+        "max_consecutive_losses": 5,
+        "sharpe_r_daily": 2.2408,
+        "by_strategy": {
+          "momentum": {
+            "n": 35,
+            "net": 1086.22,
+            "win_rate": 0.6571,
+            "profit_factor": 1.7681,
+            "expectancy_r": 0.2837
+          },
+          "trend_trail": {
+            "n": 171,
+            "net": 1801.04,
+            "win_rate": 0.4327,
+            "profit_factor": 1.2157,
+            "expectancy_r": 0.1043
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 5,
+            "net": -161.4,
+            "win_rate": 0.4,
+            "profit_factor": 0.1784,
+            "expectancy_r": -0.2859
+          },
+          "EURJPY": {
+            "n": 34,
+            "net": 152.09,
+            "win_rate": 0.4706,
+            "profit_factor": 1.0995,
+            "expectancy_r": 0.0546
+          },
+          "EURUSD": {
+            "n": 7,
+            "net": 682.12,
+            "win_rate": 0.8571,
+            "profit_factor": 7.4231,
+            "expectancy_r": 0.8479
+          },
+          "GBPJPY": {
+            "n": 53,
+            "net": -1792.26,
+            "win_rate": 0.283,
+            "profit_factor": 0.4667,
+            "expectancy_r": -0.2954
+          },
+          "GBPUSD": {
+            "n": 16,
+            "net": 978.95,
+            "win_rate": 0.75,
+            "profit_factor": 2.9833,
+            "expectancy_r": 0.5723
+          },
+          "USDCHF": {
+            "n": 26,
+            "net": 43.03,
+            "win_rate": 0.4615,
+            "profit_factor": 1.0357,
+            "expectancy_r": -0.0038
+          },
+          "USDJPY": {
+            "n": 19,
+            "net": 269.2,
+            "win_rate": 0.4737,
+            "profit_factor": 1.3058,
+            "expectancy_r": 0.1538
+          },
+          "XAUUSD": {
+            "n": 46,
+            "net": 2715.54,
+            "win_rate": 0.5435,
+            "profit_factor": 2.3629,
+            "expectancy_r": 0.5453
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 206,
+            "net": 2887.26,
+            "win_rate": 0.4709,
+            "profit_factor": 1.2957,
+            "expectancy_r": 0.1348
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 30,
+            "net": -764.19,
+            "win_rate": 0.3333,
+            "profit_factor": 0.5007,
+            "expectancy_r": -0.2222
+          },
+          "TRANSITION": {
+            "n": 63,
+            "net": 1031.58,
+            "win_rate": 0.4444,
+            "profit_factor": 1.3256,
+            "expectancy_r": 0.1664
+          },
+          "TREND_DOWN": {
+            "n": 44,
+            "net": 802.55,
+            "win_rate": 0.5227,
+            "profit_factor": 1.4494,
+            "expectancy_r": 0.1665
+          },
+          "TREND_UP": {
+            "n": 69,
+            "net": 1817.32,
+            "win_rate": 0.5217,
+            "profit_factor": 1.5543,
+            "expectancy_r": 0.2409
+          }
+        }
+      },
+      "oos_equity_curve": [
+        {
+          "t": "2024-11-05T04:50:00+00:00",
+          "equity": 9899.43
+        },
+        {
+          "t": "2024-11-06T05:20:00+00:00",
+          "equity": 9850.03
+        },
+        {
+          "t": "2024-11-07T18:23:00+00:00",
+          "equity": 9754.42
+        },
+        {
+          "t": "2024-11-08T21:59:00+00:00",
+          "equity": 9945.92
+        },
+        {
+          "t": "2024-11-11T13:16:00+00:00",
+          "equity": 10121.59
+        },
+        {
+          "t": "2024-11-12T07:25:00+00:00",
+          "equity": 10296.38
+        },
+        {
+          "t": "2024-11-12T18:56:00+00:00",
+          "equity": 10302.68
+        },
+        {
+          "t": "2024-11-13T13:30:00+00:00",
+          "equity": 10312.12
+        },
+        {
+          "t": "2024-11-14T10:23:00+00:00",
+          "equity": 10492.44
+        },
+        {
+          "t": "2024-11-15T07:17:00+00:00",
+          "equity": 10586.58
+        },
+        {
+          "t": "2024-11-15T07:27:00+00:00",
+          "equity": 10482.36
+        },
+        {
+          "t": "2024-11-19T18:03:00+00:00",
+          "equity": 10449.05
+        },
+        {
+          "t": "2024-11-20T14:00:00+00:00",
+          "equity": 10634.11
+        },
+        {
+          "t": "2024-11-20T15:07:00+00:00",
+          "equity": 10626.88
+        },
+        {
+          "t": "2024-11-20T15:09:00+00:00",
+          "equity": 10524.18
+        },
+        {
+          "t": "2024-11-22T10:55:00+00:00",
+          "equity": 10417.98
+        },
+        {
+          "t": "2024-11-22T13:30:00+00:00",
+          "equity": 10796.9
+        },
+        {
+          "t": "2024-11-22T21:59:00+00:00",
+          "equity": 10824.92
+        },
+        {
+          "t": "2024-11-24T23:00:00+00:00",
+          "equity": 10722.73
+        },
+        {
+          "t": "2024-11-25T01:05:00+00:00",
+          "equity": 10630.75
+        },
+        {
+          "t": "2024-11-28T00:20:00+00:00",
+          "equity": 10639.58
+        },
+        {
+          "t": "2024-11-28T08:45:00+00:00",
+          "equity": 10664.44
+        },
+        {
+          "t": "2024-11-29T14:45:00+00:00",
+          "equity": 10563.65
+        },
+        {
+          "t": "2024-11-29T21:58:00+00:00",
+          "equity": 10711.27
+        },
+        {
+          "t": "2024-12-03T03:42:00+00:00",
+          "equity": 10776.9
+        },
+        {
+          "t": "2024-12-04T15:54:00+00:00",
+          "equity": 10678.29
+        },
+        {
+          "t": "2024-12-05T05:42:00+00:00",
+          "equity": 10574.33
+        },
+        {
+          "t": "2024-12-05T17:26:00+00:00",
+          "equity": 10467.49
+        },
+        {
+          "t": "2024-12-09T20:02:00+00:00",
+          "equity": 10369.46
+        },
+        {
+          "t": "2024-12-11T02:54:00+00:00",
+          "equity": 10460.67
+        },
+        {
+          "t": "2024-12-11T04:37:00+00:00",
+          "equity": 10509.87
+        },
+        {
+          "t": "2024-12-11T07:35:00+00:00",
+          "equity": 10544.91
+        },
+        {
+          "t": "2024-12-12T01:30:00+00:00",
+          "equity": 10516.34
+        },
+        {
+          "t": "2024-12-12T12:33:00+00:00",
+          "equity": 10438.56
+        },
+        {
+          "t": "2024-12-13T21:59:00+00:00",
+          "equity": 10455.66
+        },
+        {
+          "t": "2024-12-17T09:01:00+00:00",
+          "equity": 10443.21
+        },
+        {
+          "t": "2024-12-17T09:39:00+00:00",
+          "equity": 10337.81
+        },
+        {
+          "t": "2024-12-18T00:10:00+00:00",
+          "equity": 10233.39
+        },
+        {
+          "t": "2024-12-19T00:42:00+00:00",
+          "equity": 10203.1
+        },
+        {
+          "t": "2024-12-19T12:00:00+00:00",
+          "equity": 10272.66
+        },
+        {
+          "t": "2024-12-20T02:24:00+00:00",
+          "equity": 10578.99
+        },
+        {
+          "t": "2024-12-24T17:00:00+00:00",
+          "equity": 10528.73
+        },
+        {
+          "t": "2024-12-24T19:32:00+00:00",
+          "equity": 10419.24
+        },
+        {
+          "t": "2024-12-27T02:51:00+00:00",
+          "equity": 10328.05
+        },
+        {
+          "t": "2024-12-27T21:58:00+00:00",
+          "equity": 10384.51
+        },
+        {
+          "t": "2024-12-27T21:59:00+00:00",
+          "equity": 10382.71
+        },
+        {
+          "t": "2024-12-31T21:59:00+00:00",
+          "equity": 10444.05
+        },
+        {
+          "t": "2025-01-03T13:23:00+00:00",
+          "equity": 10582.73
+        },
+        {
+          "t": "2025-01-06T12:42:00+00:00",
+          "equity": 10475.24
+        },
+        {
+          "t": "2025-01-07T16:31:00+00:00",
+          "equity": 10379.33
+        },
+        {
+          "t": "2025-01-08T13:31:00+00:00",
+          "equity": 10385.6
+        },
+        {
+          "t": "2025-01-09T08:04:00+00:00",
+          "equity": 10568.76
+        },
+        {
+          "t": "2025-01-10T21:58:00+00:00",
+          "equity": 10619.82
+        },
+        {
+          "t": "2025-01-10T21:59:00+00:00",
+          "equity": 10684.3
+        },
+        {
+          "t": "2025-01-15T14:34:00+00:00",
+          "equity": 10577.33
+        },
+        {
+          "t": "2025-01-16T14:52:00+00:00",
+          "equity": 10469.24
+        },
+        {
+          "t": "2025-01-17T09:25:00+00:00",
+          "equity": 10552.79
+        },
+        {
+          "t": "2025-01-17T14:47:00+00:00",
+          "equity": 10456.83
+        },
+        {
+          "t": "2025-01-21T00:20:00+00:00",
+          "equity": 10352.39
+        },
+        {
+          "t": "2025-01-23T05:00:00+00:00",
+          "equity": 10520.88
+        },
+        {
+          "t": "2025-01-23T22:04:00+00:00",
+          "equity": 10757.98
+        },
+        {
+          "t": "2025-01-24T21:59:00+00:00",
+          "equity": 10721.66
+        },
+        {
+          "t": "2025-01-24T21:59:00+00:00",
+          "equity": 10813.37
+        },
+        {
+          "t": "2025-01-28T01:25:00+00:00",
+          "equity": 10706.36
+        },
+        {
+          "t": "2025-01-30T13:59:00+00:00",
+          "equity": 10816.65
+        },
+        {
+          "t": "2025-01-31T05:32:00+00:00",
+          "equity": 10707.3
+        },
+        {
+          "t": "2025-01-31T13:05:00+00:00",
+          "equity": 10596.33
+        },
+        {
+          "t": "2025-01-31T18:19:00+00:00",
+          "equity": 10831.75
+        },
+        {
+          "t": "2025-02-03T15:25:00+00:00",
+          "equity": 10764.04
+        },
+        {
+          "t": "2025-02-03T21:43:00+00:00",
+          "equity": 10660.78
+        },
+        {
+          "t": "2025-02-04T16:01:00+00:00",
+          "equity": 10669.81
+        },
+        {
+          "t": "2025-02-05T20:49:00+00:00",
+          "equity": 10737.96
+        },
+        {
+          "t": "2025-02-07T01:31:00+00:00",
+          "equity": 10746.15
+        },
+        {
+          "t": "2025-02-07T07:15:00+00:00",
+          "equity": 10925.39
+        },
+        {
+          "t": "2025-02-07T21:59:00+00:00",
+          "equity": 10898.84
+        },
+        {
+          "t": "2025-02-11T02:39:00+00:00",
+          "equity": 11118.23
+        },
+        {
+          "t": "2025-02-13T06:11:00+00:00",
+          "equity": 11246.26
+        },
+        {
+          "t": "2025-02-18T03:57:00+00:00",
+          "equity": 11161.59
+        },
+        {
+          "t": "2025-02-19T02:49:00+00:00",
+          "equity": 11061.0
+        },
+        {
+          "t": "2025-02-19T06:00:00+00:00",
+          "equity": 11108.1
+        },
+        {
+          "t": "2025-02-20T13:47:00+00:00",
+          "equity": 11004.46
+        },
+        {
+          "t": "2025-02-20T18:49:00+00:00",
+          "equity": 11261.68
+        },
+        {
+          "t": "2025-02-20T19:48:00+00:00",
+          "equity": 11394.55
+        },
+        {
+          "t": "2025-02-21T21:59:00+00:00",
+          "equity": 11410.25
+        },
+        {
+          "t": "2025-02-21T21:59:00+00:00",
+          "equity": 11424.54
+        },
+        {
+          "t": "2025-02-28T06:20:00+00:00",
+          "equity": 11310.41
+        },
+        {
+          "t": "2025-02-28T07:42:00+00:00",
+          "equity": 11216.0
+        },
+        {
+          "t": "2025-03-04T12:54:00+00:00",
+          "equity": 11399.42
+        },
+        {
+          "t": "2025-03-04T14:20:00+00:00",
+          "equity": 11285.89
+        },
+        {
+          "t": "2025-03-04T14:45:00+00:00",
+          "equity": 11181.74
+        },
+        {
+          "t": "2025-03-05T08:12:00+00:00",
+          "equity": 11368.79
+        },
+        {
+          "t": "2025-03-05T11:08:00+00:00",
+          "equity": 11252.54
+        },
+        {
+          "t": "2025-03-05T11:24:00+00:00",
+          "equity": 11260.98
+        },
+        {
+          "t": "2025-03-06T09:35:00+00:00",
+          "equity": 11269.96
+        },
+        {
+          "t": "2025-03-11T08:32:00+00:00",
+          "equity": 11183.07
+        },
+        {
+          "t": "2025-03-12T13:20:00+00:00",
+          "equity": 11081.84
+        },
+        {
+          "t": "2025-03-14T13:37:00+00:00",
+          "equity": 11462.58
+        },
+        {
+          "t": "2025-03-18T15:02:00+00:00",
+          "equity": 11468.58
+        },
+        {
+          "t": "2025-03-19T08:39:00+00:00",
+          "equity": 11670.3
+        },
+        {
+          "t": "2025-03-20T10:15:00+00:00",
+          "equity": 11578.03
+        },
+        {
+          "t": "2025-03-21T01:10:00+00:00",
+          "equity": 11528.68
+        },
+        {
+          "t": "2025-03-27T06:36:00+00:00",
+          "equity": 11412.88
+        },
+        {
+          "t": "2025-03-27T13:36:00+00:00",
+          "equity": 11304.04
+        },
+        {
+          "t": "2025-03-28T20:59:00+00:00",
+          "equity": 11460.7
+        },
+        {
+          "t": "2025-03-31T13:45:00+00:00",
+          "equity": 11528.62
+        },
+        {
+          "t": "2025-03-31T17:38:00+00:00",
+          "equity": 11476.48
+        },
+        {
+          "t": "2025-03-31T18:40:00+00:00",
+          "equity": 11499.89
+        },
+        {
+          "t": "2025-04-01T15:42:00+00:00",
+          "equity": 11421.88
+        },
+        {
+          "t": "2025-04-03T05:12:00+00:00",
+          "equity": 11314.11
+        },
+        {
+          "t": "2025-04-04T14:43:00+00:00",
+          "equity": 11276.11
+        },
+        {
+          "t": "2025-04-04T15:04:00+00:00",
+          "equity": 11217.41
+        },
+        {
+          "t": "2025-04-04T17:36:00+00:00",
+          "equity": 11452.56
+        },
+        {
+          "t": "2025-04-07T12:50:00+00:00",
+          "equity": 11346.83
+        },
+        {
+          "t": "2025-04-09T08:02:00+00:00",
+          "equity": 11282.34
+        },
+        {
+          "t": "2025-04-09T17:02:00+00:00",
+          "equity": 11169.86
+        },
+        {
+          "t": "2025-04-09T17:20:00+00:00",
+          "equity": 11061.95
+        },
+        {
+          "t": "2025-04-11T06:25:00+00:00",
+          "equity": 11179.43
+        },
+        {
+          "t": "2025-04-11T10:34:00+00:00",
+          "equity": 11188.93
+        },
+        {
+          "t": "2025-04-11T14:00:00+00:00",
+          "equity": 11659.0
+        },
+        {
+          "t": "2025-04-16T01:40:00+00:00",
+          "equity": 11855.87
+        },
+        {
+          "t": "2025-04-17T01:33:00+00:00",
+          "equity": 11772.47
+        },
+        {
+          "t": "2025-04-17T01:51:00+00:00",
+          "equity": 12085.84
+        },
+        {
+          "t": "2025-04-21T20:21:00+00:00",
+          "equity": 12063.51
+        },
+        {
+          "t": "2025-04-22T08:37:00+00:00",
+          "equity": 12408.47
+        },
+        {
+          "t": "2025-04-22T13:59:00+00:00",
+          "equity": 12321.07
+        },
+        {
+          "t": "2025-04-29T01:55:00+00:00",
+          "equity": 12197.99
+        },
+        {
+          "t": "2025-04-30T14:24:00+00:00",
+          "equity": 12077.66
+        },
+        {
+          "t": "2025-05-06T22:05:00+00:00",
+          "equity": 12059.01
+        },
+        {
+          "t": "2025-05-06T22:26:00+00:00",
+          "equity": 12406.9
+        },
+        {
+          "t": "2025-05-09T07:12:00+00:00",
+          "equity": 12463.2
+        },
+        {
+          "t": "2025-05-14T03:30:00+00:00",
+          "equity": 12337.44
+        },
+        {
+          "t": "2025-05-14T09:22:00+00:00",
+          "equity": 12544.92
+        },
+        {
+          "t": "2025-05-14T12:13:00+00:00",
+          "equity": 12420.64
+        },
+        {
+          "t": "2025-05-16T20:59:00+00:00",
+          "equity": 12531.68
+        },
+        {
+          "t": "2025-05-19T07:52:00+00:00",
+          "equity": 12405.01
+        },
+        {
+          "t": "2025-05-19T18:11:00+00:00",
+          "equity": 12281.61
+        },
+        {
+          "t": "2025-05-21T08:35:00+00:00",
+          "equity": 12435.19
+        },
+        {
+          "t": "2025-05-21T16:34:00+00:00",
+          "equity": 12308.91
+        },
+        {
+          "t": "2025-05-21T22:01:00+00:00",
+          "equity": 12185.01
+        },
+        {
+          "t": "2025-05-22T09:01:00+00:00",
+          "equity": 12265.81
+        },
+        {
+          "t": "2025-05-22T13:45:00+00:00",
+          "equity": 12159.73
+        },
+        {
+          "t": "2025-05-23T20:59:00+00:00",
+          "equity": 12164.57
+        },
+        {
+          "t": "2025-05-23T20:59:00+00:00",
+          "equity": 12198.77
+        },
+        {
+          "t": "2025-05-26T09:11:00+00:00",
+          "equity": 12075.49
+        },
+        {
+          "t": "2025-05-28T00:00:00+00:00",
+          "equity": 12170.68
+        },
+        {
+          "t": "2025-05-29T09:29:00+00:00",
+          "equity": 12116.49
+        },
+        {
+          "t": "2025-06-02T09:15:00+00:00",
+          "equity": 12326.55
+        },
+        {
+          "t": "2025-06-03T06:42:00+00:00",
+          "equity": 12336.68
+        },
+        {
+          "t": "2025-06-03T10:30:00+00:00",
+          "equity": 12212.31
+        },
+        {
+          "t": "2025-06-04T12:15:00+00:00",
+          "equity": 12089.9
+        },
+        {
+          "t": "2025-06-04T14:00:00+00:00",
+          "equity": 12010.52
+        },
+        {
+          "t": "2025-06-05T13:02:00+00:00",
+          "equity": 11919.43
+        },
+        {
+          "t": "2025-06-05T19:16:00+00:00",
+          "equity": 11931.05
+        },
+        {
+          "t": "2025-06-05T21:13:00+00:00",
+          "equity": 11811.24
+        },
+        {
+          "t": "2025-06-06T20:59:00+00:00",
+          "equity": 11830.34
+        },
+        {
+          "t": "2025-06-10T05:30:00+00:00",
+          "equity": 11713.04
+        },
+        {
+          "t": "2025-06-11T12:51:00+00:00",
+          "equity": 11759.01
+        },
+        {
+          "t": "2025-06-12T07:42:00+00:00",
+          "equity": 11663.86
+        },
+        {
+          "t": "2025-06-12T15:02:00+00:00",
+          "equity": 11933.0
+        },
+        {
+          "t": "2025-06-13T04:25:00+00:00",
+          "equity": 11930.47
+        },
+        {
+          "t": "2025-06-13T20:59:00+00:00",
+          "equity": 12127.38
+        },
+        {
+          "t": "2025-06-16T05:03:00+00:00",
+          "equity": 12026.81
+        },
+        {
+          "t": "2025-06-17T12:30:00+00:00",
+          "equity": 11969.91
+        },
+        {
+          "t": "2025-06-17T17:46:00+00:00",
+          "equity": 11932.5
+        },
+        {
+          "t": "2025-06-20T20:59:00+00:00",
+          "equity": 12186.76
+        },
+        {
+          "t": "2025-06-20T20:59:00+00:00",
+          "equity": 12255.41
+        },
+        {
+          "t": "2025-06-23T12:29:00+00:00",
+          "equity": 12359.4
+        },
+        {
+          "t": "2025-06-25T09:29:00+00:00",
+          "equity": 12482.58
+        },
+        {
+          "t": "2025-06-26T00:03:00+00:00",
+          "equity": 12686.05
+        },
+        {
+          "t": "2025-06-26T08:30:00+00:00",
+          "equity": 12576.14
+        },
+        {
+          "t": "2025-06-26T11:15:00+00:00",
+          "equity": 12633.59
+        },
+        {
+          "t": "2025-06-26T21:06:00+00:00",
+          "equity": 12507.61
+        },
+        {
+          "t": "2025-06-27T18:17:00+00:00",
+          "equity": 12382.68
+        },
+        {
+          "t": "2025-07-01T00:02:00+00:00",
+          "equity": 12256.09
+        },
+        {
+          "t": "2025-07-01T14:50:00+00:00",
+          "equity": 12343.75
+        },
+        {
+          "t": "2025-07-02T11:55:00+00:00",
+          "equity": 12245.07
+        },
+        {
+          "t": "2025-07-03T01:04:00+00:00",
+          "equity": 12122.22
+        },
+        {
+          "t": "2025-07-04T06:19:00+00:00",
+          "equity": 12046.01
+        },
+        {
+          "t": "2025-07-04T09:07:00+00:00",
+          "equity": 11944.97
+        },
+        {
+          "t": "2025-07-09T10:35:00+00:00",
+          "equity": 12095.34
+        },
+        {
+          "t": "2025-07-09T13:00:00+00:00",
+          "equity": 12302.8
+        },
+        {
+          "t": "2025-07-11T20:59:00+00:00",
+          "equity": 12370.63
+        },
+        {
+          "t": "2025-07-11T20:59:00+00:00",
+          "equity": 12368.75
+        },
+        {
+          "t": "2025-07-14T12:39:00+00:00",
+          "equity": 12250.56
+        },
+        {
+          "t": "2025-07-16T09:53:00+00:00",
+          "equity": 12234.7
+        },
+        {
+          "t": "2025-07-16T12:30:00+00:00",
+          "equity": 12141.05
+        },
+        {
+          "t": "2025-07-18T20:59:00+00:00",
+          "equity": 12059.88
+        },
+        {
+          "t": "2025-07-23T02:36:00+00:00",
+          "equity": 12530.8
+        },
+        {
+          "t": "2025-07-23T13:05:00+00:00",
+          "equity": 12733.88
+        },
+        {
+          "t": "2025-07-25T20:59:00+00:00",
+          "equity": 12840.66
+        },
+        {
+          "t": "2025-07-28T07:14:00+00:00",
+          "equity": 12715.05
+        },
+        {
+          "t": "2025-07-28T16:24:00+00:00",
+          "equity": 12587.23
+        },
+        {
+          "t": "2025-07-29T03:52:00+00:00",
+          "equity": 12806.84
+        },
+        {
+          "t": "2025-07-29T08:19:00+00:00",
+          "equity": 12677.03
+        },
+        {
+          "t": "2025-07-31T23:59:00+00:00",
+          "equity": 12704.23
+        },
+        {
+          "t": "2025-07-31T23:59:00+00:00",
+          "equity": 12710.7
+        },
+        {
+          "t": "2026-01-09T13:32:00+00:00",
+          "equity": 12580.13
+        },
+        {
+          "t": "2026-01-09T21:59:00+00:00",
+          "equity": 12555.48
+        },
+        {
+          "t": "2026-01-14T08:34:00+00:00",
+          "equity": 12460.27
+        },
+        {
+          "t": "2026-01-27T16:32:00+00:00",
+          "equity": 12667.28
+        },
+        {
+          "t": "2026-01-30T21:59:00+00:00",
+          "equity": 12762.19
+        },
+        {
+          "t": "2026-02-02T06:46:00+00:00",
+          "equity": 12632.59
+        },
+        {
+          "t": "2026-02-04T16:00:00+00:00",
+          "equity": 12826.38
+        },
+        {
+          "t": "2026-02-05T13:19:00+00:00",
+          "equity": 12770.95
+        },
+        {
+          "t": "2026-02-19T08:51:00+00:00",
+          "equity": 12994.51
+        },
+        {
+          "t": "2026-02-24T16:58:00+00:00",
+          "equity": 12887.26
+        }
+      ],
+      "oos_sans_timing": {
+        "n_trades": 206,
+        "net_profit": 2887.26,
+        "return_pct": 28.8726,
+        "win_rate": 0.4709,
+        "profit_factor": 1.2957,
+        "expectancy": 14.0158,
+        "expectancy_r": 0.1348,
+        "avg_win": 130.4163,
+        "avg_loss": -89.5699,
+        "best": 470.9245,
+        "worst": -130.5704,
+        "max_drawdown": 881.05,
+        "max_drawdown_pct": 7.0232,
+        "max_consecutive_losses": 5,
+        "sharpe_r_daily": 2.2408,
+        "by_strategy": {
+          "momentum": {
+            "n": 35,
+            "net": 1086.22,
+            "win_rate": 0.6571,
+            "profit_factor": 1.7681,
+            "expectancy_r": 0.2837
+          },
+          "trend_trail": {
+            "n": 171,
+            "net": 1801.04,
+            "win_rate": 0.4327,
+            "profit_factor": 1.2157,
+            "expectancy_r": 0.1043
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 5,
+            "net": -161.4,
+            "win_rate": 0.4,
+            "profit_factor": 0.1784,
+            "expectancy_r": -0.2859
+          },
+          "EURJPY": {
+            "n": 34,
+            "net": 152.09,
+            "win_rate": 0.4706,
+            "profit_factor": 1.0995,
+            "expectancy_r": 0.0546
+          },
+          "EURUSD": {
+            "n": 7,
+            "net": 682.12,
+            "win_rate": 0.8571,
+            "profit_factor": 7.4231,
+            "expectancy_r": 0.8479
+          },
+          "GBPJPY": {
+            "n": 53,
+            "net": -1792.26,
+            "win_rate": 0.283,
+            "profit_factor": 0.4667,
+            "expectancy_r": -0.2954
+          },
+          "GBPUSD": {
+            "n": 16,
+            "net": 978.95,
+            "win_rate": 0.75,
+            "profit_factor": 2.9833,
+            "expectancy_r": 0.5723
+          },
+          "USDCHF": {
+            "n": 26,
+            "net": 43.03,
+            "win_rate": 0.4615,
+            "profit_factor": 1.0357,
+            "expectancy_r": -0.0038
+          },
+          "USDJPY": {
+            "n": 19,
+            "net": 269.2,
+            "win_rate": 0.4737,
+            "profit_factor": 1.3058,
+            "expectancy_r": 0.1538
+          },
+          "XAUUSD": {
+            "n": 46,
+            "net": 2715.54,
+            "win_rate": 0.5435,
+            "profit_factor": 2.3629,
+            "expectancy_r": 0.5453
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 206,
+            "net": 2887.26,
+            "win_rate": 0.4709,
+            "profit_factor": 1.2957,
+            "expectancy_r": 0.1348
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 30,
+            "net": -764.19,
+            "win_rate": 0.3333,
+            "profit_factor": 0.5007,
+            "expectancy_r": -0.2222
+          },
+          "TRANSITION": {
+            "n": 63,
+            "net": 1031.58,
+            "win_rate": 0.4444,
+            "profit_factor": 1.3256,
+            "expectancy_r": 0.1664
+          },
+          "TREND_DOWN": {
+            "n": 44,
+            "net": 802.55,
+            "win_rate": 0.5227,
+            "profit_factor": 1.4494,
+            "expectancy_r": 0.1665
+          },
+          "TREND_UP": {
+            "n": 69,
+            "net": 1817.32,
+            "win_rate": 0.5217,
+            "profit_factor": 1.5543,
+            "expectancy_r": 0.2409
+          }
+        }
+      },
+      "oos_avec_timing": {
+        "n_trades": 174,
+        "net_profit": 2432.45,
+        "return_pct": 24.3245,
+        "win_rate": 0.4425,
+        "profit_factor": 1.3458,
+        "expectancy": 13.9796,
+        "expectancy_r": 0.1656,
+        "avg_win": 122.9437,
+        "avg_loss": -72.5177,
+        "best": 422.0248,
+        "worst": -150.2001,
+        "max_drawdown": 865.68,
+        "max_drawdown_pct": 6.6621,
+        "max_consecutive_losses": 6,
+        "sharpe_r_daily": 2.2022,
+        "by_strategy": {
+          "momentum": {
+            "n": 21,
+            "net": -247.44,
+            "win_rate": 0.4762,
+            "profit_factor": 0.7589,
+            "expectancy_r": -0.001
+          },
+          "trend_trail": {
+            "n": 153,
+            "net": 2679.89,
+            "win_rate": 0.4379,
+            "profit_factor": 1.446,
+            "expectancy_r": 0.1885
+          }
+        },
+        "by_symbol": {
+          "AUDUSD": {
+            "n": 3,
+            "net": -17.43,
+            "win_rate": 0.6667,
+            "profit_factor": 0.7618,
+            "expectancy_r": -0.149
+          },
+          "EURJPY": {
+            "n": 27,
+            "net": 604.5,
+            "win_rate": 0.4444,
+            "profit_factor": 1.6045,
+            "expectancy_r": 0.299
+          },
+          "EURUSD": {
+            "n": 5,
+            "net": 205.28,
+            "win_rate": 0.6,
+            "profit_factor": 2.1897,
+            "expectancy_r": 0.2889
+          },
+          "GBPJPY": {
+            "n": 46,
+            "net": -1288.82,
+            "win_rate": 0.2391,
+            "profit_factor": 0.4506,
+            "expectancy_r": -0.3459
+          },
+          "GBPUSD": {
+            "n": 8,
+            "net": 46.45,
+            "win_rate": 0.5,
+            "profit_factor": 1.135,
+            "expectancy_r": 0.4459
+          },
+          "USDCHF": {
+            "n": 21,
+            "net": 125.1,
+            "win_rate": 0.5714,
+            "profit_factor": 1.1747,
+            "expectancy_r": -0.0329
+          },
+          "USDJPY": {
+            "n": 18,
+            "net": -121.47,
+            "win_rate": 0.4444,
+            "profit_factor": 0.8595,
+            "expectancy_r": 0.0118
+          },
+          "XAUUSD": {
+            "n": 46,
+            "net": 2878.83,
+            "win_rate": 0.5435,
+            "profit_factor": 2.8964,
+            "expectancy_r": 0.7079
+          }
+        },
+        "by_timeframe": {
+          "H1": {
+            "n": 174,
+            "net": 2432.45,
+            "win_rate": 0.4425,
+            "profit_factor": 1.3458,
+            "expectancy_r": 0.1656
+          }
+        },
+        "by_regime": {
+          "RANGE": {
+            "n": 19,
+            "net": -228.55,
+            "win_rate": 0.3684,
+            "profit_factor": 0.6982,
+            "expectancy_r": -0.1947
+          },
+          "TRANSITION": {
+            "n": 54,
+            "net": 1309.7,
+            "win_rate": 0.4444,
+            "profit_factor": 1.6214,
+            "expectancy_r": 0.2866
+          },
+          "TREND_DOWN": {
+            "n": 40,
+            "net": 144.65,
+            "win_rate": 0.5,
+            "profit_factor": 1.0994,
+            "expectancy_r": 0.0548
+          },
+          "TREND_UP": {
+            "n": 61,
+            "net": 1206.65,
+            "win_rate": 0.4262,
+            "profit_factor": 1.4445,
+            "expectancy_r": 0.2433
+          }
+        }
+      },
+      "is_timing_choice": {
+        "avec": {
+          "n_trades": 40,
+          "net_profit": -1009.86,
+          "profit_factor": 0.3118
+        },
+        "sans": {
+          "n_trades": 54,
+          "net_profit": -656.39,
+          "profit_factor": 0.7493
+        },
+        "retenu": "sans"
+      },
+      "tradable_tfs": [
+        "momentum@H1",
+        "trend_trail@H1"
+      ],
+      "walkforward": {
+        "windows": [
+          {
+            "test_start": "2024-02-01",
+            "test_end": "2024-05-01",
+            "trades": 0,
+            "net": 0.0,
+            "profit_factor": null,
+            "win_rate": null,
+            "max_dd_pct": 0.0
+          },
+          {
+            "test_start": "2024-05-01",
+            "test_end": "2024-08-01",
+            "trades": 41,
+            "net": -760.43,
+            "profit_factor": 0.6295,
+            "win_rate": 0.4146,
+            "max_dd_pct": 10.2435
+          },
+          {
+            "test_start": "2024-08-01",
+            "test_end": "2024-11-01",
+            "trades": 50,
+            "net": -577.84,
+            "profit_factor": 0.7814,
+            "win_rate": 0.32,
+            "max_dd_pct": 10.5139
+          },
+          {
+            "test_start": "2024-11-01",
+            "test_end": "2025-02-01",
+            "trades": 69,
+            "net": -584.72,
+            "profit_factor": 0.8098,
+            "win_rate": 0.4493,
+            "max_dd_pct": 10.4157
+          },
+          {
+            "test_start": "2025-02-01",
+            "test_end": "2025-05-01",
+            "trades": 98,
+            "net": 2458.46,
+            "profit_factor": 1.5103,
+            "win_rate": 0.5,
+            "max_dd_pct": 8.4784
+          },
+          {
+            "test_start": "2025-05-01",
+            "test_end": "2025-08-01",
+            "trades": 61,
+            "net": 1248.68,
+            "profit_factor": 1.4894,
+            "win_rate": 0.5574,
+            "max_dd_pct": 3.957
+          }
+        ],
+        "metrics": {
+          "n_trades": 319,
+          "net_profit": 1784.15,
+          "return_pct": 17.8415,
+          "win_rate": 0.4608,
+          "profit_factor": 1.1179,
+          "expectancy": 5.5929,
+          "expectancy_r": 0.053,
+          "avg_win": 115.1224,
+          "avg_loss": -88.0165,
+          "best": 930.8329,
+          "worst": -133.3114,
+          "max_drawdown": 2457.45,
+          "max_drawdown_pct": 23.8725,
+          "max_consecutive_losses": 7,
+          "sharpe_r_daily": 0.8979,
+          "by_strategy": {
+            "breakout": {
+              "n": 80,
+              "net": 2297.43,
+              "win_rate": 0.6125,
+              "profit_factor": 1.7301,
+              "expectancy_r": 0.2969
+            },
+            "momentum": {
+              "n": 37,
+              "net": 594.8,
+              "win_rate": 0.5405,
+              "profit_factor": 1.3579,
+              "expectancy_r": 0.1371
+            },
+            "trend_pullback": {
+              "n": 33,
+              "net": -872.13,
+              "win_rate": 0.4242,
+              "profit_factor": 0.5094,
+              "expectancy_r": -0.2621
+            },
+            "trend_trail": {
+              "n": 169,
+              "net": -235.95,
+              "win_rate": 0.3787,
+              "profit_factor": 0.9724,
+              "expectancy_r": -0.0194
+            }
+          },
+          "by_symbol": {
+            "AUDUSD": {
+              "n": 3,
+              "net": 20.82,
+              "win_rate": 0.6667,
+              "profit_factor": 1.1969,
+              "expectancy_r": 0.0721
+            },
+            "EURJPY": {
+              "n": 45,
+              "net": -611.11,
+              "win_rate": 0.4,
+              "profit_factor": 0.7261,
+              "expectancy_r": -0.1229
+            },
+            "EURUSD": {
+              "n": 14,
+              "net": 329.05,
+              "win_rate": 0.6429,
+              "profit_factor": 1.711,
+              "expectancy_r": 0.2181
+            },
+            "GBPJPY": {
+              "n": 59,
+              "net": -1282.72,
+              "win_rate": 0.3051,
+              "profit_factor": 0.6145,
+              "expectancy_r": -0.2079
+            },
+            "GBPUSD": {
+              "n": 39,
+              "net": 2061.24,
+              "win_rate": 0.6154,
+              "profit_factor": 2.4548,
+              "expectancy_r": 0.4722
+            },
+            "USDCAD": {
+              "n": 10,
+              "net": -444.62,
+              "win_rate": 0.3,
+              "profit_factor": 0.3536,
+              "expectancy_r": -0.38
+            },
+            "USDCHF": {
+              "n": 45,
+              "net": 1119.9,
+              "win_rate": 0.4889,
+              "profit_factor": 1.5442,
+              "expectancy_r": 0.2467
+            },
+            "USDJPY": {
+              "n": 41,
+              "net": -169.23,
+              "win_rate": 0.5122,
+              "profit_factor": 0.9121,
+              "expectancy_r": -0.0209
+            },
+            "XAUUSD": {
+              "n": 63,
+              "net": 760.81,
+              "win_rate": 0.4762,
+              "profit_factor": 1.2601,
+              "expectancy_r": 0.1042
+            }
+          },
+          "by_timeframe": {
+            "H1": {
+              "n": 319,
+              "net": 1784.15,
+              "win_rate": 0.4608,
+              "profit_factor": 1.1179,
+              "expectancy_r": 0.053
+            }
+          },
+          "by_regime": {
+            "RANGE": {
+              "n": 82,
+              "net": 1037.5,
+              "win_rate": 0.4878,
+              "profit_factor": 1.281,
+              "expectancy_r": 0.1392
+            },
+            "TRANSITION": {
+              "n": 79,
+              "net": -644.62,
+              "win_rate": 0.3924,
+              "profit_factor": 0.8517,
+              "expectancy_r": -0.0773
+            },
+            "TREND_DOWN": {
+              "n": 58,
+              "net": 356.16,
+              "win_rate": 0.4483,
+              "profit_factor": 1.1341,
+              "expectancy_r": 0.0596
+            },
+            "TREND_UP": {
+              "n": 100,
+              "net": 1035.11,
+              "win_rate": 0.5,
+              "profit_factor": 1.233,
+              "expectancy_r": 0.0813
+            }
+          }
+        }
+      },
+      "raw_by_tf": [
+        {
+          "strategy": "breakout",
+          "tf": "H1",
+          "size": 1100,
+          "mean": -0.051
+        },
+        {
+          "strategy": "breakout",
+          "tf": "M15",
+          "size": 3249,
+          "mean": -0.16
+        },
+        {
+          "strategy": "breakout",
+          "tf": "M5",
+          "size": 7039,
+          "mean": -0.279
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "H1",
+          "size": 2669,
+          "mean": -0.08
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "M15",
+          "size": 1891,
+          "mean": -0.136
+        },
+        {
+          "strategy": "london_breakout",
+          "tf": "M5",
+          "size": 618,
+          "mean": -0.19
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "H1",
+          "size": 217,
+          "mean": -0.162
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "M15",
+          "size": 648,
+          "mean": -0.294
+        },
+        {
+          "strategy": "mean_reversion",
+          "tf": "M5",
+          "size": 2007,
+          "mean": -0.461
+        },
+        {
+          "strategy": "momentum",
+          "tf": "H1",
+          "size": 203,
+          "mean": 0.029
+        },
+        {
+          "strategy": "momentum",
+          "tf": "M15",
+          "size": 674,
+          "mean": -0.227
+        },
+        {
+          "strategy": "momentum",
+          "tf": "M5",
+          "size": 1962,
+          "mean": -0.343
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "H1",
+          "size": 3,
+          "mean": 1.062
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "M15",
+          "size": 30,
+          "mean": -0.167
+        },
+        {
+          "strategy": "orderflow_absorption",
+          "tf": "M5",
+          "size": 185,
+          "mean": -0.397
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "H1",
+          "size": 1172,
+          "mean": -0.061
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "M15",
+          "size": 4102,
+          "mean": -0.121
+        },
+        {
+          "strategy": "smc_sweep",
+          "tf": "M5",
+          "size": 10434,
+          "mean": -0.255
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "H1",
+          "size": 259,
+          "mean": -0.02
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "M15",
+          "size": 1160,
+          "mean": -0.13
+        },
+        {
+          "strategy": "trend_pullback",
+          "tf": "M5",
+          "size": 3215,
+          "mean": -0.193
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "H1",
+          "size": 750,
+          "mean": 0.022
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "M15",
+          "size": 4182,
+          "mean": -0.111
+        },
+        {
+          "strategy": "trend_trail",
+          "tf": "M5",
+          "size": 12395,
+          "mean": -0.297
+        }
+      ],
+      "brain_config": {
+        "min_score": 62.0,
+        "min_ev_r": 0.05,
+        "min_trades_cell": 30,
+        "shrink_k": 20.0,
+        "cost_r": 0.0,
+        "conflict_margin": 10.0,
+        "allow_unproven": false,
+        "signal_valid_minutes": 30
+      },
+      "hunter_config": {
+        "min_ev_r": 0.05,
+        "min_score": 60.0,
+        "shrink_k": 20.0,
+        "min_trades_cell": 30,
+        "conflict_margin_r": 0.05,
+        "chase_frac": 0.25,
+        "stretch_atr": 1.2,
+        "spread_wide_mult": 1.6,
+        "expiry_bars": {
+          "M5": 6,
+          "M15": 4,
+          "M30": 3,
+          "H1": 3,
+          "H4": 2
+        },
+        "max_new_per_round": 1,
+        "min_pooled_ev_r": 0.0,
+        "use_timing": false
+      },
+      "risk_config": {
+        "risk_per_trade_pct": 1.0,
+        "max_daily_loss_pct": 3.0,
+        "max_weekly_loss_pct": 6.0,
+        "max_drawdown_pct": 10.0,
+        "max_open_positions": 3,
+        "max_total_risk_pct": 3.0,
+        "max_currency_exposure_pct": 2.0,
+        "min_rr": 1.5,
+        "max_spread_pips": {
+          "DEFAULT": 2.5,
+          "XAUUSD": 5.0,
+          "GBPJPY": 4.0,
+          "EURJPY": 3.0
+        },
+        "max_spread_sl_ratio": 0.15,
+        "max_slippage_pips": 1.5,
+        "duplicate_window_min": 60,
+        "min_sl_pips": 5.0,
+        "max_sl_pips": {
+          "DEFAULT": 150.0,
+          "XAUUSD": 600.0,
+          "GBPJPY": 250.0,
+          "EURJPY": 200.0
+        },
+        "min_score": 60.0
+      },
+      "artifacts": "models/v8-hunter",
+      "meta_model_active": false,
+      "duration_s": 293.2,
+      "note": "Conçue après lecture des OOS de v6 et v7 (règle : stratégie@TF tradée seulement si son espérance IS toutes paires est positive après coûts, sur au moins 30 trades ; timing choisi sur l'IS). Cet OOS n'est donc plus vierge : juge final = test forward MT5 mars-novembre 2026.",
+      "oos_consulted": true,
+      "oos_concentration": {
+        "top_symbol": "XAUUSD",
+        "top_net": 2715.54,
+        "total_net": 2887.26,
+        "sans_top": {
+          "n_trades": 160,
+          "net_profit": 171.73,
+          "profit_factor": 1.0221,
+          "expectancy_r": 0.0168
+        }
+      },
+      "status": "candidate",
+      "gate": [
+        "tous les critères OOS sont satisfaits",
+        "OOS consulté pendant la conception : activation uniquement après test forward sur données inédites"
+      ],
+      "registered_at": "2026-11-28T16:29:59.720839+00:00"
     }
   ]
 }

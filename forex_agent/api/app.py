@@ -120,10 +120,16 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
                   "positions": [{**vars(p), "source": src.get(p.ticket, "agent" if p.magic == rt.magic else "externe")}
                                 for p in rt.broker.positions(None)],
                   "recent_trades": rt.store.trades(limit=10),
+                  "opportunities": rt.opportunity_board(12), "hunt": rt.hunt_stats,
                   "pending": [s.to_dict() for s in rt.pending.values()], "signals": rt.store.signals(8),
                   "events": rt.store.events(15), "decisions": list(rt.decisions.values()),
                   "performance": {k: v for k, v in perf.items() if k != "equity_curve"},
                   "equity": rt.store.equity_curve(500)})
+
+    @app.get("/api/opportunities")
+    def opportunities(u: str = Depends(user)):
+        return J({"stats": rt.hunt_stats, "enabled": rt.hunter_enabled, "board": rt.opportunity_board(40),
+                  "config": vars(rt.hunter.cfg)})
 
     @app.get("/api/positions")
     def positions(u: str = Depends(user)):

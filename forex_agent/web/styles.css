@@ -69,7 +69,7 @@ td { padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 6
 .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--card2); border: 1px solid var(--line); }
 .badge.buy { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); border-color: transparent; }
 .badge.sell { background: color-mix(in srgb, var(--down) 18%, transparent); color: var(--down); border-color: transparent; }
-.badge.pending { color: var(--pending); } .badge.executed, .badge.active { color: var(--up); }
+.badge.pending, .badge.candidate { color: var(--pending); } .badge.executed, .badge.active { color: var(--up); }
 .badge.blocked, .badge.rejected, .badge.failed { color: var(--down); } .badge.expired, .badge.ignored, .badge.retired { color: var(--muted); }
 .switch { position: relative; width: 46px; height: 26px; display: inline-block; }
 .switch input { display: none; }

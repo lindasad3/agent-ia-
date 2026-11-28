@@ -40,7 +40,7 @@ def rt(tmp_path):
     broker = PaperBroker(ReplayMarket({"EURUSD": m1}, start.to_pydatetime(), tfs=("H1", "H4", "D1")), 10_000)
     store = Store(f"sqlite:///{tmp_path}/t.db")
     r = AgentRuntime(broker, store, ScriptedEngine(), {"version": "test", "validated": True}, symbols=["EURUSD"],
-                     entry_tf="H1", mode="manual", sim_minutes_per_cycle=60)
+                     entry_tf="H1", mode="manual", sim_minutes_per_cycle=60, hunter_enabled=False)
     r.running = True
     r.connect()
     return r

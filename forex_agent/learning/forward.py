@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WARMUP_DAYS = 420  # contexte D1 : EMA200 journalière + rang de volatilité sur 500 barres
 PATH_TF = "M5"     # rejeu du prix : 100 000 bougies M5 ≈ 16 mois (limite « Max bars » du terminal MT5)
 MIN_COVERAGE = 0.85  # part minimale des heures de marché présentes dans l'historique testé
+# Contexte d'avant-test par unité de temps analysée (EMA200, rangs de volatilité sur 500 barres...)
+SCAN_WARMUP_DAYS = {"M5": 10, "M15": 30, "M30": 45, "H1": WARMUP_DAYS, "H4": WARMUP_DAYS}
 
 
 def coverage(m1: pd.DataFrame, start: datetime, end: datetime, symbol: str = "") -> float:
@@ -52,8 +54,10 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
     v = next((x for x in reg["versions"] if x["version"] == version), None) if version else registry.latest_version()
     if v is None:
         raise ValueError("Aucune version entraînée dans models/registry.json")
-    engine, _ = load_engine(v["version"], allow_unvalidated=True)
+    engine, info = load_engine(v["version"], allow_unvalidated=True)
     entry_tf = v.get("entry_tf", "H1")
+    hunter_tfs = list(v.get("scan_tfs") or []) if v.get("kind") == "hunter" else []
+    scan = hunter_tfs or [entry_tf]
     end = end or datetime.now(timezone.utc)
     symbols = symbols or v["symbols"]
     data, closes, skipped, coverages = {}, {}, {}, {}
@@ -61,9 +65,15 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
     for s in symbols:
         try:
             # Analyse : bougies du broker H1/H4/D1 (comme l'agent en direct) ; rejeu du prix : bougies fines
-            entry = loader(s, entry_tf, warm, end)
-            htfs = [(tf, loader(s, tf, warm, end)) for tf in HTF_FOR[entry_tf]]
-            path = loader(s, path_tf, start - timedelta(days=3), end)
+            frames = {}
+            for tf in scan:  # bougies du broker de chaque unité de temps analysée + leurs unités supérieures
+                for t2, w in [(tf, SCAN_WARMUP_DAYS.get(tf, WARMUP_DAYS))] + [(h, WARMUP_DAYS) for h in HTF_FOR[tf]]:
+                    if t2 not in frames:
+                        frames[t2] = loader(s, t2, start - timedelta(days=w), end)
+            entry = frames[scan[-1]]  # unité la plus lente : contrôle de couverture et de contexte
+            htfs = [(tf, frames[tf]) for tf in HTF_FOR[scan[-1]]]
+            path = frames[path_tf] if path_tf in frames and frames[path_tf].index[0] <= pd.Timestamp(start) - timedelta(days=2) \
+                else loader(s, path_tf, start - timedelta(days=3), end)
         except Exception as e:  # noqa: BLE001
             skipped[s] = str(e)
             log(f"  {s}: EXCLU — {e}")
@@ -81,22 +91,38 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
             log(f"  {s}: EXCLU — {skipped[s]}")
             continue
         log(f"  {s}: {path_tf} {len(path):,} bougies ({path.index[0]:%Y-%m-%d} → {path.index[-1]:%Y-%m-%d}), "
-            f"{entry_tf} depuis {entry.index[0]:%Y-%m-%d}, couverture {cov:.0%}")
-        data[s] = (FeatureView(build_features(entry, htfs, entry_tf)), PricePath(path))
+            f"{'/'.join(scan)} analysés, couverture {cov:.0%}")
+        if hunter_tfs:
+            data[s] = ({tf: FeatureView(build_features(frames[tf], [(h, frames[h]) for h in HTF_FOR[tf]], tf))
+                        for tf in hunter_tfs}, PricePath(path))
+        else:
+            data[s] = (FeatureView(build_features(entry, htfs, entry_tf)), PricePath(path))
         closes[s] = entry["close"]
     if not data:
         raise RuntimeError(f"Aucune donnée exploitable : {skipped}")
     ratebook = RateBook({k: closes[k] for k in ("USDJPY", "USDCAD", "USDCHF", "EURUSD", "GBPUSD") if k in closes})
     risk = RiskEngine(RiskConfig(**v.get("risk_config", {})))
-    log("Rejeu de l'agent complet (cerveau + Risk Engine + coûts) sur la période inédite...")
-    trades = run_portfolio(data, engine, risk, ExecParams(), capital, start_time=pd.Timestamp(start),
-                           end_time=pd.Timestamp(end), ratebook=ratebook, entry_tf=entry_tf)
+    if hunter_tfs:
+        from ..brain.hunter import HunterConfig, OpportunityHunter
+        from .hunter_backtest import run_hunter_portfolio
+        hc = {k: x for k, x in (v.get("hunter_config") or {}).items() if k in HunterConfig.__dataclass_fields__}
+        hunter = OpportunityHunter(engine.strategies, engine.perf, HunterConfig(**hc))
+        log(f"Rejeu de l'Opportunity Hunter ({'/'.join(hunter_tfs)} × {len(data)} paires, classement global + timing + "
+            "Risk Engine + coûts) sur la période inédite...")
+        trades = run_hunter_portfolio({(s, tf): F for s, (fv, _) in data.items() for tf, F in fv.items()},
+                                      {s: pth for s, (_, pth) in data.items()}, hunter, risk, ExecParams(), capital,
+                                      start_time=pd.Timestamp(start), end_time=pd.Timestamp(end), ratebook=ratebook)
+    else:
+        log("Rejeu de l'agent complet (cerveau + Risk Engine + coûts) sur la période inédite...")
+        trades = run_portfolio(data, engine, risk, ExecParams(), capital, start_time=pd.Timestamp(start),
+                               end_time=pd.Timestamp(end), ratebook=ratebook, entry_tf=entry_tf)
     m = compute(trades, capital)
     passed, reasons = registry.gate({"oos_metrics": m}, None)
     result = {"version": v["version"], "run_at": datetime.now(timezone.utc).isoformat(),
               "period": [pd.Timestamp(start).isoformat(), pd.Timestamp(end).isoformat()],
               "symbols": list(data), "skipped": skipped, "coverage": coverages, "metrics": {k: x for k, x in m.items() if k != "equity_curve"},
-              "equity_curve": m.get("equity_curve", []), "passed": passed, "gate": reasons}
+              "equity_curve": m.get("equity_curve", []), "passed": passed, "gate": reasons,
+              "kind": v.get("kind", "brain"), "scan_tfs": scan}
     out = ROOT / "reports" / "forward" / f"{v['version']}_{datetime.now(timezone.utc):%Y%m%d-%H%M}"
     out.mkdir(parents=True, exist_ok=True)
     if len(trades):
@@ -125,12 +151,16 @@ def write_report(r: dict, path: Path) -> None:
          "| Stratégie | Trades | Net | Win rate | PF | Esp. R |", "|---|---|---|---|---|---|"]
     for k, x in (m.get("by_strategy") or {}).items():
         L.append(f"| {k} | {x['n']} | {f(x['net'])} | {f(x['win_rate'], True)} | {f(x['profit_factor'])} | {f(x['expectancy_r'])} |")
+    if m.get("by_timeframe"):
+        L += ["", "| Unité de temps | Trades | Net | PF |", "|---|---|---|---|"]
+        L += [f"| {k} | {x['n']} | {f(x['net'])} | {f(x['profit_factor'])} |" for k, x in m["by_timeframe"].items()]
     L += ["", "| Paire | Trades | Net | Win rate | PF |", "|---|---|---|---|---|"]
     for k, x in (m.get("by_symbol") or {}).items():
         L.append(f"| {k} | {x['n']} | {f(x['net'])} | {f(x['win_rate'], True)} | {f(x['profit_factor'])} |")
     if r["skipped"]:
         L += ["", "Instruments exclus : " + "; ".join(f"{k} ({v})" for k, v in r["skipped"].items())]
-    L += ["", "Méthode : version figée (aucun réglage) ; analyse sur les bougies H1/H4/D1 du broker (comme en direct) ; "
+    L += ["", f"Méthode : version figée (aucun réglage) ; analyse sur les bougies {'/'.join(r.get('scan_tfs') or ['H1'])} "
+          "et leurs unités supérieures, fournies par le broker (comme en direct) ; "
           "exécution à l'ouverture suivant le signal ; chemin du prix rejoué sur les bougies M5 réelles, SL prioritaire si SL "
           "et TP dans la même bougie ; spread typique + 7 $/lot de commission. Couverture des données par paire : "
           + ", ".join(f"{k} {100 * v:.0f} %" for k, v in (r.get("coverage") or {}).items())]

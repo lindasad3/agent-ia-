@@ -78,7 +78,14 @@ def register(candidate: dict) -> dict:
     reg = load()
     active = next((v for v in reg["versions"] if v["version"] == reg.get("active")), None)
     ok, reasons = gate(candidate, active)
-    candidate["status"] = "active" if ok else "rejected"
+    if ok and candidate.get("oos_consulted"):
+        # La période OOS a déjà servi à concevoir cette version : elle ne prouve plus rien à elle seule.
+        # Candidate = utilisable en démo, activée seulement par un test sur données inédites (record_forward).
+        ok = False
+        candidate["status"] = "candidate"
+        reasons.append("OOS consulté pendant la conception : activation uniquement après test forward sur données inédites")
+    else:
+        candidate["status"] = "active" if ok else "rejected"
     candidate["gate"] = reasons
     candidate["registered_at"] = datetime.now(timezone.utc).isoformat()
     if ok:

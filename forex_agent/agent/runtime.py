@@ -18,6 +18,7 @@ import pandas as pd
 from ..analysis.features import HTF_FOR, build_features
 from ..analysis.orderflow import OrderFlowStore
 from ..brain.decision import DecisionEngine
+from ..brain.hunter import ENTER, FINAL, SKIP, HunterConfig, Opportunity, OpportunityHunter, m5_context
 from ..data.calendar import EconomicCalendar
 from ..execution.broker import Broker
 from ..models import OrderRequest, Signal
@@ -42,7 +43,8 @@ class AgentRuntime:
                  symbols: list[str] | None = None, entry_tf: str = "H1", loop_seconds: float = 20.0,
                  mode: str = "manual", auto_trading: bool = False, magic: int = 770077,
                  be_trigger_r: float = 1.0, be_lock_r: float = 0.1, sim_minutes_per_cycle: int = 0,
-                 backup_dir: str = "backups", backup_every_hours: float = 24.0):
+                 backup_dir: str = "backups", backup_every_hours: float = 24.0, hunter_enabled: bool = True,
+                 scan_tfs: list[str] | None = None, hunter_config: HunterConfig | None = None):
         self.broker, self.store, self.engine, self.model_info = broker, store, engine, model_info
         self.risk = risk or RiskEngine(RiskConfig(**(store.get("risk_config") or {})))
         self.telegram = telegram or TelegramBot(None, [])
@@ -72,6 +74,17 @@ class AgentRuntime:
         self._block_notified: dict[tuple, datetime] = {}
         self._conn_alert_at: float | None = None
         self._qt_up = False
+        # Opportunity Hunter : toutes paires x unités de temps x stratégies, classement global, timing
+        self.hunter_enabled = hunter_enabled
+        self.scan_tfs = list(scan_tfs or ["M5", "M15", "H1"])
+        self.hunter = OpportunityHunter(engine.strategies, engine.perf, hunter_config or HunterConfig(),
+                                        getattr(engine, "meta", None), legacy_tf=entry_tf)
+        self.board: dict[str, Opportunity] = {}
+        self._board_view: list[dict] = []
+        self.tf_features: dict[tuple[str, str], FeatureView] = {}
+        self.tf_last_bar: dict[tuple[str, str], Any] = {}
+        self.hunt_stats: dict[str, Any] = {}
+        self._wait_notified: set[str] = set()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.started_at = _now()
@@ -179,9 +192,11 @@ class AgentRuntime:
             self._watch_quantower()
             for sym in self.symbols:
                 try:
-                    self.analyze_symbol(sym)
+                    self.analyze_symbol(sym, act=not self.hunter_enabled)
                 except Exception as e:  # noqa: BLE001
                     self._event("analyse", f"{sym} : {e}", "warning")
+            if self.hunter_enabled:
+                self.hunt()
             if time.time() - self._last_equity_snap > (60 if not self.simulation else 0):
                 a = self.broker.account()
                 self.store.snapshot_equity(a.balance, a.equity)
@@ -244,7 +259,7 @@ class AgentRuntime:
         self._event("sécurité", f"Nouvelles entrées bloquées : {reason}", "warning", notify=True)
 
     # ---------- analyse ----------
-    def analyze_symbol(self, sym: str) -> dict | None:
+    def analyze_symbol(self, sym: str, act: bool = True) -> dict | None:
         htf = HTF_FOR[self.entry_tf]
         entry = self.broker.bars(sym, self.entry_tf, 700)
         if len(entry) < 300:
@@ -266,7 +281,7 @@ class AgentRuntime:
         if self.last_bar.get(sym) == bar_time:
             return d  # une seule décision par bougie clôturée
         self.last_bar[sym] = bar_time
-        if dec.signal is not None:
+        if dec.signal is not None and act:
             self.store.log("décision", f"{sym} : opportunité {dec.signal.strategy} {dec.signal.direction} "
                                        f"(score {dec.signal.score:.0f})", data={"explanation": dec.explanation})
             if not self.paused and not self.halted:
@@ -441,6 +456,108 @@ class AgentRuntime:
         self._event("clôture", f"{t['symbol']} #{t['ticket']} clôturée ({deal.reason}) : {pnl:+.2f}")
         self.telegram.send(fmt.close_msg(t2, self.broker.account().currency, self.simulation))
 
+    # ---------- Opportunity Hunter ----------
+    def hunt(self) -> list[Opportunity]:
+        """Scan continu : nouvelles bougies M5/M15/H1 -> opportunités ; évaluation au prix actuel ; classement
+        global ; timing ; la meilleure opportunité exécutable est transmise au Risk Engine puis à l'exécution."""
+        now = self.clock()
+        t0 = time.time()
+        new = 0
+        for sym in self.symbols:
+            for tf in self.scan_tfs:
+                try:
+                    bars = self.broker.bars(sym, tf, 600)
+                except Exception:  # noqa: BLE001
+                    continue
+                if len(bars) < 300 or self.tf_last_bar.get((sym, tf)) == bars.index[-1]:
+                    continue
+                try:
+                    frames = [(h, self.broker.bars(sym, h, 400)) for h in HTF_FOR[tf]]
+                    F = FeatureView(build_features(bars, frames, tf))
+                except Exception as e:  # noqa: BLE001
+                    self._event("hunter", f"{sym} {tf} : {e}", "warning")
+                    continue
+                self.tf_last_bar[(sym, tf)] = bars.index[-1]
+                self.tf_features[(sym, tf)] = F
+                keys = {o.key for o in self.board.values()}
+                for o in self.hunter.detect(sym, tf, F, F.n - 1, now):
+                    if o.key not in keys:
+                        self.board[o.id] = o
+                        new += 1
+        for o in self.board.values():
+            if o.status not in FINAL and now > o.expires_at:
+                o.status, o.status_reason = "expirée", "fenêtre de validité dépassée"
+        live = [o for o in self.board.values() if o.status not in FINAL]
+        acct = self.broker.account()
+        risk_amt = acct.equity * self.risk.cfg.risk_per_trade_pct / 100
+        ticks: dict[str, Any] = {}
+        for o in live:
+            try:
+                if o.symbol not in ticks:
+                    ticks[o.symbol] = self.broker.tick(o.symbol)
+                t = ticks[o.symbol]
+                spec = self.broker.symbol_spec(o.symbol)
+                vpu = self.broker.value_per_price_unit(spec, t.bid)
+                ctx = m5_context(self.tf_features.get((o.symbol, "M5")))
+                self.hunter.evaluate(o, t.bid, t.ask, spec, vpu, risk_amt, self.orderflow.get(o.symbol), ctx)
+            except Exception as e:  # noqa: BLE001
+                o.status, o.status_reason = "rejetée", f"évaluation impossible : {e}"
+        ranked = self.hunter.rank(live)
+        acted = 0
+        if not self.paused and not self.halted:
+            positions = self.broker.positions(None)
+            for o in ranked:
+                if acted >= self.hunter.cfg.max_new_per_round:
+                    break
+                okk, why = self.hunter.eligible(o)
+                if not okk:
+                    o.status_reason = why
+                    continue
+                if o.timing == SKIP:
+                    continue
+                if o.timing != ENTER:  # meilleure opportunité, mais le timing n'est pas bon : surveillance
+                    o.status = "surveillée"
+                    if o.rank == 1 and o.id not in self._wait_notified:
+                        self._wait_notified.add(o.id)
+                        self.telegram.send(fmt.waiting_msg(o, self.simulation))
+                    continue
+                sig = self.hunter.to_signal(o, len(ranked), len(self.symbols), self.scan_tfs, now)
+                t = ticks[o.symbol]
+                dry = self.risk.evaluate(sig, acct, positions, t, self.risk_state(), self.broker.value_per_price_unit,
+                                         spec=self.broker.symbol_spec(o.symbol), now=now,
+                                         news_block=self.calendar.block_reason(o.symbol, now))
+                if not dry.approved:
+                    o.status, o.status_reason = "rejetée", "Risk Engine : " + " | ".join(dry.rejections[:2])
+                    continue
+                self.store.log("hunter", f"Sélection n°{o.rank}/{len(ranked)} : {o.symbol} {o.direction} {o.strategy}@{o.tf} "
+                                         f"EV {o.ev_now:+.2f}R", data={"explanation": sig.explanation})
+                res = self.process_signal(sig)
+                o.status = {"executed": "exécutée", "pending": "en attente de validation"}.get(res.get("status"), "rejetée")
+                o.status_reason = res.get("message", "") or ", ".join(res.get("reasons", [])[:2])
+                acted += 1
+        # conserve 6 h d'historique du tableau pour l'affichage
+        cutoff = now - timedelta(hours=6)
+        self.board = {k: o for k, o in self.board.items() if o.status not in FINAL or o.detected_at >= cutoff}
+        self._board_view = self._board_snapshot()  # remplacement atomique : l'API ne lit jamais un classement en cours
+        self.hunt_stats = {"at": now.isoformat(), "new": new, "live": len(ranked), "scan_tfs": self.scan_tfs,
+                           "pairs": len(self.symbols), "strategies": len([s for s in self.hunter.strategies if s.enabled]),
+                           "duration_ms": int(1000 * (time.time() - t0)), "acted": acted}
+        return ranked
+
+    def _board_snapshot(self) -> list[dict]:
+        live = sorted([o for o in self.board.values() if o.status not in FINAL], key=lambda o: o.rank or 9999)
+        done = sorted([o for o in self.board.values() if o.status in FINAL], key=lambda o: o.detected_at, reverse=True)
+        out = []
+        for o in live + done:
+            d = o.to_dict()
+            if o.status in FINAL:
+                d["rank"] = 0  # le rang n'a de sens que pour le classement en cours
+            out.append(d)
+        return out
+
+    def opportunity_board(self, limit: int = 40) -> list[dict]:
+        return list(self._board_view[:limit])
+
     # ---------- synchronisation avec le compte ----------
     def sync_broker(self) -> int:
         """Toute position du compte inconnue de l'agent (ordre manuel MT5, test...) est enregistrée et notifiée."""
@@ -591,7 +708,8 @@ class AgentRuntime:
                 "pending_signals": len(self.pending), "symbols": self.symbols, "entry_tf": self.entry_tf,
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,
                 "clock": self.clock().isoformat(), "started_at": self.started_at.isoformat(),
-                "cycle_errors": self.cycle_errors}
+                "cycle_errors": self.cycle_errors,
+                "hunter": {"enabled": self.hunter_enabled, **self.hunt_stats}}
 
     # ---------- Telegram ----------
     def _wire_telegram(self) -> None:

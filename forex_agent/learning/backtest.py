@@ -47,11 +47,12 @@ class PricePath:
         return int(np.searchsorted(self.t, ts.as_unit("ns").value, side="left"))
 
     def simulate(self, start: int, direction: str, sl: float, tp: float, spread: float,
-                 ex: ExecParams, trail: float = 0.0) -> dict | None:
+                 ex: ExecParams, trail: float = 0.0, fill: float | None = None) -> dict | None:
         if start >= len(self.t):
             return None
         buy = direction == "BUY"
-        fill = self.o[start] + spread if buy else self.o[start]
+        if fill is None:
+            fill = self.o[start] + spread if buy else self.o[start]
         risk = (fill - sl) if buy else (sl - fill)
         if risk <= 0:
             return None

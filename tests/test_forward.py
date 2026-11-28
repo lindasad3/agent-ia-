@@ -80,3 +80,34 @@ def test_registry_reads_cp1252_local_file(monkeypatch, tmp_path):
     assert reg["versions"][1]["gate"][0] == "critères NON atteints"
     registry.add_local_version({"version": "v6", "status": "rejected", "gate": ["é"]})  # réécrit en UTF-8
     assert (tmp_path / "registry.local.json").read_bytes().decode("utf-8")
+
+
+def test_forward_hunter_version_scans_all_timeframes(monkeypatch, tmp_path):
+    """Version « hunter » : bougies du broker pour chaque unité de temps scannée (M5/M15/H1) + rejeu du Hunter."""
+    m1 = make_m1(days=470, seed=12)
+    start = m1.index[0] + timedelta(days=440)
+    calls = []
+
+    def loader(sym, tf, a, b):
+        calls.append(tf)
+        return resample(m1[(m1.index >= pd.Timestamp(a)) & (m1.index < pd.Timestamp(b))], tf)
+    monkeypatch.setattr("forex_agent.learning.forward.ROOT", tmp_path)
+    r = run_forward("v6-hunter", loader, start.to_pydatetime(), m1.index[-1].to_pydatetime(), symbols=["EURUSD"],
+                    register=False, log=lambda *_: None)
+    assert {"M5", "M15", "H1", "M30", "H4", "D1"} <= set(calls)
+    assert r["kind"] == "hunter" and r["scan_tfs"] == ["M5", "M15", "H1"] and "n_trades" in r["metrics"]
+
+
+def test_version_designed_with_oos_stays_candidate_until_forward(monkeypatch, tmp_path):
+    """Une version qui passe les critères OOS mais dont l'OOS a servi à la concevoir n'est pas activée :
+    elle reste « candidate » (démo seulement) jusqu'à un test sur données inédites réussi."""
+    monkeypatch.setattr(registry, "REGISTRY", tmp_path / "registry.json")
+    monkeypatch.setattr(registry, "LOCAL", tmp_path / "registry.local.json")
+    monkeypatch.setattr(registry, "MODELS", tmp_path)
+    registry.save({"active": None, "versions": []})
+    good = {"n_trades": 200, "expectancy_r": 0.13, "profit_factor": 1.3, "max_drawdown_pct": 7.0}
+    v = registry.register({"version": "vH", "oos_metrics": good, "oos_consulted": True})
+    assert v["status"] == "candidate" and registry.load()["active"] is None and "forward" in v["gate"][-1]
+    res = {"run_at": "now", "period": ["2026-03-01", "2026-11-27"], "symbols": ["EURUSD"], "metrics": {"n_trades": 40},
+           "passed": True, "gate": ["ok"], "skipped": {}}
+    assert registry.record_forward("vH", res)["status"] == "active"

@@ -58,7 +58,11 @@ def load_engine(version: str | None = None, allow_unvalidated: bool = False,
     cfg = BrainConfig(**{k: val for k, val in v.get("brain_config", {}).items() if k in BrainConfig.__dataclass_fields__})
     eng = DecisionEngine(strategies, matrix, meta, cfg)
     info = {"version": v["version"], "status": v.get("status"), "validated": validated, "entry_tf": v.get("entry_tf"),
+            "kind": v.get("kind", "classic"), "scan_tfs": v.get("scan_tfs"), "hunter_config": v.get("hunter_config"),
             "oos_metrics": {k: (v.get("oos_metrics") or {}).get(k) for k in
                             ("n_trades", "return_pct", "profit_factor", "win_rate", "max_drawdown_pct", "expectancy_r")},
-            "warning": "" if validated else "Version NON validée (critères OOS non atteints) — usage démo/paper uniquement."}
+            "warning": "" if validated else (
+                "Version candidate : critères hors échantillon atteints, mais cette période a servi à la concevoir — "
+                "validation par test forward requise ; usage démo/paper uniquement." if v.get("status") == "candidate"
+                else "Version NON validée (critères OOS non atteints) — usage démo/paper uniquement.")}
     return eng, info

@@ -13,6 +13,7 @@ from .analysis.orderflow import OrderFlowStore
 from .api.app import create_app
 from .api.auth import Auth, hash_password
 from .brain.factory import load_engine
+from .brain.hunter import HunterConfig
 from . import logging_setup
 from .config import Settings
 from .data.calendar import EconomicCalendar
@@ -79,7 +80,10 @@ def build(st: Settings | None = None):
     cal = EconomicCalendar(st.calendar_url if st.calendar_enabled else None, st.news_block_minutes)
     rt = AgentRuntime(broker, store, engine, info, RiskEngine(risk_cfg), tg, OrderFlowStore(), cal, st.symbols,
                       st.entry_tf, st.loop_seconds, st.mode, st.auto_trading, st.magic, st.be_trigger_r, st.be_lock_r,
-                      st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0, st.backup_dir, st.backup_every_hours)
+                      st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0, st.backup_dir, st.backup_every_hours,
+                      hunter_enabled=st.hunter_enabled, scan_tfs=st.scan_timeframes,
+                      hunter_config=HunterConfig(**{k: v for k, v in (info.get("hunter_config") or {}).items()
+                                                    if k in HunterConfig.__dataclass_fields__}))
     rt.quantower_map = st.quantower_symbol_map
     app = create_app(rt, auth, _secret(st.quantower_token))
 

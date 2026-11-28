@@ -17,7 +17,7 @@ flowchart LR
   MT5[MetaTrader 5<br/>terminal] <-- ordres / cotations --> BRK[MT5Broker]
   subgraph Agent [Agent Python — VPS Windows]
     BRK --> FE[Features MTF<br/>PA · SMC · régimes · order flow]
-    FE --> BR[Cerveau IA<br/>8 stratégies + matrice apprise + méta-modèle]
+    FE --> BR[Opportunity Hunter<br/>9 paires × M5/M15/H1 × 8 stratégies<br/>classement global · EV nette · timing]
     BR --> RE[Risk Engine<br/>indépendant, 17 contrôles]
     RE --> EX[Exécution vérifiée<br/>BE · trailing · clôture]
     EX --> DB[(SQLite)]
@@ -34,7 +34,7 @@ flowchart LR
 | Recherche (Étape 1) | 109 dépôts GitHub analysés, classés, composants testés | `research_lab/` |
 | Analyse | Indicateurs, régimes, price action (BOS/CHOCH, S/R, chandeliers), SMC (FVG, OB, sweeps, BSL/SSL, premium/discount), order flow, MTF | `forex_agent/analysis/` |
 | Stratégies | Trend Pullback, Volatility Breakout, Range Mean Reversion, SMC Liquidity Sweep, Order Flow Absorption, Momentum, Trend Breakout + Trailing, London Breakout | `forex_agent/strategies/` |
-| Cerveau IA | Arbitrage multi-stratégies par régime et paire, espérance estimée, confluences/conflits, explication | `forex_agent/brain/` |
+| Cerveau IA | **Opportunity Hunter** : scan continu de toutes les paires en M5/M15/H1, espérance nette au prix et au spread actuels, classement global, timing d'entrée, conflits/confluences, explication | `forex_agent/brain/hunter.py` |
 | Risque | Volume, risque %, R/R, pertes jour/semaine, drawdown, positions max, exposition globale et par devise, doublons, spread, slippage, news | `forex_agent/risk/engine.py` |
 | Exécution | MT5 (vérification réelle de chaque ordre), broker papier (simulation) | `forex_agent/execution/` |
 | Apprentissage | Backtest sur M1 réelles, Optuna imbriqué, walk-forward, méta-modèle, registre de versions, revue du journal | `forex_agent/learning/` |
@@ -82,6 +82,33 @@ Recherche sur ~14 ans d'historique MT5 (robustesse + walk-forward de l'agent + v
 Démonstration complète en 17 étapes : [`docs/DEMO_CHECKLIST.md`](docs/DEMO_CHECKLIST.md).
 Accès à l'application (VPS, téléphone) : [`deploy/windows/GUIDE_ACCES_APP.md`](deploy/windows/GUIDE_ACCES_APP.md).
 
+## Opportunity Hunter (cerveau décisionnel)
+
+À chaque cycle (`FXA_LOOP_SECONDS`, 20 s par défaut) :
+
+1. **Scan** : pour chaque paire × unité de temps (`FXA_SCAN_TIMEFRAMES`, défaut M5, M15, H1), dès qu'une nouvelle
+   bougie est clôturée, les features (régime, SMC, price action, order flow, contexte des unités supérieures) sont
+   recalculées et les 8 stratégies évaluées. Une opportunité M5 est donc vue 5 minutes au plus après sa formation,
+   sans attendre la clôture H1.
+2. **Évaluation au prix actuel** (toutes les opportunités vivantes, à chaque cycle) :
+   - espérance historique de la combinaison stratégie@TF × paire × régime, estimée par rétrécissement hiérarchique
+     (0 → stratégie@TF toutes paires → paire → paire × régime) ;
+   - moins le surcoût du spread actuel par rapport au spread typique (coût en R = (spread + commission) / risque) ;
+   - plus la correction du R/R réel si le prix a bougé depuis le signal ;
+   - le gain attendu en devise = espérance nette × risque du compte.
+3. **Classement global** toutes paires et stratégies confondues ; les sens opposés sur une même paire se neutralisent
+   s'ils sont trop proches, et les confluences ajoutent des points.
+4. **Timing** : ENTRER, ATTENDRE_REPLI (prix déjà parti vers l'objectif ou étiré par rapport à l'EMA20 M5 : un ordre
+   limite est visé), ATTENDRE_CONFIRMATION (dernière bougie M5 fortement contraire), ATTENDRE_SPREAD, IGNORER
+   (trop près du stop). L'apprentissage décide, sur sa seule période IS, si l'attente améliore les résultats.
+5. **Sélection** : la n°1 éligible (espérance nette ≥ 0,05 R, stratégie rentable sur cette unité de temps après coûts)
+   passe au Risk Engine puis à l'exécution vérifiée ; une nouvelle position au plus par cycle.
+
+Le tableau « Opportunity Hunter — classement en direct » du tableau de bord (et `GET /api/opportunities`) montre
+chaque opportunité avec son espérance nette, son gain attendu, son coût, son timing et la raison de son statut.
+Apprentissage : `python scripts/train_hunter.py --version vX-hunter` ; test sur données inédites :
+`python scripts/forward_test.py --version vX-hunter` (sur le VPS, bougies MT5 de chaque unité de temps).
+
 ## Modes et contrôle
 
 - **Manuel** : chaque opportunité validée par le Risk Engine est envoyée sur Telegram (boutons ✅/❌) et dans
@@ -110,6 +137,23 @@ Voir `reports/learning/v3/REPORT.md`. Sur 9 instruments (2023-01 → 2025-07, M1
 | Agent complet hors échantillon (9 mois, jamais optimisé) | 184 | +2,3 % | 1,03 | 11,6 % |
 | Walk-forward (7 fenêtres de 3 mois) | 576 | −6,8 % | 0,98 | — |
 
+### Opportunity Hunter (M5/M15/H1, 9 instruments, IS 2023-02 → 2024-10, OOS 2024-10 → 2025-07)
+
+| Version | OOS trades | Rendement | PF | DD max | Walk-forward PF | Statut |
+|---|---|---|---|---|---|---|
+| v6-hunter (toutes stratégies, toutes unités) | 55 | −8,4 % | 0,64 | 10,3 % | 0,87 | rejetée |
+| v7-hunter (+ estimation hiérarchique) | 82 | −7,2 % | 0,78 | 10,4 % | 0,86 | rejetée |
+| v8-hunter (+ stratégie@TF tradée seulement si rentable après coûts sur l'IS ; timing choisi sur l'IS) | 206 | +28,9 % | 1,30 | 7,0 % | 1,12 | **candidate** |
+
+Constats : en M5/M15, **aucune** des 8 stratégies n'est rentable après spread + commission sur l'IS (−0,11 à −0,46 R
+par trade) ; le Hunter continue de les scanner mais ne les trade pas. En H1, seules `trend_trail` et `momentum` le sont.
+L'attente d'un meilleur timing dégrade l'IS (PF 0,31 contre 0,75) : v8 entre immédiatement, en gardant les
+protections « trop près du stop » et « spread anormal ».
+Limites de v8, à lire avant tout usage : sa règle a été conçue après avoir vu les OOS de v6/v7 (OOS non vierge) ;
+94 % du profit OOS vient de l'or (XAUUSD, +2 716 sur +2 887 ; sans lui : 160 trades, PF 1,02) ; son rejeu IS est
+perdant (PF 0,75) et les 3 premières fenêtres walk-forward aussi. Elle reste donc **candidate** (démo uniquement)
+jusqu'au test forward MT5 sur mars → novembre 2026 : `python scripts/forward_test.py --version v8-hunter`.
+
 Aucune version n'atteint encore les critères d'activation (PF OOS ≥ 1,1, espérance > 0, ≥ 30 trades, DD ≤ 15 %).
 Deux stratégies sont positives hors échantillon : Trend Breakout + Trailing (PF 1,55) et London Breakout (PF 1,32).
 Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version n'est validée.
@@ -117,5 +161,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 35 tests : analyse, anti-look-ahead, risque, backtest, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 68 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

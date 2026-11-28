@@ -172,6 +172,9 @@ PAGES.dashboard = async () => {
     <div class="card"><h2>Signaux en attente de validation</h2>${pendingList(d.pending)}</div>
     <div class="card"><h2>Positions ouvertes</h2>${positionsTable(d.positions, cur, true)}</div>
   </div>
+  <div class="card" style="margin-top:14px"><div class="row spread"><h2>Opportunity Hunter — classement en direct</h2>
+    <span class="muted">${d.hunt && d.hunt.at ? `${d.hunt.pairs} paires × ${(d.hunt.scan_tfs || []).join("/")} × ${d.hunt.strategies} stratégies · ${d.hunt.live} opportunité(s) vivante(s) · scan ${esc(time(d.hunt.at))}` : "premier scan en cours"}</span></div>
+    ${hunterBoard(d.opportunities)}</div>
   <div class="card" style="margin-top:14px"><div class="row spread"><h2>Derniers ordres (agent + externes)</h2><a href="#/history">Tout l'historique →</a></div>${recentOrders(d.recent_trades)}</div>
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h2>Dernières décisions de l'IA</h2>${decisionsTable(d.decisions)}</div>
@@ -202,6 +205,17 @@ function positionsTable(pos, cur, compact) {
       <td class="mono">${px(p.symbol, p.entry_price)}</td><td class="mono">${px(p.symbol, p.sl)}</td><td class="mono">${px(p.symbol, p.tp)}</td>
       <td class="mono">${px(p.symbol, p.price_current)}</td><td>${signed(p.profit)} ${esc(cur || "")}</td>${compact ? "" : `<td>${esc(p.strategy || "-")}</td>`}
       <td><button class="btn sm" data-act="close" data-id="${p.ticket}">Clôturer</button></td></tr>`).join("")}</table></div>`;
+}
+
+function hunterBoard(rows) {
+  if (!rows || !rows.length) return `<div class="empty">Aucune opportunité détectée pour l'instant (le Hunter rescane à chaque clôture M5/M15/H1)</div>`;
+  const tcol = (t) => t === "ENTRER" ? "up" : t === "IGNORER" ? "down" : "warn";
+  return `<div class="table-wrap"><table><tr><th>#</th><th>Paire</th><th>TF</th><th>Stratégie</th><th>Sens</th><th>Esp. nette</th><th>Gain attendu</th><th>Proba</th><th>R/R</th><th>Coût</th><th>Timing</th><th>Statut</th></tr>
+    ${rows.map((o) => `<tr title="${esc((o.reasons || []).join(" · ") + " — " + (o.timing_reason || "") + (o.status_reason ? " — " + o.status_reason : ""))}">
+      <td>${o.rank || "-"}</td><td><b>${esc(o.symbol)}</b></td><td>${esc(o.tf)}</td><td>${esc(o.strategy)}</td><td>${dirBadge(o.direction)}</td>
+      <td>${signed(o.ev_now)}R</td><td>${o.expected_gain ? signed(o.expected_gain) : "-"}</td><td>${pct(o.p, 0)}</td><td>${num(o.rr_now)}</td>
+      <td class="muted">${num(o.cost_r_now)}R</td><td class="${tcol(o.timing)}">${esc((o.timing || "").replace("_", " "))}</td>
+      <td>${stBadge(o.status)}${o.status_reason ? `<div class="muted" style="font-size:11px;white-space:normal;max-width:260px">${esc(o.status_reason)}</div>` : ""}</td></tr>`).join("")}</table></div>`;
 }
 
 function recentOrders(rows) {

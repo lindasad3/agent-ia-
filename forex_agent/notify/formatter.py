@@ -134,3 +134,19 @@ def external_msg(p, simulation: bool = False) -> str:
         f" · TP <code>{_p(p.symbol, p.tp) if p.tp else '-'}</code>",
         "Passé hors agent (MT5 manuel, test…) : suivi et pris en compte dans le risque, jamais modifié par l'agent.",
     ])
+
+
+def waiting_msg(o, simulation: bool = False) -> str:
+    lim = f" · ordre au repli <code>{_p(o.symbol, o.limit_price)}</code>" if o.limit_price else ""
+    return "\n".join([
+        f"{tag(simulation)}⏳ <b>Meilleure opportunité du moment — {escape(o.symbol)} {o.direction}</b>",
+        f"{escape(o.strategy)} en {o.tf} · espérance nette {o.ev_now:+.2f}R · probabilité {o.p:.0%} · R/R {o.rr_now:.2f}{lim}",
+        f"Timing : {escape(o.timing_reason)}. Surveillance jusqu'à {pd_time(o.expires_at)} UTC.",
+    ])
+
+
+def pd_time(dt) -> str:
+    try:
+        return dt.strftime("%H:%M")
+    except Exception:  # noqa: BLE001
+        return str(dt)[11:16]

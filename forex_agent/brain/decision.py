@@ -67,7 +67,7 @@ class DecisionEngine:
     # ---------- statistiques apprises ----------
     def cell(self, strategy: str, regime: str, symbol: str | None = None) -> dict[str, float]:
         """Statistique la plus spécifique disposant d'assez de trades : (paire, régime) > paire > régime."""
-        s = self.perf.get(strategy, {})
+        s = self.perf.get(strategy) or self.perf.get(f"{strategy}@H1", {})  # matrices « stratégie@TF » (Hunter)
         m = self.cfg.min_trades_cell
         if symbol:
             c = s.get("by_symbol", {}).get(symbol, {}).get(regime)
