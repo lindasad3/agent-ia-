@@ -125,3 +125,12 @@ def signals_msg(rows: list[dict]) -> str:
     for r in rows[:8]:
         out.append(f"• {r['created_at'][11:16]} {r['symbol']} {r['direction']} {r['strategy']} score {r['score']:.0f} → {r['status']}")
     return "\n".join(out)
+
+
+def external_msg(p, simulation: bool = False) -> str:
+    return "\n".join([
+        f"{tag(simulation)}👤 <b>Ordre externe détecté — {escape(p.symbol)} {p.direction}</b> (ticket {p.ticket})",
+        f"Volume {p.volume:.2f} lot @ <code>{_p(p.symbol, p.entry_price)}</code> · SL <code>{_p(p.symbol, p.sl) if p.sl else '-'}</code>"
+        f" · TP <code>{_p(p.symbol, p.tp) if p.tp else '-'}</code>",
+        "Passé hors agent (MT5 manuel, test…) : suivi et pris en compte dans le risque, jamais modifié par l'agent.",
+    ])

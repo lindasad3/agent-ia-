@@ -115,7 +115,11 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     @app.get("/api/dashboard")
     def dashboard(u: str = Depends(user)):
         perf = rt.performance()
-        return J({"status": rt.status(), "positions": [vars(p) for p in rt.broker.positions(rt.magic)],
+        src = {t["ticket"]: (t.get("source") or "agent") for t in rt.store.trades(status="open", limit=500)}
+        return J({"status": rt.status(),
+                  "positions": [{**vars(p), "source": src.get(p.ticket, "agent" if p.magic == rt.magic else "externe")}
+                                for p in rt.broker.positions(None)],
+                  "recent_trades": rt.store.trades(limit=10),
                   "pending": [s.to_dict() for s in rt.pending.values()], "signals": rt.store.signals(8),
                   "events": rt.store.events(15), "decisions": list(rt.decisions.values()),
                   "performance": {k: v for k, v in perf.items() if k != "equity_curve"},
@@ -125,11 +129,12 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     def positions(u: str = Depends(user)):
         out = []
         trades = {t["ticket"]: t for t in rt.store.trades(status="open")}
-        for p in rt.broker.positions(rt.magic):
+        for p in rt.broker.positions(None):
             d = vars(p).copy()
             t = trades.get(p.ticket, {})
             d.update(strategy=t.get("strategy"), sl_initial=t.get("sl_initial"), risk_amount=t.get("risk_amount"),
-                     events=t.get("events"), trail=t.get("trail"))
+                     events=t.get("events"), trail=t.get("trail"),
+                     source=t.get("source") or ("agent" if p.magic == rt.magic else "externe"))
             out.append(d)
         return J({"positions": out, "orders": rt.broker.pending_orders(),
                   "pending_signals": [s.to_dict() for s in rt.pending.values()]})
@@ -148,8 +153,8 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
 
     @app.get("/api/trades")
     def trades(status: str | None = None, symbol: str | None = None, strategy: str | None = None, limit: int = 300,
-               u: str = Depends(user)):
-        return J(rt.store.trades(status, limit, symbol, strategy))
+               source: str | None = None, u: str = Depends(user)):
+        return J(rt.store.trades(status, limit, symbol, strategy, source))
 
     @app.get("/api/performance")
     def performance(u: str = Depends(user)):

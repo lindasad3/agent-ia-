@@ -6,6 +6,8 @@ Set-Location $Root
 & "$PSScriptRoot\stop.ps1"
 git pull
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt --quiet
+if (-not (Get-ScheduledTask -TaskName "AgentIAForexWatchdog" -ErrorAction SilentlyContinue)) { & "$PSScriptRoot\install_watchdog.ps1" }
+Remove-Item "$Root\logs\maintenance.flag" -ErrorAction SilentlyContinue
 Start-ScheduledTask -TaskName "AgentIAForex"
 Start-Sleep -Seconds 20
 Write-Host "== Dernières lignes du journal ==" -ForegroundColor Cyan

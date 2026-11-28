@@ -38,6 +38,7 @@ trades = Table(
     Column("status", String(8), index=True), Column("mode", String(8)), Column("broker", String(12)),
     Column("analysis", Text), Column("market_conditions", Text), Column("events", Text), Column("trail", Float),
     Column("be_done", Integer, default=0),
+    Column("source", String(12), default="agent"),  # agent | externe (ordre passé hors agent : MT5 manuel, test...)
 )
 
 events = Table(
@@ -80,7 +81,22 @@ class Store:
                 cur.execute("PRAGMA synchronous=NORMAL")
                 cur.close()
         meta.create_all(self.engine)
+        self._migrate()
         self.lock = threading.RLock()
+
+    def _migrate(self) -> None:
+        """Ajoute les colonnes apparues dans les nouvelles versions (bases SQLite existantes)."""
+        if self.engine.dialect.name != "sqlite":
+            return
+        with self.engine.begin() as c:
+            for table in (signals, trades, events, equity):
+                have = {r[1] for r in c.exec_driver_sql(f"PRAGMA table_info({table.name})")}
+                for col in table.columns:
+                    if col.name not in have:
+                        c.exec_driver_sql(f"ALTER TABLE {table.name} ADD COLUMN {col.name} "
+                                          f"{col.type.compile(self.engine.dialect)}")
+                        if col.name == "source":
+                            c.exec_driver_sql("UPDATE trades SET source='agent' WHERE source IS NULL")
 
     # ---------- clé/valeur ----------
     def get(self, key: str, default: Any = None) -> Any:
@@ -174,8 +190,10 @@ class Store:
         return self._tr(dict(r._mapping)) if r else None
 
     def trades(self, status: str | None = None, limit: int = 500, symbol: str | None = None,
-               strategy: str | None = None) -> list[dict]:
-        q = select(trades).order_by(trades.c.id.desc()).limit(limit)
+               strategy: str | None = None, source: str | None = None) -> list[dict]:
+        q = select(trades).order_by(trades.c.open_time.desc(), trades.c.id.desc()).limit(limit)
+        if source:
+            q = q.where(trades.c.source == source)
         if status:
             q = q.where(trades.c.status == status)
         if symbol:

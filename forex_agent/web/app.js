@@ -23,6 +23,7 @@ const signed = (v, d = 2) => v == null ? "-" : `<span class="${v >= 0 ? "up" : "
 const time = (iso) => iso ? new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-";
 const dirBadge = (d) => `<span class="badge ${d === "BUY" ? "buy" : "sell"}">${esc(d)}</span>`;
 const stBadge = (s) => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+const srcBadge = (s) => (s || "agent") === "agent" ? '<span class="badge active">agent</span>' : '<span class="badge pending">externe</span>';
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3500); }
 
@@ -171,6 +172,7 @@ PAGES.dashboard = async () => {
     <div class="card"><h2>Signaux en attente de validation</h2>${pendingList(d.pending)}</div>
     <div class="card"><h2>Positions ouvertes</h2>${positionsTable(d.positions, cur, true)}</div>
   </div>
+  <div class="card" style="margin-top:14px"><div class="row spread"><h2>Derniers ordres (agent + externes)</h2><a href="#/history">Tout l'historique →</a></div>${recentOrders(d.recent_trades)}</div>
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h2>Dernières décisions de l'IA</h2>${decisionsTable(d.decisions)}</div>
     <div class="card"><h2>Activité récente & alertes</h2>${feed(d.events)}</div>
@@ -195,11 +197,19 @@ function pendingList(list) {
 
 function positionsTable(pos, cur, compact) {
   if (!pos || !pos.length) return `<div class="empty">Aucune position ouverte</div>`;
-  return `<div class="table-wrap"><table><tr><th>Ticket</th><th>Paire</th><th>Sens</th><th>Volume</th><th>Entrée</th><th>SL</th><th>TP</th><th>Prix</th><th>P&L</th>${compact ? "" : "<th>Stratégie</th>"}<th></th></tr>
-    ${pos.map((p) => `<tr><td class="mono">${p.ticket}</td><td><b>${esc(p.symbol)}</b></td><td>${dirBadge(p.direction)}</td><td>${num(p.volume)}</td>
+  return `<div class="table-wrap"><table><tr><th>Ticket</th><th>Origine</th><th>Paire</th><th>Sens</th><th>Volume</th><th>Entrée</th><th>SL</th><th>TP</th><th>Prix</th><th>P&L</th>${compact ? "" : "<th>Stratégie</th>"}<th></th></tr>
+    ${pos.map((p) => `<tr><td class="mono">${p.ticket}</td><td>${srcBadge(p.source)}</td><td><b>${esc(p.symbol)}</b></td><td>${dirBadge(p.direction)}</td><td>${num(p.volume)}</td>
       <td class="mono">${px(p.symbol, p.entry_price)}</td><td class="mono">${px(p.symbol, p.sl)}</td><td class="mono">${px(p.symbol, p.tp)}</td>
       <td class="mono">${px(p.symbol, p.price_current)}</td><td>${signed(p.profit)} ${esc(cur || "")}</td>${compact ? "" : `<td>${esc(p.strategy || "-")}</td>`}
       <td><button class="btn sm" data-act="close" data-id="${p.ticket}">Clôturer</button></td></tr>`).join("")}</table></div>`;
+}
+
+function recentOrders(rows) {
+  if (!rows || !rows.length) return `<div class="empty">Aucun ordre enregistré pour l'instant</div>`;
+  return `<div class="table-wrap"><table><tr><th>Ouverture</th><th>Origine</th><th>Ticket</th><th>Paire</th><th>Sens</th><th>Stratégie</th><th>Volume</th><th>Entrée</th><th>Sortie</th><th>Résultat</th><th>Statut</th></tr>
+    ${rows.map((t) => `<tr><td>${esc(time(t.open_time))}</td><td>${srcBadge(t.source)}</td><td class="mono">${t.ticket}</td><td><b>${esc(t.symbol)}</b></td>
+      <td>${dirBadge(t.direction)}</td><td>${esc(t.strategy)}</td><td>${num(t.volume)}</td><td class="mono">${px(t.symbol, t.entry_price)}</td>
+      <td class="mono">${px(t.symbol, t.exit_price)}</td><td>${t.pnl == null ? "-" : signed(t.pnl)}</td><td>${stBadge(t.status === "open" ? "ouvert" : t.close_reason || "clôturé")}</td></tr>`).join("")}</table></div>`;
 }
 
 function decisionsTable(dec) {
@@ -289,11 +299,12 @@ PAGES.history = async () => {
   return `<h1>Trade History</h1>
   <div class="card"><div class="row" style="margin-bottom:10px">
     <select data-act="filter" data-k="symbol" style="width:auto"><option value="">Toutes paires</option>${(st.symbols || []).map((s) => `<option ${f.symbol === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+    <select data-act="filter" data-k="source" style="width:auto"><option value="">Toutes origines</option><option ${f.source === "agent" ? "selected" : ""} value="agent">Agent</option><option ${f.source === "externe" ? "selected" : ""} value="externe">Externes (MT5, tests)</option></select>
     <select data-act="filter" data-k="status" style="width:auto"><option value="">Tous statuts</option><option ${f.status === "open" ? "selected" : ""} value="open">Ouverts</option><option ${f.status === "closed" ? "selected" : ""} value="closed">Clôturés</option></select>
     <button class="btn sm" data-act="csv">⬇ Export CSV</button><span class="muted">${rows.length} transaction(s)</span></div>
-  ${rows.length ? `<div class="table-wrap"><table><tr><th>Ouverture</th><th>Paire</th><th>Sens</th><th>Stratégie</th><th>TF</th><th>Volume</th><th>Entrée</th><th>Sortie</th><th>SL init.</th><th>TP init.</th><th>Risque</th><th>Résultat</th><th>R</th><th>Durée</th><th>Motif</th><th>Broker</th></tr>
+  ${rows.length ? `<div class="table-wrap"><table><tr><th>Ouverture</th><th>Origine</th><th>Paire</th><th>Sens</th><th>Stratégie</th><th>TF</th><th>Volume</th><th>Entrée</th><th>Sortie</th><th>SL init.</th><th>TP init.</th><th>Risque</th><th>Résultat</th><th>R</th><th>Durée</th><th>Motif</th><th>Broker</th></tr>
     ${rows.map((t) => { const dur = t.close_time ? Math.round((new Date(t.close_time) - new Date(t.open_time)) / 60000) : null;
-      return `<tr title="${esc(t.analysis?.explanation || "")}"><td>${esc(time(t.open_time))}</td><td><b>${esc(t.symbol)}</b></td><td>${dirBadge(t.direction)}</td><td>${esc(t.strategy)}</td><td>${esc(t.timeframe)}</td><td>${num(t.volume)}</td>
+      return `<tr title="${esc(t.analysis?.explanation || t.analysis?.note || "")}"><td>${esc(time(t.open_time))}</td><td>${srcBadge(t.source)}</td><td><b>${esc(t.symbol)}</b></td><td>${dirBadge(t.direction)}</td><td>${esc(t.strategy)}</td><td>${esc(t.timeframe)}</td><td>${num(t.volume)}</td>
       <td class="mono">${px(t.symbol, t.entry_price)}</td><td class="mono">${px(t.symbol, t.exit_price)}</td><td class="mono">${px(t.symbol, t.sl_initial)}</td><td class="mono">${px(t.symbol, t.tp_initial)}</td>
       <td>${num(t.risk_amount)} (${num(t.risk_pct)}%)</td><td>${t.pnl == null ? stBadge(t.status) : signed(t.pnl)}</td><td>${t.pnl_r == null ? "-" : signed(t.pnl_r)}</td>
       <td>${dur == null ? "-" : dur >= 1440 ? (dur / 1440).toFixed(1) + " j" : dur >= 60 ? (dur / 60).toFixed(1) + " h" : dur + " min"}</td><td>${esc(t.close_reason || "-")}</td><td>${esc(t.broker)}</td></tr>`; }).join("")}</table></div>` : '<div class="empty">Aucune transaction enregistrée</div>'}</div>`;
@@ -313,7 +324,7 @@ PAGES.performance = async () => {
   const v = (l.versions || []).find((x) => x.version === (l.loaded?.version || l.active)) || (l.versions || []).at(-1);
   const om = v?.oos_metrics || {};
   return `<h1>Performance Analytics</h1>
-  <p class="muted">Statistiques calculées uniquement à partir des transactions réellement enregistrées et confirmées par le broker${S.status?.simulation ? " (ici : broker papier — SIMULATION)" : ""}.</p>
+  <p class="muted">Statistiques des ordres de l'AGENT (les ordres externes sont listés dans Trade History), calculées uniquement à partir des transactions réellement enregistrées et confirmées par le broker${S.status?.simulation ? " (ici : broker papier — SIMULATION)" : ""}.</p>
   <div class="grid g6">${kpi("Profit net", signed(m.net_profit), `${m.n_trades || 0} transactions`)}${kpi("Win rate", pct(m.win_rate, 1), `${m.max_consecutive_losses ?? 0} pertes consécutives max`)}
     ${kpi("Profit factor", m.profit_factor ?? "-", "gains bruts / pertes brutes")}${kpi("Expectancy", signed(m.expectancy), m.expectancy_r == null ? "" : `${num(m.expectancy_r)} R / trade`)}
     ${kpi("Drawdown max", num(m.max_drawdown), m.max_drawdown_pct == null ? "" : `${num(m.max_drawdown_pct)} %`)}${kpi("Gain / perte moyens", `${signed(m.avg_win)} / ${signed(m.avg_loss)}`, "")}</div>
@@ -440,7 +451,7 @@ async function act(el) {
 function exportCsv() {
   const rows = S.lastTrades || [];
   if (!rows.length) return toast("Rien à exporter");
-  const cols = ["open_time", "close_time", "symbol", "direction", "strategy", "timeframe", "volume", "entry_price", "exit_price", "sl_initial", "tp_initial", "risk_amount", "pnl", "pnl_r", "close_reason", "ticket", "broker"];
+  const cols = ["open_time", "close_time", "source", "symbol", "direction", "strategy", "timeframe", "volume", "entry_price", "exit_price", "sl_initial", "tp_initial", "risk_amount", "pnl", "pnl_r", "close_reason", "ticket", "broker"];
   const csv = [cols.join(";"), ...rows.map((r) => cols.map((c) => r[c] ?? "").join(";"))].join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "trades.csv"; a.click();
 }

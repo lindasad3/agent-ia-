@@ -102,6 +102,14 @@ class AgentRuntime:
         self._stop.clear()
         self.telegram.start()
         ok = self.connect()
+        if ok:
+            try:
+                n = self.import_history(days=60)
+                if n:
+                    self._event("synchro", f"{n} transaction(s) du compte importée(s) depuis l'historique {self.broker.name}")
+                self.sync_broker()
+            except Exception as e:  # noqa: BLE001
+                self._event("synchro", f"Synchronisation initiale impossible : {e}", "warning")
         self._event("system", f"Agent démarré (broker {self.broker.name} {'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"mode {self.mode}, auto {'ON' if self.auto_trading else 'OFF'}, "
                               f"modèle {self.model_info.get('version') or 'aucun'})", notify=True)
@@ -165,6 +173,7 @@ class AgentRuntime:
             acct = self.broker.account()
             self._risk_limits(acct)
             self.manage_positions(acct)
+            self.sync_broker()
             self._expire_pending()
             self.calendar.refresh()
             self._watch_quantower()
@@ -269,7 +278,7 @@ class AgentRuntime:
     def process_signal(self, sig: Signal) -> dict:
         tick = self.broker.tick(sig.symbol)
         acct = self.broker.account()
-        positions = self.broker.positions(self.magic)
+        positions = self.broker.positions(None)  # le risque se mesure sur tout le compte, ordres externes compris
         recent = list(self.pending.values()) + [self._sig_obj(r) for r in self.store.signals(30) if r["status"] in ("executed", "approved")]
         news = self.calendar.block_reason(sig.symbol, self.clock())
         rd = self.risk.evaluate(sig, acct, positions, tick, self.risk_state(), self.broker.value_per_price_unit,
@@ -317,7 +326,7 @@ class AgentRuntime:
                 return {"ok": False, "message": "Signal expiré"}
             # Re-contrôle complet du risque au prix courant
             tick = self.broker.tick(sig.symbol)
-            rd = self.risk.evaluate(sig, self.broker.account(), self.broker.positions(self.magic), tick,
+            rd = self.risk.evaluate(sig, self.broker.account(), self.broker.positions(None), tick,
                                     self.risk_state(), self.broker.value_per_price_unit,
                                     spec=self.broker.symbol_spec(sig.symbol), now=self.clock(),
                                     news_block=self.calendar.block_reason(sig.symbol, self.clock()))
@@ -380,12 +389,14 @@ class AgentRuntime:
 
     # ---------- suivi des positions ----------
     def manage_positions(self, acct=None) -> None:
-        positions = {p.ticket: p for p in self.broker.positions(self.magic)}
+        positions = {p.ticket: p for p in self.broker.positions(None)}
         for t in self.store.trades(status="open"):
             tk = t["ticket"]
             if tk not in positions:
                 self._record_close(t)
                 continue
+            if (t.get("source") or "agent") != "agent":
+                continue  # ordre externe : suivi et notifié, jamais modifié par l'agent
             p = positions[tk]
             risk0 = abs(t["entry_price"] - t["sl_initial"])
             if risk0 <= 0:
@@ -429,6 +440,46 @@ class AgentRuntime:
               "close_reason": deal.reason, "duration": str(dur).split(".")[0]}
         self._event("clôture", f"{t['symbol']} #{t['ticket']} clôturée ({deal.reason}) : {pnl:+.2f}")
         self.telegram.send(fmt.close_msg(t2, self.broker.account().currency, self.simulation))
+
+    # ---------- synchronisation avec le compte ----------
+    def sync_broker(self) -> int:
+        """Toute position du compte inconnue de l'agent (ordre manuel MT5, test...) est enregistrée et notifiée."""
+        known = {t["ticket"] for t in self.store.trades(status="open", limit=2000)}
+        n = 0
+        for p in self.broker.positions(None):
+            if p.ticket in known or self.store.trade_by_ticket(p.ticket):
+                continue
+            risk_amt = self.risk.position_risk(p, self.broker.value_per_price_unit) if p.sl else None
+            eq = self.broker.account().equity
+            self.store.open_trade(ticket=p.ticket, symbol=p.symbol, direction=p.direction, strategy="externe",
+                                  timeframe="-", volume=p.volume, entry_price=p.entry_price, requested_price=p.entry_price,
+                                  slippage_pips=0.0, sl_initial=p.sl, tp_initial=p.tp, sl=p.sl, tp=p.tp,
+                                  open_time=p.open_time, risk_amount=risk_amt,
+                                  risk_pct=(100 * risk_amt / eq) if (risk_amt and eq) else None, mode="externe",
+                                  broker=self.broker.name, source="externe", events=[],
+                                  analysis={"note": "ordre passé hors agent (MT5, test...)"})
+            self._event("ordre", f"Ordre externe détecté : {p.symbol} {p.direction} {p.volume} @ {p.entry_price} "
+                                 f"(ticket {p.ticket})")
+            self.telegram.send(fmt.external_msg(p, self.simulation))
+            n += 1
+        return n
+
+    def import_history(self, days: int = 60) -> int:
+        """Importe (sans notification) les positions clôturées du compte absentes de la base : tests, ordres manuels."""
+        since = self.clock() - timedelta(days=days)  # horloge de l'agent (identique au temps réel avec MT5)
+        n = 0
+        for d in self.broker.history(since):
+            if self.store.trade_by_ticket(d.ticket):
+                continue
+            self.store.open_trade(ticket=d.ticket, symbol=d.symbol, direction=d.direction, strategy="externe", timeframe="-",
+                                  volume=d.volume, entry_price=d.entry_price, requested_price=d.entry_price,
+                                  slippage_pips=0.0, open_time=d.open_time, close_time=d.close_time,
+                                  exit_price=d.exit_price, pnl=round(d.profit + d.commission + d.swap, 2),
+                                  commission=d.commission, swap=d.swap, close_reason=d.reason, status="closed",
+                                  mode="externe", broker=self.broker.name, source="externe", events=[],
+                                  analysis={"note": "importé de l'historique du compte"})
+            n += 1
+        return n
 
     # ---------- commandes ----------
     def set_mode(self, mode: str, by: str = "user") -> str:
@@ -500,7 +551,7 @@ class AgentRuntime:
 
     # ---------- état ----------
     def performance(self) -> dict:
-        closed = [t for t in self.store.trades(status="closed", limit=5000) if t.get("pnl") is not None]
+        closed = [t for t in self.store.trades(status="closed", limit=5000, source="agent") if t.get("pnl") is not None]
         df = pd.DataFrame(closed)
         if len(df):
             df["close_time"] = pd.to_datetime(df["close_time"])
@@ -550,7 +601,7 @@ class AgentRuntime:
             "/start": lambda a: fmt.status_msg(self.status()),
             "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /stop /close",
             "/status": lambda a: fmt.status_msg(self.status()),
-            "/positions": lambda a: fmt.positions_msg(self.broker.positions(self.magic), cur()),
+            "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
             "/signals": lambda a: fmt.signals_msg(self.store.signals(10)),
             "/pause": lambda a: self.pause("telegram"),
