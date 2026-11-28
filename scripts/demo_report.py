@@ -77,8 +77,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     p = out / f"DEMO_{t['ticket']}.md"
     p.write_text("\n".join(L), encoding="utf-8")
-    print(p.read_text())
-    (out / f"DEMO_{t['ticket']}.json").write_text(json.dumps({"trade": t, "signal": sig}, indent=2, default=str, ensure_ascii=False))
+    print(p.read_text(encoding="utf-8"))
+    (out / f"DEMO_{t['ticket']}.json").write_text(encoding="utf-8", data=json.dumps({"trade": t, "signal": sig}, indent=2, default=str, ensure_ascii=False))
     return 0
 
 

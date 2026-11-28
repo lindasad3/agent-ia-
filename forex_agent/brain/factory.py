@@ -41,7 +41,7 @@ def load_engine(version: str | None = None, allow_unvalidated: bool = False,
         info["warning"] = "Aucune version validée : l'agent analyse mais ne propose aucun trade."
         return eng, info
     mdir = ROOT / v["artifacts"]
-    params = json.loads((mdir / "strategies.json").read_text())
+    params = json.loads((mdir / "strategies.json").read_text(encoding="utf-8"))
     strategies = []
     for name, cfg in params.items():
         st = by_name(name)()
@@ -50,7 +50,7 @@ def load_engine(version: str | None = None, allow_unvalidated: bool = False,
         if overrides and name in overrides:
             st.enabled = bool(overrides[name])
         strategies.append(st)
-    matrix = json.loads((mdir / "perf_matrix.json").read_text())
+    matrix = json.loads((mdir / "perf_matrix.json").read_text(encoding="utf-8"))
     meta = None
     mp = mdir / "meta_model.joblib"
     if v.get("meta_model_active") and mp.exists():

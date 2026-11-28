@@ -145,7 +145,7 @@ def collect() -> list[dict]:
         for r in pool[:18]:
             selected[r["full_name"]] = r
     cands = sorted(selected.values(), key=lambda r: r["stars"], reverse=True)
-    (OUT / "candidates.json").write_text(json.dumps(cands, indent=1, ensure_ascii=False))
+    (OUT / "candidates.json").write_text(encoding="utf-8", data=json.dumps(cands, indent=1, ensure_ascii=False))
     print(f"{len(seen)} dépôts trouvés, {len(cands)} sélectionnés pour analyse")
     return cands
 
@@ -243,7 +243,7 @@ def analyze_one(rec: dict) -> dict:
 
 
 def analyze() -> list[dict]:
-    cands = json.loads((OUT / "candidates.json").read_text())
+    cands = json.loads((OUT / "candidates.json").read_text(encoding="utf-8"))
     CACHE.mkdir(exist_ok=True)
     results: list[dict] = []
     with ThreadPoolExecutor(max_workers=8) as ex:
@@ -254,7 +254,7 @@ def analyze() -> list[dict]:
     results.sort(key=lambda r: r["scores"]["overall"], reverse=True)
     for rank, r in enumerate(results, 1):
         r["rank"] = rank
-    (OUT / "catalog.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    (OUT / "catalog.json").write_text(encoding="utf-8", data=json.dumps(results, indent=1, ensure_ascii=False))
     with open(OUT / "catalog.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["rank", "repo", "score", "stars", "language", "license", "categories", "technologies", "ai_models",
@@ -278,7 +278,7 @@ def _table(rows: list[dict], n: int) -> str:
 
 
 def report() -> None:
-    cat = json.loads((OUT / "catalog.json").read_text())
+    cat = json.loads((OUT / "catalog.json").read_text(encoding="utf-8"))
     n = len(cat)
     tech = Counter(t for r in cat for t in r["technologies"])
     models = Counter(t for r in cat for t in r["ai_models"])

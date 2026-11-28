@@ -100,5 +100,5 @@ if __name__ == "__main__":
     results = {"data": f"EURUSD H1 réel, {len(h1)} bougies, {h1.index[0]:%Y-%m-%d} → {h1.index[-1]:%Y-%m-%d}",
                "ta": test_ta(h1), "smartmoneyconcepts": test_smc(h1), "optuna": test_optuna_determinism()}
     OUT.mkdir(exist_ok=True)
-    (OUT / "component_tests.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str))
+    (OUT / "component_tests.json").write_text(encoding="utf-8", data=json.dumps(results, indent=2, ensure_ascii=False, default=str))
     print(json.dumps(results, indent=2, ensure_ascii=False, default=str))

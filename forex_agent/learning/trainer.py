@@ -136,9 +136,9 @@ def run(symbols: list[str] | None = None, entry_tf: str = "H1", n_trials: int = 
     # 8. Modèle de production : matrice et méta-modèle réappris sur tout l'historique validé
     matrix_all = perf_matrix(raw)
     meta_all = train_meta(raw, feats) if meta_is.active else MetaModel(report=meta_is.report, active=False)
-    (mdir / "strategies.json").write_text(json.dumps({s.name: {"params": s.params, "enabled": s.enabled} for s in strategies}, indent=2))
-    (mdir / "perf_matrix.json").write_text(json.dumps(matrix_all, indent=1))
-    (mdir / "perf_matrix_is.json").write_text(json.dumps(matrix_is, indent=1))
+    (mdir / "strategies.json").write_text(encoding="utf-8", data=json.dumps({s.name: {"params": s.params, "enabled": s.enabled} for s in strategies}, indent=2))
+    (mdir / "perf_matrix.json").write_text(encoding="utf-8", data=json.dumps(matrix_all, indent=1))
+    (mdir / "perf_matrix_is.json").write_text(encoding="utf-8", data=json.dumps(matrix_is, indent=1))
     if meta_all.model is not None:
         meta_all.save(mdir / "meta_model.joblib")
     oos_trades.to_csv(out / "oos_trades.csv", index=False)
@@ -162,7 +162,7 @@ def run(symbols: list[str] | None = None, entry_tf: str = "H1", n_trials: int = 
         "artifacts": str(mdir.relative_to(ROOT)), "duration_s": round(time.time() - t0, 1),
     }
     reg = registry.register(candidate)
-    (out / "metrics.json").write_text(json.dumps(candidate, indent=2, default=str, ensure_ascii=False))
+    (out / "metrics.json").write_text(encoding="utf-8", data=json.dumps(candidate, indent=2, default=str, ensure_ascii=False))
     write_report(candidate, out / "REPORT.md")
     log(f"Version {version} : {reg['status']} — {'; '.join(reg['gate'])}")
     return candidate

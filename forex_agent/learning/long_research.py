@@ -102,8 +102,8 @@ def run_long(loader: Loader, symbols: list[str], start: datetime, end: datetime,
     # Version candidate apprise sur tout l'historique (activation uniquement par forward test)
     mdir = ROOT / "models" / version
     mdir.mkdir(parents=True, exist_ok=True)
-    (mdir / "strategies.json").write_text(json.dumps({s.name: {"params": s.params, "enabled": s.enabled} for s in strategies}, indent=2))
-    (mdir / "perf_matrix.json").write_text(json.dumps(perf_matrix(raw), indent=1))
+    (mdir / "strategies.json").write_text(encoding="utf-8", data=json.dumps({s.name: {"params": s.params, "enabled": s.enabled} for s in strategies}, indent=2))
+    (mdir / "perf_matrix.json").write_text(encoding="utf-8", data=json.dumps(perf_matrix(raw), indent=1))
     out = ROOT / "reports" / "research_long" / f"{version}_{datetime.now(timezone.utc):%Y%m%d-%H%M}"
     out.mkdir(parents=True, exist_ok=True)
     raw.drop(columns=["bar"]).to_csv(out / "raw_trades.csv.gz", index=False)

@@ -101,7 +101,7 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
     out.mkdir(parents=True, exist_ok=True)
     if len(trades):
         trades.to_csv(out / "trades.csv", index=False)
-    (out / "result.json").write_text(json.dumps(result, indent=2, default=str, ensure_ascii=False))
+    (out / "result.json").write_text(encoding="utf-8", data=json.dumps(result, indent=2, default=str, ensure_ascii=False))
     write_report(result, out / "REPORT.md")
     result["report"] = str(out.relative_to(ROOT))
     if register:

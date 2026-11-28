@@ -5,6 +5,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
+[Environment]::SetEnvironmentVariable("PYTHONUTF8", "1", "Machine"); $env:PYTHONUTF8 = "1"  # Python en UTF-8 partout (fichiers JSON, journaux)
 $env:PYTHONUTF8 = "1"
 Write-Host "== Agent IA Forex : installation dans $Root" -ForegroundColor Cyan
 

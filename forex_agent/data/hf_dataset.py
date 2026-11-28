@@ -69,7 +69,7 @@ def build_pairs(pairs: list[str] = DEFAULT_PAIRS) -> dict:
         d.index = d.index.tz_convert("UTC")
         d.to_parquet(FX_DIR / f"{p}_M1.parquet")
         summary[p] = {"rows": int(len(d)), "start": str(d.index[0]), "end": str(d.index[-1])}
-    (FX_DIR / "manifest.json").write_text(json.dumps({"source": DATASET, "pairs": summary}, indent=2))
+    (FX_DIR / "manifest.json").write_text(encoding="utf-8", data=json.dumps({"source": DATASET, "pairs": summary}, indent=2))
     return summary
 
 

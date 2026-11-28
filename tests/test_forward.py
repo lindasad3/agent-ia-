@@ -64,3 +64,19 @@ def test_short_history_is_excluded_not_judged(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="incomplet|insuffisant"):
         run_forward("v3", loader, start.to_pydatetime(), m1.index[-1].to_pydatetime(), symbols=["EURUSD"],
                     register=False, log=lambda *_: None)
+
+
+def test_registry_reads_cp1252_local_file(monkeypatch, tmp_path):
+    """Cas réel VPS : registry.local.json écrit en cp1252 par un Python Windows sans mode UTF-8."""
+    monkeypatch.setattr(registry, "REGISTRY", tmp_path / "registry.json")
+    monkeypatch.setattr(registry, "LOCAL", tmp_path / "registry.local.json")
+    monkeypatch.setattr(registry, "MODELS", tmp_path)
+    registry.save({"active": None, "versions": [{"version": "v3", "status": "rejected", "gate": ["critères"]}]})
+    loc = {"active": None, "versions": {}, "extra": [{"version": "v5-long", "status": "rejected",
+                                                       "gate": ["critères NON atteints", "activation : forward test requis"]}]}
+    (tmp_path / "registry.local.json").write_bytes(json.dumps(loc, ensure_ascii=False).encode("cp1252"))
+    reg = registry.load()
+    assert [v["version"] for v in reg["versions"]] == ["v3", "v5-long"]
+    assert reg["versions"][1]["gate"][0] == "critères NON atteints"
+    registry.add_local_version({"version": "v6", "status": "rejected", "gate": ["é"]})  # réécrit en UTF-8
+    assert (tmp_path / "registry.local.json").read_bytes().decode("utf-8")

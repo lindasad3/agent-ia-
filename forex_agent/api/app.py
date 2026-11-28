@@ -323,12 +323,12 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     @app.get("/api/research")
     def research(u: str = Depends(user)):
         p = ROOT / "research_lab" / "output" / "catalog.json"
-        cat = json.loads(p.read_text()) if p.exists() else []
+        cat = json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
         sel = ROOT / "research_lab" / "output" / "selection.json"
         return J({"count": len(cat), "top": [{k: r[k] for k in ("rank", "full_name", "url", "stars", "language", "license",
                                                                   "categories", "scores", "reusability", "technologies",
                                                                   "strengths", "weaknesses")} for r in cat[:40]],
-                  "selection": json.loads(sel.read_text()) if sel.exists() else None})
+                  "selection": json.loads(sel.read_text(encoding="utf-8")) if sel.exists() else None})
 
     @app.get("/api/calendar")
     def calendar(u: str = Depends(user)):

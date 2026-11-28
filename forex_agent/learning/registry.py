@@ -14,12 +14,23 @@ REGISTRY = MODELS / "registry.json"
 LOCAL = MODELS / "registry.local.json"
 
 
+def _read_json(path: Path, default: Any) -> Any:
+    """UTF-8 ; repli cp1252 pour un fichier écrit par un Python Windows lancé sans mode UTF-8."""
+    if not path.exists():
+        return default
+    raw = path.read_bytes()
+    try:
+        return json.loads(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError:
+        return json.loads(raw.decode("cp1252"))
+
+
 def _load_local() -> dict[str, Any]:
-    return json.loads(LOCAL.read_text()) if LOCAL.exists() else {"active": None, "versions": {}}
+    return _read_json(LOCAL, {"active": None, "versions": {}})
 
 
 def load() -> dict[str, Any]:
-    reg = json.loads(REGISTRY.read_text()) if REGISTRY.exists() else {"active": None, "versions": []}
+    reg = _read_json(REGISTRY, {"active": None, "versions": []})
     loc = _load_local()
     known = {v["version"] for v in reg["versions"]}
     reg["versions"] += [v for v in loc.get("extra", []) if v["version"] not in known]  # versions créées sur le VPS
@@ -38,7 +49,7 @@ def load() -> dict[str, Any]:
 
 def save(reg: dict[str, Any]) -> None:
     MODELS.mkdir(exist_ok=True)
-    REGISTRY.write_text(json.dumps(reg, indent=2, ensure_ascii=False, default=str))
+    REGISTRY.write_text(encoding="utf-8", data=json.dumps(reg, indent=2, ensure_ascii=False, default=str))
 
 
 def gate(candidate: dict, active: dict | None, max_dd_pct: float = 15.0) -> tuple[bool, list[str]]:
@@ -96,7 +107,7 @@ def add_local_version(candidate: dict) -> None:
     loc.setdefault("extra", [])
     loc["extra"] = [v for v in loc["extra"] if v["version"] != candidate["version"]] + [candidate]
     MODELS.mkdir(exist_ok=True)
-    LOCAL.write_text(json.dumps(loc, indent=2, ensure_ascii=False, default=str))
+    LOCAL.write_text(encoding="utf-8", data=json.dumps(loc, indent=2, ensure_ascii=False, default=str))
 
 
 def record_forward(version: str, result: dict) -> dict:
@@ -113,5 +124,5 @@ def record_forward(version: str, result: dict) -> dict:
         o["gate"] = [f"validée par test sur données inédites ({result['period'][0][:10]} → {result['period'][1][:10]})"]
         loc["active"] = version
     MODELS.mkdir(exist_ok=True)
-    LOCAL.write_text(json.dumps(loc, indent=2, ensure_ascii=False, default=str))
+    LOCAL.write_text(encoding="utf-8", data=json.dumps(loc, indent=2, ensure_ascii=False, default=str))
     return next(x for x in load()["versions"] if x["version"] == version)
