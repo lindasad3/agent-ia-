@@ -111,3 +111,21 @@ def test_version_designed_with_oos_stays_candidate_until_forward(monkeypatch, tm
     res = {"run_at": "now", "period": ["2026-03-01", "2026-11-27"], "symbols": ["EURUSD"], "metrics": {"n_trades": 40},
            "passed": True, "gate": ["ok"], "skipped": {}}
     assert registry.record_forward("vH", res)["status"] == "active"
+
+
+def test_failed_forward_rejects_candidate_and_latest_evidence_ranks_versions(monkeypatch, tmp_path):
+    from forex_agent.brain.factory import best_unvalidated
+    monkeypatch.setattr(registry, "REGISTRY", tmp_path / "registry.json")
+    monkeypatch.setattr(registry, "LOCAL", tmp_path / "registry.local.json")
+    monkeypatch.setattr(registry, "MODELS", tmp_path)
+    monkeypatch.setattr("forex_agent.brain.factory.ROOT", tmp_path)
+    good = {"n_trades": 200, "expectancy_r": 0.13, "profit_factor": 1.3, "max_drawdown_pct": 7.0}
+    registry.save({"active": None, "versions": [
+        {"version": "vA", "status": "rejected", "oos_metrics": {"n_trades": 180, "expectancy_r": 0.02}, "artifacts": "."}]})
+    registry.register({"version": "vH", "oos_metrics": good, "oos_consulted": True, "artifacts": "."})
+    assert best_unvalidated(registry.load())["version"] == "vH"
+    res = {"run_at": "now", "period": ["2026-03-01", "2026-11-28"], "symbols": ["EURUSD"], "passed": False,
+           "metrics": {"n_trades": 50, "expectancy_r": -0.035, "profit_factor": 0.94}, "gate": ["PF < 1.1"], "skipped": {}}
+    v = registry.record_forward("vH", res)
+    assert v["status"] == "rejected" and "échec du test sur données inédites" in v["gate"][0]
+    assert best_unvalidated(registry.load())["version"] == "vA"  # la preuve sur données inédites prime sur l'OOS

@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def best_unvalidated(reg: dict) -> dict | None:
     """Sans version validée : la meilleure espérance hors échantillon (>= 30 trades), pas simplement la plus récente."""
     def score(v: dict) -> float:
-        m = v.get("oos_metrics") or {}
+        # la preuve la plus récente compte : test sur données inédites s'il existe, sinon hors échantillon
+        fw = [f["metrics"] for f in v.get("forward_tests") or [] if (f.get("metrics") or {}).get("n_trades")]
+        m = fw[-1] if fw else (v.get("oos_metrics") or {})
         return (m.get("expectancy_r") or -9) if (m.get("n_trades") or 0) >= 30 else -10
     vs = [v for v in reg.get("versions", []) if (ROOT / v.get("artifacts", "")).exists()]
     return max(vs, key=score) if vs else None
@@ -64,5 +66,5 @@ def load_engine(version: str | None = None, allow_unvalidated: bool = False,
             "warning": "" if validated else (
                 "Version candidate : critères hors échantillon atteints, mais cette période a servi à la concevoir — "
                 "validation par test forward requise ; usage démo/paper uniquement." if v.get("status") == "candidate"
-                else "Version NON validée (critères OOS non atteints) — usage démo/paper uniquement.")}
+                else f"Version NON validée ({(v.get('gate') or ['critères OOS non atteints'])[0]}) — usage démo/paper uniquement.")}
     return eng, info

@@ -143,7 +143,13 @@ Voir `reports/learning/v3/REPORT.md`. Sur 9 instruments (2023-01 → 2025-07, M1
 |---|---|---|---|---|---|---|
 | v6-hunter (toutes stratégies, toutes unités) | 55 | −8,4 % | 0,64 | 10,3 % | 0,87 | rejetée |
 | v7-hunter (+ estimation hiérarchique) | 82 | −7,2 % | 0,78 | 10,4 % | 0,86 | rejetée |
-| v8-hunter (+ stratégie@TF tradée seulement si rentable après coûts sur l'IS ; timing choisi sur l'IS) | 206 | +28,9 % | 1,30 | 7,0 % | 1,12 | **candidate** |
+| v8-hunter (+ stratégie@TF tradée seulement si rentable après coûts sur l'IS ; timing choisi sur l'IS) | 206 | +28,9 % | 1,30 | 7,0 % | 1,12 | rejetée au test forward |
+
+**Test sur données inédites de v8-hunter** (historique MT5 du broker, 2026-03-01 → 2026-11-28, 9 instruments) :
+50 trades, −1,6 %, PF 0,94, espérance −0,04 R, drawdown 11,5 % → **non validée**. Le disjoncteur de drawdown du
+Risk Engine (10 %) a coupé les nouvelles entrées, d'où le faible nombre de trades. L'avantage mesuré en OOS venait de
+la hausse de l'or de 2025 et ne s'est pas reproduit. Cette période est désormais « consommée » : une nouvelle version
+ne pourra pas être retouchée jusqu'à la réussir.
 
 Constats : en M5/M15, **aucune** des 8 stratégies n'est rentable après spread + commission sur l'IS (−0,11 à −0,46 R
 par trade) ; le Hunter continue de les scanner mais ne les trade pas. En H1, seules `trend_trail` et `momentum` le sont.
@@ -151,8 +157,7 @@ L'attente d'un meilleur timing dégrade l'IS (PF 0,31 contre 0,75) : v8 entre im
 protections « trop près du stop » et « spread anormal ».
 Limites de v8, à lire avant tout usage : sa règle a été conçue après avoir vu les OOS de v6/v7 (OOS non vierge) ;
 94 % du profit OOS vient de l'or (XAUUSD, +2 716 sur +2 887 ; sans lui : 160 trades, PF 1,02) ; son rejeu IS est
-perdant (PF 0,75) et les 3 premières fenêtres walk-forward aussi. Elle reste donc **candidate** (démo uniquement)
-jusqu'au test forward MT5 sur mars → novembre 2026 : `python scripts/forward_test.py --version v8-hunter`.
+perdant (PF 0,75) et les 3 premières fenêtres walk-forward aussi. Elle était donc restée **candidate** (démo uniquement) en attendant le test forward MT5, qu'elle a échoué (ci-dessous).
 
 Aucune version n'atteint encore les critères d'activation (PF OOS ≥ 1,1, espérance > 0, ≥ 30 trades, DD ≤ 15 %).
 Deux stratégies sont positives hors échantillon : Trend Breakout + Trailing (PF 1,55) et London Breakout (PF 1,32).
@@ -161,5 +166,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 68 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 70 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

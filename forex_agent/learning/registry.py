@@ -39,6 +39,10 @@ def load() -> dict[str, Any]:
         if o:
             v.update({k: o[k] for k in ("status", "gate") if k in o})
             v["forward_tests"] = v.get("forward_tests", []) + o.get("forward_tests", [])
+        fw = v.get("forward_tests") or []
+        if fw and not fw[-1].get("passed") and v.get("status") == "candidate":  # fichier local écrit avant cette règle
+            p = fw[-1].get("period") or ["?", "?"]
+            v["status"], v["gate"] = "rejected", [f"échec du test sur données inédites ({str(p[0])[:10]} → {str(p[1])[:10]})"]
     if loc.get("active"):
         reg["active"] = loc["active"]
         for v in reg["versions"]:
@@ -130,6 +134,14 @@ def record_forward(version: str, result: dict) -> dict:
         o["status"] = "active"
         o["gate"] = [f"validée par test sur données inédites ({result['period'][0][:10]} → {result['period'][1][:10]})"]
         loc["active"] = version
+    else:
+        o["status"] = "rejected"
+        m = result.get("metrics") or {}
+        o["gate"] = [f"échec du test sur données inédites ({result['period'][0][:10]} → {result['period'][1][:10]}) : "
+                     + "; ".join(result.get("gate") or []) + (f" — {m.get('n_trades')} trades, PF {m.get('profit_factor')}"
+                                                               if m else "")]
+        if loc.get("active") == version:
+            loc["active"] = None
     MODELS.mkdir(exist_ok=True)
     LOCAL.write_text(encoding="utf-8", data=json.dumps(loc, indent=2, ensure_ascii=False, default=str))
     return next(x for x in load()["versions"] if x["version"] == version)
