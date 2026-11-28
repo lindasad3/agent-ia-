@@ -21,8 +21,11 @@ if __name__ == "__main__":
     ap.add_argument("--trials", type=int, default=12)
     ap.add_argument("--no-optimize", action="store_true")
     ap.add_argument("--version", default=None)
+    ap.add_argument("--strategies", nargs="*", default=None, help="stratégies actives (défaut : toutes)")
+    ap.add_argument("--note", default="")
     a = ap.parse_args()
-    c = run(a.symbols, a.tf, a.trials, version=a.version, optimize=not a.no_optimize)
+    c = run(a.symbols, a.tf, a.trials, version=a.version, optimize=not a.no_optimize, strategy_names=a.strategies,
+            note=a.note)
     m = c["oos_metrics"]
     print(f"OOS: {m['n_trades']} trades, net {m['net_profit']}, PF {m['profit_factor']}, WR {m['win_rate']}, "
           f"DD {m['max_drawdown_pct']}% -> statut {c['status']}")

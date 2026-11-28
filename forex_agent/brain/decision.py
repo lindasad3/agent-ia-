@@ -187,7 +187,12 @@ class DecisionEngine:
                      entry=round(float(cand.entry), dg), sl=round(float(cand.sl), dg), tp=round(float(cand.tp), dg), score=round(score, 1),
                      probability=round(p, 3), rr=round(cand.rr, 2), ev_r=round(ev, 3), regime=regime,
                      reasons=cand.reasons, explanation="", confluences=agree,
-                     analysis=self.snapshot(F, i), created_at=now or datetime.now(timezone.utc),
+                     analysis={**self.snapshot(F, i), **({"orderflow_real": {
+                         "source": orderflow.source, "delta": orderflow.delta, "cum_delta": orderflow.cum_delta,
+                         "dom_imbalance": round(orderflow.dom_imbalance, 4), "buy_volume": orderflow.buy_volume,
+                         "sell_volume": orderflow.sell_volume, "poc": orderflow.poc, "absorption": orderflow.absorption,
+                         "imbalances": len(orderflow.imbalances)}} if orderflow is not None else {})},
+                     created_at=now or datetime.now(timezone.utc),
                      valid_minutes=self.cfg.signal_valid_minutes, trail=float(cand.trail))
         sig.explanation = (self._context_text(F, i) + f" Stratégie retenue : {st.label} ({cand.direction}). "
                            + " ; ".join(cand.reasons) + f". Score {score:.0f}/100, probabilité estimée {p:.0%} "

@@ -109,5 +109,8 @@ def test_api_auth_and_endpoints(rt):
     ok = c.post("/api/quantower/ingest", headers={"X-Bridge-Token": "qt"},
                 json={"items": [{"symbol": "6E", "delta": 120, "dom_bid": 300, "dom_ask": 100}]})
     assert ok.json()["received"] == 1 and rt.orderflow.get("EURUSD").dom_imbalance == pytest.approx(0.5)
+    assert c.get("/api/quantower/status").status_code == 401
+    st = c.get("/api/quantower/status", headers={"X-Bridge-Token": "qt"}).json()
+    assert st["connected"] and st["feeds"]["EURUSD"]["delta"] == 120
     assert c.post("/api/control/emergency_stop", headers=h, json={"close_all": True}).json()["ok"]
     assert c.get("/").status_code == 200 and c.get("/manifest.webmanifest").status_code == 200

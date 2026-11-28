@@ -71,6 +71,7 @@ class AgentRuntime:
         self._last_backup = time.time()
         self._block_notified: dict[tuple, datetime] = {}
         self._conn_alert_at: float | None = None
+        self._qt_up = False
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.started_at = _now()
@@ -166,6 +167,7 @@ class AgentRuntime:
             self.manage_positions(acct)
             self._expire_pending()
             self.calendar.refresh()
+            self._watch_quantower()
             for sym in self.symbols:
                 try:
                     self.analyze_symbol(sym)
@@ -211,6 +213,16 @@ class AgentRuntime:
             elif d >= c.max_daily_loss_pct:
                 self._halt(f"Limite journalière atteinte ({d:.2f}%)")
 
+    def _watch_quantower(self) -> None:
+        """Alerte quand le flux Quantower démarre ou s'interrompt (au-delà de 30 s sans donnée)."""
+        up = self.orderflow.connected
+        if up and not self._qt_up:
+            self._event("quantower", f"Flux order flow Quantower reçu ({', '.join(sorted(self.orderflow.all()))})", notify=True)
+        elif not up and self._qt_up:
+            self._event("quantower", "Flux Quantower interrompu : l'agent repasse sur les proxys de volume", "warning",
+                        notify=True)
+        self._qt_up = up
+
     def risk_state(self) -> RiskState:
         rs = self.store.get("risk_state") or {}
         eq = self.broker.account().equity
@@ -230,7 +242,7 @@ class AgentRuntime:
             return None
         if self.last_bar.get(sym) == entry.index[-1] and sym in self.decisions:
             return self.decisions[sym]  # bougie déjà analysée : rien de nouveau
-        frames = {tf: self.broker.bars(sym, tf, 400) for tf in htf}
+        frames = [(tf, self.broker.bars(sym, tf, 400)) for tf in htf]
         f = build_features(entry, frames, self.entry_tf)
         self.features_cache[sym] = f
         F = FeatureView(f)

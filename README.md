@@ -76,7 +76,11 @@ postérieur à toutes ses données d'entraînement (v3 : à partir du 2026-03-01
 (PF ≥ 1,1, espérance > 0, ≥ 30 trades, DD ≤ 15 %), la version devient active ; sinon elle reste réservée au démo.
 Rapport : `reports/forward/<version>_<date>/REPORT.md`.
 
+Recherche sur ~14 ans d'historique MT5 (robustesse + walk-forward de l'agent + version `v5-long`) :
+`python scripts/research_long.py` sur le VPS, puis `python scripts/forward_test.py --version v5-long`.
+
 Démonstration complète en 17 étapes : [`docs/DEMO_CHECKLIST.md`](docs/DEMO_CHECKLIST.md).
+Accès à l'application (VPS, téléphone) : [`deploy/windows/GUIDE_ACCES_APP.md`](deploy/windows/GUIDE_ACCES_APP.md).
 
 ## Modes et contrôle
 

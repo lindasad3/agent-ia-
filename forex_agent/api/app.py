@@ -71,6 +71,16 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         rt.store.log("sécurité", f"Connexion à l'application ({body.get('username')})")
         return {"token": tok}
 
+    @app.get("/api/quantower/status")
+    def quantower_status(x_bridge_token: str | None = Header(default=None)):
+        if not quantower_token or x_bridge_token != quantower_token:
+            raise HTTPException(401, "Jeton du bridge Quantower invalide")
+        now = time.time()
+        return {"connected": rt.orderflow.connected, "feeds": {
+            k: {"age_s": round(now - v.ts, 1), "source": v.source, "last": v.last, "delta": v.delta, "cum_delta": v.cum_delta,
+                "dom_bid": v.dom_bid, "dom_ask": v.dom_ask, "dom_imbalance": round(v.dom_imbalance, 3), "poc": v.poc,
+                "absorption": v.absorption, "imbalances": len(v.imbalances)} for k, v in rt.orderflow.all().items()}}
+
     @app.post("/api/quantower/ingest")
     def quantower_ingest(payload: dict = Body(...), x_bridge_token: str | None = Header(default=None)):
         if not quantower_token or x_bridge_token != quantower_token:

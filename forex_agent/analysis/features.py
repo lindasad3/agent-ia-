@@ -61,7 +61,8 @@ def _htf(df: pd.DataFrame, tf: str, prefix: str) -> pd.DataFrame:
     return out
 
 
-def build_features(entry: pd.DataFrame, htfs: dict[str, pd.DataFrame], entry_tf: str = "M15") -> pd.DataFrame:
+def build_features(entry: pd.DataFrame, htfs: "dict[str, pd.DataFrame] | list[tuple[str, pd.DataFrame]]",
+                   entry_tf: str = "M15") -> pd.DataFrame:
     f = _base(entry)
     o, h, l, c = (f[k].to_numpy() for k in ("open", "high", "low", "close"))
     atr = f["atr"].to_numpy()
@@ -86,7 +87,8 @@ def build_features(entry: pd.DataFrame, htfs: dict[str, pd.DataFrame], entry_tf:
     if "time" not in f.columns:
         f = f.rename(columns={f.columns[0]: "time"})
     # htf1 = contexte intermédiaire, htf2 = contexte supérieur (ex. M15 -> H1/H4, H1 -> H4/D1)
-    for k, (tf, df) in enumerate(htfs.items(), start=1):
+    items = list(htfs.items()) if isinstance(htfs, dict) else list(htfs)  # liste : autorise D1 + D1 (H4, D1)
+    for k, (tf, df) in enumerate(items, start=1):
         hf = _htf(df, tf, f"htf{k}").reset_index(drop=True).sort_values("close_time")
         f = pd.merge_asof(f.sort_values("close_time"), hf, on="close_time", direction="backward")
     f = f.set_index("time")
@@ -101,10 +103,11 @@ def build_features(entry: pd.DataFrame, htfs: dict[str, pd.DataFrame], entry_tf:
     return f
 
 
-HTF_FOR = {"M5": ("M30", "H4"), "M15": ("H1", "H4"), "M30": ("H4", "D1"), "H1": ("H4", "D1"), "H4": ("D1", "D1")}
+HTF_FOR = {"M5": ("M30", "H4"), "M15": ("H1", "H4"), "M30": ("H4", "D1"), "H1": ("H4", "D1"), "H4": ("D1", "D1"),
+           "D1": ("D1", "D1")}
 
 
 def features_from_m1(m1: pd.DataFrame, entry_tf: str = "M15", htf: tuple[str, ...] | None = None) -> pd.DataFrame:
     htf = htf or HTF_FOR[entry_tf]
     entry = resample(m1, entry_tf)
-    return build_features(entry, {tf: resample(m1, tf) for tf in htf}, entry_tf)
+    return build_features(entry, [(tf, resample(m1, tf)) for tf in htf], entry_tf)

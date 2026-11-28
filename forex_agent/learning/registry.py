@@ -21,6 +21,8 @@ def _load_local() -> dict[str, Any]:
 def load() -> dict[str, Any]:
     reg = json.loads(REGISTRY.read_text()) if REGISTRY.exists() else {"active": None, "versions": []}
     loc = _load_local()
+    known = {v["version"] for v in reg["versions"]}
+    reg["versions"] += [v for v in loc.get("extra", []) if v["version"] not in known]  # versions créées sur le VPS
     for v in reg["versions"]:
         o = loc["versions"].get(v["version"])
         if o:
@@ -86,6 +88,15 @@ def active_version() -> dict | None:
 def latest_version() -> dict | None:
     reg = load()
     return reg["versions"][-1] if reg["versions"] else None
+
+
+def add_local_version(candidate: dict) -> None:
+    """Version entraînée sur la machine (ex. historique long MT5) : enregistrée hors Git, jamais active d'office."""
+    loc = _load_local()
+    loc.setdefault("extra", [])
+    loc["extra"] = [v for v in loc["extra"] if v["version"] != candidate["version"]] + [candidate]
+    MODELS.mkdir(exist_ok=True)
+    LOCAL.write_text(json.dumps(loc, indent=2, ensure_ascii=False, default=str))
 
 
 def record_forward(version: str, result: dict) -> dict:

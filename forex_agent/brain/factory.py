@@ -12,6 +12,15 @@ from .meta_model import MetaModel
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def best_unvalidated(reg: dict) -> dict | None:
+    """Sans version validée : la meilleure espérance hors échantillon (>= 30 trades), pas simplement la plus récente."""
+    def score(v: dict) -> float:
+        m = v.get("oos_metrics") or {}
+        return (m.get("expectancy_r") or -9) if (m.get("n_trades") or 0) >= 30 else -10
+    vs = [v for v in reg.get("versions", []) if (ROOT / v.get("artifacts", "")).exists()]
+    return max(vs, key=score) if vs else None
+
+
 def load_engine(version: str | None = None, allow_unvalidated: bool = False,
                 overrides: dict | None = None) -> tuple[DecisionEngine, dict]:
     """Retourne (moteur, info). Sans version validée, le moteur n'a aucune statistique et ne trade pas."""
@@ -23,7 +32,7 @@ def load_engine(version: str | None = None, allow_unvalidated: bool = False,
         v = registry.active_version()
     validated = v is not None and v.get("status") == "active"
     if v is None and allow_unvalidated:
-        v = registry.latest_version()
+        v = best_unvalidated(reg)
     if v is not None and v.get("status") != "active" and not allow_unvalidated:
         v = None  # une version rejetée n'est jamais chargée sans autorisation explicite (démo/paper)
     info = {"version": None, "status": "aucun modèle validé", "validated": False, "warning": ""}

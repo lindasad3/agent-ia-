@@ -62,7 +62,7 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
         try:
             # Analyse : bougies du broker H1/H4/D1 (comme l'agent en direct) ; rejeu du prix : bougies fines
             entry = loader(s, entry_tf, warm, end)
-            htfs = {tf: loader(s, tf, warm, end) for tf in HTF_FOR[entry_tf]}
+            htfs = [(tf, loader(s, tf, warm, end)) for tf in HTF_FOR[entry_tf]]
             path = loader(s, path_tf, start - timedelta(days=3), end)
         except Exception as e:  # noqa: BLE001
             skipped[s] = str(e)
@@ -73,7 +73,7 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
             continue
         cov = min(coverage(path, start, end, s), coverage(entry, start, end, s))
         coverages[s] = round(cov, 3)
-        warm_ok = len(entry[entry.index < pd.Timestamp(start)]) >= 300 and len(htfs[HTF_FOR[entry_tf][-1]]) >= 250
+        warm_ok = len(entry[entry.index < pd.Timestamp(start)]) >= 300 and len(htfs[-1][1]) >= 250
         if cov < MIN_COVERAGE or not warm_ok:
             # Un historique troué ou trop court fausserait le test : paire exclue plutôt que jugée sur des données partielles
             skipped[s] = (f"historique incomplet ({cov:.0%} des heures de marché, minimum {MIN_COVERAGE:.0%})"

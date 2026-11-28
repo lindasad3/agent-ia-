@@ -46,7 +46,8 @@ def _summary_table(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def run(symbols: list[str] | None = None, entry_tf: str = "H1", n_trials: int = 12, capital: float = 10_000.0,
-        oos_frac: float = 0.3, version: str | None = None, optimize: bool = True) -> dict:
+        oos_frac: float = 0.3, version: str | None = None, optimize: bool = True,
+        strategy_names: list[str] | None = None, note: str = "") -> dict:
     t0 = time.time()
     symbols = symbols or DEFAULT_PAIRS
     version = version or datetime.now(timezone.utc).strftime("v%Y%m%d-%H%M")
@@ -77,10 +78,13 @@ def run(symbols: list[str] | None = None, entry_tf: str = "H1", n_trials: int = 
 
     # 4. Optimisation (IS uniquement)
     strategies = default_strategies()
+    if strategy_names:  # sélection fixée a priori (ex. critères de robustesse), les autres restent désactivées
+        for st in strategies:
+            st.enabled = st.name in strategy_names
     optim = []
     if optimize:
         for st in strategies:
-            if not st.search_space:
+            if not st.search_space or not st.enabled:
                 continue
             log(f"Optuna : {st.name}")
             res = optimize_strategy(st, data, is_end, ex, n_trials=n_trials, entry_tf=entry_tf)
@@ -146,6 +150,7 @@ def run(symbols: list[str] | None = None, entry_tf: str = "H1", n_trials: int = 
     candidate = {
         "version": version, "created_at": datetime.now(timezone.utc).isoformat(), "entry_tf": entry_tf,
         "symbols": symbols, "capital": capital, "is_period": [str(start), str(cut)], "oos_period": [str(cut), str(end_common)],
+        "strategies_enabled": [s.name for s in strategies if s.enabled], "note": note,
         "data_end": str(max(f.index[-1] for f in feats.values())),  # tout forward test doit commencer après
         "optimization": optim, "validation": validation, "meta_model": meta_is.report, "meta_model_active": meta_is.active,
         "oos_metrics": {k: v for k, v in oos_metrics.items() if k != "equity_curve"},

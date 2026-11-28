@@ -29,7 +29,7 @@ namespace FxAgentBridge
         public string AgentSymbol { get; set; } = "EURUSD";
 
         [InputParameter("URL de l'agent")]
-        public string AgentUrl { get; set; } = "https://votre-vps.exemple.com";
+        public string AgentUrl { get; set; } = "http://127.0.0.1:8000";
 
         [InputParameter("Jeton du bridge (FXA_QUANTOWER_TOKEN)")]
         public string BridgeToken { get; set; } = "";
