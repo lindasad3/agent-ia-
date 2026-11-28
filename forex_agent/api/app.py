@@ -66,9 +66,18 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
 
     @app.post("/api/auth/login")
     def login(request: Request, body: dict = Body(...)):
-        tok = auth.login(str(body.get("username", "")), str(body.get("password", "")),
-                         request.client.host if request.client else "-")
-        rt.store.log("sécurité", f"Connexion à l'application ({body.get('username')})")
+        ip = request.client.host if request.client else "-"
+        user = str(body.get("username", ""))[:40]
+        try:
+            tok = auth.login(user, str(body.get("password", "")), ip)
+        except HTTPException as e:
+            if e.status_code == 429:
+                rt._event("sécurité", f"Adresse {ip} bloquée 15 min après plusieurs mots de passe erronés", "warning",
+                          notify=True)
+            else:
+                rt.store.log("sécurité", f"Échec de connexion à l'application ({user}) depuis {ip}", "warning")
+            raise
+        rt.store.log("sécurité", f"Connexion à l'application ({user}) depuis {ip}")
         return {"token": tok}
 
     @app.get("/api/quantower/status")

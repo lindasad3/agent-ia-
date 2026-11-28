@@ -92,6 +92,7 @@ def test_api_auth_and_endpoints(rt):
     c = TestClient(app)
     assert c.get("/api/status").status_code == 401
     assert c.post("/api/auth/login", json={"username": "admin", "password": "bad"}).status_code == 401
+    assert any("Échec de connexion" in e["message"] for e in rt.store.events(20))
     tok = c.post("/api/auth/login", json={"username": "admin", "password": "pw"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     rt.cycle()
