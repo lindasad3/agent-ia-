@@ -29,6 +29,19 @@ def _secret(s) -> str | None:
     return s.get_secret_value() if s is not None else None
 
 
+def version_risk_config(store: Store, info: dict) -> RiskConfig:
+    """Réglages de risque enregistrés, complétés une seule fois par ceux qu'exige la version chargée
+    (ex. stops larges en D1, risque 0,5 %). Les changements faits ensuite dans l'application sont conservés."""
+    cfg = RiskConfig(**(store.get("risk_config") or {}))
+    ov = info.get("risk_overrides") or {}
+    if ov and store.get("risk_overrides_applied") != info.get("version"):
+        cfg = RiskConfig(**{**cfg.to_dict(), **ov})
+        store.set("risk_config", cfg.to_dict())
+        store.set("risk_overrides_applied", info.get("version"))
+        store.log("risque", f"Paramètres de risque de la version {info.get('version')} appliqués : {ov}")
+    return cfg
+
+
 def build_broker(st: Settings):
     if st.broker == "mt5":
         from .execution.mt5_broker import MT5Broker
@@ -75,13 +88,14 @@ def build(st: Settings | None = None):
     if info.get("entry_tf") and info["entry_tf"] != st.entry_tf:
         log.warning("Timeframe du modèle (%s) différent de la config (%s) : utilisation du modèle", info["entry_tf"], st.entry_tf)
         st.entry_tf = info["entry_tf"]
-    risk_cfg = RiskConfig(**(store.get("risk_config") or {}))
+    risk_cfg = version_risk_config(store, info)
+    scan_tfs = list(info.get("scan_tfs") or st.scan_timeframes)  # le modèle sait où il a des statistiques
     tg = TelegramBot(_secret(st.telegram_token), st.telegram_chat_ids, _secret(st.telegram_pin))
     cal = EconomicCalendar(st.calendar_url if st.calendar_enabled else None, st.news_block_minutes)
     rt = AgentRuntime(broker, store, engine, info, RiskEngine(risk_cfg), tg, OrderFlowStore(), cal, st.symbols,
                       st.entry_tf, st.loop_seconds, st.mode, st.auto_trading, st.magic, st.be_trigger_r, st.be_lock_r,
                       st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0, st.backup_dir, st.backup_every_hours,
-                      hunter_enabled=st.hunter_enabled, scan_tfs=st.scan_timeframes,
+                      hunter_enabled=st.hunter_enabled, scan_tfs=scan_tfs,
                       hunter_config=HunterConfig(**{k: v for k, v in (info.get("hunter_config") or {}).items()
                                                     if k in HunterConfig.__dataclass_fields__}))
     rt.quantower_map = st.quantower_symbol_map

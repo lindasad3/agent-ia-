@@ -391,8 +391,57 @@ class LondonBreakout(Strategy):
         return None
 
 
+@dataclass
+class TrendBreakoutN(Strategy):
+    """Suivi de tendance long terme (H4/D1) : cassure du canal N barres, stop initial et stop suiveur en ATR.
+    Désactivée par défaut : seule une version issue de la recherche tendance (scripts/research_trend.py) l'active."""
+    name: str = "trend_breakout"
+    label: str = "Tendance longue (canal N + stop suiveur)"
+    description: str = ("Cassure du plus haut/bas des N dernières barres (H4/D1) dans le sens de la tendance de fond "
+                        "(EMA50/EMA200 journalières) ; stop initial et stop suiveur en ATR, sans objectif proche : "
+                        "les tendances de plusieurs semaines sont conservées.")
+    hypothesis: str = ("Momentum de série temporelle (Moskowitz, Ooi & Pedersen 2012 ; Hurst, Ooi & Pedersen 2017) : "
+                       "sur devises et or, les tendances de plusieurs semaines persistent ; à ces horizons, spread et "
+                       "commission pèsent peu par rapport au stop.")
+    regimes: tuple[str, ...] = (TREND_UP, TREND_DOWN, TRANSITION, RANGE)
+    params: dict = field(default_factory=lambda: {"n": 55.0, "sl_atr": 2.0, "trail_atr": 3.0, "cap_rr": 20.0,
+                                                  "htf_filter": 1.0})
+    search_space: dict = field(default_factory=dict)  # grille fixe et pré-enregistrée (voir learning/trend_research.py)
+    enabled: bool = False
+
+    def evaluate(self, F: FeatureView, i: int) -> Candidate | None:
+        p = self.params
+        n = int(p["n"])
+        if i < max(n + 2, 60):
+            return None
+        c, a = F["close"][i], F["atr"][i]
+        if not ok(a) or a <= 0:
+            return None
+        high, low, close = F["high"], F["low"], F["close"]
+        hi, lo = float(np.max(high[i - n:i])), float(np.min(low[i - n:i]))
+        hi_prev, lo_prev = float(np.max(high[i - n - 1:i - 1])), float(np.min(low[i - n - 1:i - 1]))
+        for d, sgn in (("BUY", 1), ("SELL", -1)):
+            broke = c > hi if sgn > 0 else c < lo
+            fresh = close[i - 1] <= hi_prev if sgn > 0 else close[i - 1] >= lo_prev
+            if not (broke and fresh):
+                continue
+            if p.get("htf_filter", 1.0) and F["htf2_trend"][i] != sgn:
+                continue
+            sl = c - p["sl_atr"] * a if sgn > 0 else c + p["sl_atr"] * a
+            lv = self._levels(d, c, sl, p["cap_rr"])
+            if not lv:
+                continue
+            reasons = [f"Cassure du canal {n} barres ({'plus haut' if sgn > 0 else 'plus bas'})",
+                       f"Stop initial {p['sl_atr']:.1f} ATR, stop suiveur {p['trail_atr']:.1f} ATR"]
+            if p.get("htf_filter", 1.0):
+                reasons.append("Tendance de fond alignée (EMA50/EMA200 journalières)")
+            return Candidate(self.name, d, c, lv[0], lv[1], 70.0, reasons, trail=p["trail_atr"] * a)
+        return None
+
+
 ALL_STRATEGIES = [TrendPullback, VolatilityBreakout, RangeMeanReversion, SMCSweepReversal, OrderFlowAbsorption,
-                  MomentumContinuation, TrendBreakoutTrail, LondonBreakout]
+                  MomentumContinuation, TrendBreakoutTrail, LondonBreakout,
+                  TrendBreakoutN]
 
 
 def default_strategies() -> list[Strategy]:

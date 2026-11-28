@@ -5,6 +5,7 @@
 - Données réelles : `.venv/bin/python scripts/download_data.py` (data/fx/*.parquet, non versionné)
 - Apprentissage offline : `.venv/bin/python scripts/train.py [--trials 15] [--version vX]`
 - Opportunity Hunter (M5/M15/H1, classement global + timing) : `.venv/bin/python scripts/train_hunter.py --version vX-hunter`
+- Recherche tendance H4/D1 (VPS, 14 ans MT5, protocole pré-enregistré) : `.venv/bin/python scripts/research_trend.py`
 - Forward test (VPS, MT5) : `.venv/bin/python scripts/forward_test.py --version vX`
 - Agent + API + PWA : `.venv/bin/python scripts/run_agent.py` (config via `.env`, voir `.env.example`)
 - Simulation : `FXA_BROKER=paper FXA_ALLOW_UNVALIDATED_MODEL=true ...`

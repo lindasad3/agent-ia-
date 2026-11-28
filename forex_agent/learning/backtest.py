@@ -185,7 +185,7 @@ def evaluate_raw(symbol: str, F: FeatureView, path: PricePath, strategies: list[
                          "signal_time": F.index[i], "entry_time": res["entry_time"], "close_time": res["exit_time"],
                          "regime": F["regime"][i], "vol_state": F["vol_state"][i], "session": F["session"][i],
                          "score": c.base_score, "rr": c.rr, "r": res["r"] - comm_r, "reason": res["reason"],
-                         "bar": i})
+                         "fill": res["fill"], "risk": res["risk"], "bar": i})
     df = pd.DataFrame(rows)
     if len(df):
         df["pnl_r"] = df["r"]

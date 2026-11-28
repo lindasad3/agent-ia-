@@ -159,6 +159,15 @@ Limites de v8, à lire avant tout usage : sa règle a été conçue après avoir
 94 % du profit OOS vient de l'or (XAUUSD, +2 716 sur +2 887 ; sans lui : 160 trades, PF 1,02) ; son rejeu IS est
 perdant (PF 0,75) et les 3 premières fenêtres walk-forward aussi. Elle était donc restée **candidate** (démo uniquement) en attendant le test forward MT5, qu'elle a échoué (ci-dessous).
 
+### Recherche tendance H4/D1 (en cours sur le VPS)
+
+Après l'échec de v8, la recherche change de source d'avantage : suivi de tendance H4/D1 (cassure de canal, stop
+suiveur en ATR, filtre de tendance de fond), sur ~14 ans d'historique MT5, swaps du broker inclus. Le protocole et
+les critères sont fixés avant exécution dans `forex_agent/learning/trend_research.py` (12 réglages, sélection chaque
+année sur les 5 années précédentes, critères avec et sans swaps, dépendance à un seul instrument interdite).
+Sur le VPS : `python scripts/research_trend.py`, puis, seulement si les critères sont atteints, une seule fois :
+`python scripts/forward_test.py --version v9-trend`.
+
 Aucune version n'atteint encore les critères d'activation (PF OOS ≥ 1,1, espérance > 0, ≥ 30 trades, DD ≤ 15 %).
 Deux stratégies sont positives hors échantillon : Trend Breakout + Trailing (PF 1,55) et London Breakout (PF 1,32).
 Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version n'est validée.
@@ -166,5 +175,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 70 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 78 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

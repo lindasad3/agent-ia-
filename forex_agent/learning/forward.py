@@ -27,7 +27,7 @@ WARMUP_DAYS = 420  # contexte D1 : EMA200 journalière + rang de volatilité sur
 PATH_TF = "M5"     # rejeu du prix : 100 000 bougies M5 ≈ 16 mois (limite « Max bars » du terminal MT5)
 MIN_COVERAGE = 0.85  # part minimale des heures de marché présentes dans l'historique testé
 # Contexte d'avant-test par unité de temps analysée (EMA200, rangs de volatilité sur 500 barres...)
-SCAN_WARMUP_DAYS = {"M5": 10, "M15": 30, "M30": 45, "H1": WARMUP_DAYS, "H4": WARMUP_DAYS}
+SCAN_WARMUP_DAYS = {"M5": 10, "M15": 30, "M30": 45, "H1": WARMUP_DAYS, "H4": WARMUP_DAYS, "D1": 900}
 
 
 def coverage(m1: pd.DataFrame, start: datetime, end: datetime, symbol: str = "") -> float:
@@ -48,7 +48,7 @@ Loader = Callable[[str, str, datetime, datetime], pd.DataFrame]
 
 
 def run_forward(version: str | None, loader: Loader, start: datetime, end: datetime | None = None,
-                capital: float = 10_000.0, symbols: list[str] | None = None, register: bool = True,
+                capital: float | None = None, symbols: list[str] | None = None, register: bool = True,
                 log: Callable[[str], None] = print, path_tf: str = PATH_TF) -> dict:
     reg = registry.load()
     v = next((x for x in reg["versions"] if x["version"] == version), None) if version else registry.latest_version()
@@ -57,6 +57,8 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
     engine, info = load_engine(v["version"], allow_unvalidated=True)
     entry_tf = v.get("entry_tf", "H1")
     hunter_tfs = list(v.get("scan_tfs") or []) if v.get("kind") == "hunter" else []
+    capital = capital or float(v.get("capital") or 10_000.0)
+    ex = ExecParams(**{k: x for k, x in (v.get("exec_params") or {}).items() if k in ExecParams.__dataclass_fields__})
     scan = hunter_tfs or [entry_tf]
     end = end or datetime.now(timezone.utc)
     symbols = symbols or v["symbols"]
@@ -67,7 +69,7 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
             # Analyse : bougies du broker H1/H4/D1 (comme l'agent en direct) ; rejeu du prix : bougies fines
             frames = {}
             for tf in scan:  # bougies du broker de chaque unité de temps analysée + leurs unités supérieures
-                for t2, w in [(tf, SCAN_WARMUP_DAYS.get(tf, WARMUP_DAYS))] + [(h, WARMUP_DAYS) for h in HTF_FOR[tf]]:
+                for t2, w in [(tf, SCAN_WARMUP_DAYS.get(tf, WARMUP_DAYS))] + [(h, max(WARMUP_DAYS, SCAN_WARMUP_DAYS.get(h, 0))) for h in HTF_FOR[tf]]:
                     if t2 not in frames:
                         frames[t2] = loader(s, t2, start - timedelta(days=w), end)
             entry = frames[scan[-1]]  # unité la plus lente : contrôle de couverture et de contexte
@@ -81,7 +83,9 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
         if path.empty or path.index[-1] <= pd.Timestamp(start):
             skipped[s] = f"aucune bougie {path_tf} après le début du test"
             continue
-        cov = min(coverage(path, start, end, s), coverage(entry, start, end, s))
+        cov = coverage(path, start, end, s)
+        if scan[-1] in ("M1", "M5", "M15", "M30", "H1"):  # une bougie H4/D1 ne couvre pas chaque heure
+            cov = min(cov, coverage(entry, start, end, s))
         coverages[s] = round(cov, 3)
         warm_ok = len(entry[entry.index < pd.Timestamp(start)]) >= 300 and len(htfs[-1][1]) >= 250
         if cov < MIN_COVERAGE or not warm_ok:
@@ -110,11 +114,11 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
         log(f"Rejeu de l'Opportunity Hunter ({'/'.join(hunter_tfs)} × {len(data)} paires, classement global + timing + "
             "Risk Engine + coûts) sur la période inédite...")
         trades = run_hunter_portfolio({(s, tf): F for s, (fv, _) in data.items() for tf, F in fv.items()},
-                                      {s: pth for s, (_, pth) in data.items()}, hunter, risk, ExecParams(), capital,
+                                      {s: pth for s, (_, pth) in data.items()}, hunter, risk, ex, capital,
                                       start_time=pd.Timestamp(start), end_time=pd.Timestamp(end), ratebook=ratebook)
     else:
         log("Rejeu de l'agent complet (cerveau + Risk Engine + coûts) sur la période inédite...")
-        trades = run_portfolio(data, engine, risk, ExecParams(), capital, start_time=pd.Timestamp(start),
+        trades = run_portfolio(data, engine, risk, ex, capital, start_time=pd.Timestamp(start),
                                end_time=pd.Timestamp(end), ratebook=ratebook, entry_tf=entry_tf)
     m = compute(trades, capital)
     passed, reasons = registry.gate({"oos_metrics": m}, None)

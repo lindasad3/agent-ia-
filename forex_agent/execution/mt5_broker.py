@@ -300,6 +300,13 @@ class MT5Broker(Broker):
         except Exception:  # noqa: BLE001
             return base
 
+    def swap_spec(self, symbol: str):
+        """Swaps actuels du broker pour ce symbole (mode, long, short, jour du triple swap)."""
+        from ..learning.swaps import from_mt5_info
+        i = self._ensure_symbol(symbol)
+        vpu = (i.trade_tick_value / i.trade_tick_size) if i.trade_tick_size else 0.0
+        return from_mt5_info(i, vpu)
+
     def value_per_price_unit(self, spec: SymbolSpec, price: float) -> float:
         """Valeur fournie par le broker : tick_value / tick_size (déjà en devise du compte)."""
         i = self._ensure_symbol(spec.name)

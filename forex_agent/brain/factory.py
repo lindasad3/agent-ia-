@@ -61,6 +61,7 @@ def load_engine(version: str | None = None, allow_unvalidated: bool = False,
     eng = DecisionEngine(strategies, matrix, meta, cfg)
     info = {"version": v["version"], "status": v.get("status"), "validated": validated, "entry_tf": v.get("entry_tf"),
             "kind": v.get("kind", "classic"), "scan_tfs": v.get("scan_tfs"), "hunter_config": v.get("hunter_config"),
+            "risk_overrides": v.get("risk_overrides"), "exec_params": v.get("exec_params"), "family": v.get("family"),
             "oos_metrics": {k: (v.get("oos_metrics") or {}).get(k) for k in
                             ("n_trades", "return_pct", "profit_factor", "win_rate", "max_drawdown_pct", "expectancy_r")},
             "warning": "" if validated else (
