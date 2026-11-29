@@ -126,7 +126,9 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
               "period": [pd.Timestamp(start).isoformat(), pd.Timestamp(end).isoformat()],
               "symbols": list(data), "skipped": skipped, "coverage": coverages, "metrics": {k: x for k, x in m.items() if k != "equity_curve"},
               "equity_curve": m.get("equity_curve", []), "passed": passed, "gate": reasons,
-              "kind": v.get("kind", "brain"), "scan_tfs": scan}
+              "kind": v.get("kind", "brain"), "scan_tfs": scan,
+              "exec": {"max_hold_days": round(ex.max_hold_min / 1440, 1), "be_trigger_r": ex.be_trigger_r},
+              "method": "sorties comme en direct (aucune fermeture forcée avant 30 jours)"}
     out = ROOT / "reports" / "forward" / f"{v['version']}_{datetime.now(timezone.utc):%Y%m%d-%H%M}"
     out.mkdir(parents=True, exist_ok=True)
     if len(trades):
@@ -165,7 +167,8 @@ def write_report(r: dict, path: Path) -> None:
         L += ["", "Instruments exclus : " + "; ".join(f"{k} ({v})" for k, v in r["skipped"].items())]
     L += ["", f"Méthode : version figée (aucun réglage) ; analyse sur les bougies {'/'.join(r.get('scan_tfs') or ['H1'])} "
           "et leurs unités supérieures, fournies par le broker (comme en direct) ; "
-          "exécution à l'ouverture suivant le signal ; chemin du prix rejoué sur les bougies M5 réelles, SL prioritaire si SL "
+          "exécution à l'ouverture suivant le signal ; sorties comme en direct (stop suiveur, break-even, SL/TP, aucune "
+          "fermeture forcée avant 30 jours) ; chemin du prix rejoué sur les bougies M5 réelles, SL prioritaire si SL "
           "et TP dans la même bougie ; spread typique + 7 $/lot de commission. Couverture des données par paire : "
           + ", ".join(f"{k} {100 * v:.0f} %" for k, v in (r.get("coverage") or {}).items())]
     path.write_text("\n".join(L), encoding="utf-8")

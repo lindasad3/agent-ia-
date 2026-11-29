@@ -131,6 +131,11 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         return J({"stats": rt.hunt_stats, "enabled": rt.hunter_enabled, "board": rt.opportunity_board(40),
                   "config": vars(rt.hunter.cfg), "hourly": rt.hunter_hourly(24)})
 
+    @app.get("/api/profiles")
+    def profiles_list(u: str = Depends(user)):
+        from ..agent import profiles as prof
+        return J({"current": rt.profile, "profiles": prof.public()})
+
     @app.get("/api/hunter/stats")
     def hunter_stats(hours: int = 48, u: str = Depends(user)):
         """Par heure : opportunités détectées, classées, éligibles, acceptées, ignorées et motifs exacts."""
@@ -290,6 +295,7 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         acts = {"auto_on": lambda: rt.set_auto(True, by), "auto_off": lambda: rt.set_auto(False, by),
                 "pause": lambda: rt.pause(by), "resume": lambda: rt.resume(by),
                 "mode_manual": lambda: rt.set_mode("manual", by), "mode_auto": lambda: rt.set_mode("auto", by),
+                "profile": lambda: rt.set_profile(str(body.get("name", "")), by),
                 "emergency_stop": lambda: rt.emergency_stop(bool(body.get("close_all", True)), by),
                 "reset_safety": lambda: rt.reset_safety(by),
                 "close": lambda: rt.close_position(int(body["ticket"]), by),

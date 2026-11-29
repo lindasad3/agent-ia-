@@ -49,6 +49,11 @@ class HunterConfig:
     # dès qu'un apprentissage y mesure un avantage net.
     min_pooled_ev_r: float = 0.0
     use_timing: bool = True           # choisi sur la période d'apprentissage (IS), jamais sur l'OOS
+    # Profil « machine à opportunités » : sans exigence d'avantage historique, on trade toute opportunité dont le
+    # profil de gain est asymétrique (objectif >= min_payoff_rr fois le risque, ou stop suiveur) — petites pertes,
+    # gros gains. Mesuré par scripts/profile_study.py ; réservé au compte démo.
+    require_edge: bool = True
+    min_payoff_rr: float = 0.0
 
 
 @dataclass
@@ -346,6 +351,12 @@ class OpportunityHunter:
     def eligible(self, o: Opportunity) -> tuple[bool, str]:
         if o.status == "rejetée":
             return False, o.status_reason
+        if self.cfg.min_payoff_rr > 0 and o.trail <= 0 and o.rr_now < self.cfg.min_payoff_rr:
+            return False, f"gain potentiel {o.rr_now:.1f}R < {self.cfg.min_payoff_rr:.1f}R (profil asymétrique exigé)"
+        if not self.cfg.require_edge:
+            if o.score < self.cfg.min_score:
+                return False, f"score {o.score:.0f} < {self.cfg.min_score:.0f}"
+            return True, ""
         if o.n_pool == 0:
             return False, f"aucun historique pour {o.strategy} en {o.tf} — surveillée seulement"
         if o.n_pool < self.cfg.min_trades_cell:

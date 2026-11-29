@@ -215,3 +215,35 @@ def test_restart_expires_pending_signals_left_in_database(tmp_path):
     rt.hunt()
     assert len(rt.pending) == 1 and rt.store.signals(5, status="pending")
     assert rt.store.expire_pending("redémarrage de l'agent") == 1 and not rt.store.signals(5, status="pending")
+
+
+def test_profile_switch_changes_hunter_and_risk_then_restores(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    assert rt.profile == "prudent" and rt.hunter.cfg.require_edge
+    before = rt.risk.cfg.to_dict()
+    msg = rt.set_profile("opportunites", "test")
+    assert "Machine à opportunités" in msg and rt.profile == "opportunites"
+    assert not rt.hunter.cfg.require_edge and rt.hunter.cfg.min_payoff_rr == 2.0 and rt.hunter.cfg.max_new_per_round == 3
+    assert rt.risk.cfg.risk_per_trade_pct == 0.5 and rt.risk.cfg.max_open_positions == 6
+    assert rt.store.get("runtime")["profile"] == "opportunites"  # survit au redémarrage
+    ranked = rt.hunt()
+    # sans exigence d'historique : momentum@M15 (aucune statistique) devient tradable s'il vise >= 2R
+    assert any(o.strategy == "momentum" and o.status in ("exécutée", "en attente de validation") for o in ranked) or \
+        len(br.positions(None)) >= 2
+    rt.set_profile("prudent", "test")
+    assert rt.risk.cfg.to_dict() == before and rt.hunter.cfg.require_edge
+
+
+def test_aggressive_profile_refused_on_real_account(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt._is_demo = lambda: False
+    assert "réservé au compte démo" in rt.set_profile("opportunites", "test") and rt.profile == "prudent"
+
+
+def test_asymmetric_filter_requires_big_target_or_trailing():
+    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(require_edge=False, min_payoff_rr=2.0, min_score=0))
+    small = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1030), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    big = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1060), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    trail = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1030, trail=0.003), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    assert not h.eligible(small)[0] and "gain potentiel" in h.eligible(small)[1]
+    assert h.eligible(big)[0] and h.eligible(trail)[0]

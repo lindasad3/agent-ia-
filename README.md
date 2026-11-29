@@ -109,6 +109,26 @@ chaque opportunité avec son espérance nette, son gain attendu, son coût, son 
 Apprentissage : `python scripts/train_hunter.py --version vX-hunter` ; test sur données inédites :
 `python scripts/forward_test.py --version vX-hunter` (sur le VPS, bougies MT5 de chaque unité de temps).
 
+## Profils : prudent ou « machine à opportunités »
+
+Commutables à tout moment (tableau de bord → Contrôle, ou Telegram `/profil prudent` · `/profil opportunites`).
+Étude `scripts/profile_study.py` (walk-forward 2024-02 → 2025-07, 9 instruments, coûts inclus, sorties comme en
+direct) — détail dans `reports/profiles/REPORT.md` :
+
+| Profil | Ordres/jour | Gagnants | Gain moyen | Perte moyenne | PF | Résultat |
+|---|---|---|---|---|---|---|
+| Prudent (H1 filtré, entrée immédiate) | 0,9 | 50 % | +1,17 R | −0,98 R | 1,19 | +33 % |
+| Opportunités (avantage ≥ 0) | 1,2 | 47 % | +1,17 R | −0,97 R | 1,07 | +7,6 % |
+| Machine (tout ce qui vise ≥ 2R, M5/M15/H1) | 13,6 | 38 % | +1,13 R | −0,94 R | 0,75 | très perdant |
+| Tout prendre | 15,7 | 41 % | +1,11 R | −0,96 R | 0,79 | très perdant |
+
+Multiplier les ordres fait perdre : en M5/M15, même en visant 2R, le gain réalisé moyen n'est que de 1,1 R (stops,
+break-even, coûts). Le profil « Machine à opportunités » existe pour l'observer en démo ; il est refusé sur un compte
+réel. Ces données ont déjà servi : résultats indicatifs, le test forward et le compte démo restent les juges.
+
+Correction de méthode (29/11/2026) : les backtests fermaient toute position au bout de 48 h alors que l'agent en
+direct laisse travailler son stop suiveur ; les sorties sont désormais identiques au direct (plafond 30 jours).
+
 ## Modes et contrôle
 
 - **Manuel** : chaque opportunité validée par le Risk Engine est envoyée sur Telegram (boutons ✅/❌) et dans
@@ -175,5 +195,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 85 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 88 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

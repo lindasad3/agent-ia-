@@ -9,6 +9,7 @@ import logging
 import threading
 import time
 import traceback
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ from ..performance.metrics import compute
 from ..risk.engine import RiskConfig, RiskEngine, RiskState
 from ..storage.db import Store
 from ..symbols import fx_market_open
+from . import profiles as prof
 from ..strategies.base import FeatureView
 
 log = logging.getLogger("agent")
@@ -92,6 +94,9 @@ class AgentRuntime:
         self.scan_tfs = list(scan_tfs or ["M5", "M15", "H1"])
         self.hunter = OpportunityHunter(engine.strategies, engine.perf, hunter_config or HunterConfig(),
                                         getattr(engine, "meta", None), legacy_tf=entry_tf)
+        self.hunter_base = self.hunter.cfg
+        self.profile = st.get("profile", "prudent") if prof.get(st.get("profile", "prudent")) else "prudent"
+        self.hunter.cfg = replace(self.hunter_base, **prof.PROFILES[self.profile]["hunter"])
         self.board: dict[str, Opportunity] = {}
         self._board_view: list[dict] = []
         self._hh: dict | None = None
@@ -116,7 +121,8 @@ class AgentRuntime:
     # ---------- persistance de l'état ----------
     def _persist(self) -> None:
         self.store.set("runtime", {"mode": self.mode, "auto_trading": self.auto_trading, "paused": self.paused,
-                                   "halted": self.halted, "halt_reason": self.halt_reason})
+                                   "halted": self.halted, "halt_reason": self.halt_reason,
+                                   "profile": getattr(self, "profile", "prudent")})
 
     def _event(self, cat: str, msg: str, level: str = "info", data: Any = None, notify: bool = False) -> None:
         log.log(logging.WARNING if level in ("warning", "error") else logging.INFO, "[%s] %s", cat, msg)
@@ -138,11 +144,14 @@ class AgentRuntime:
                 self.sync_broker()
             except Exception as e:  # noqa: BLE001
                 self._event("synchro", f"Synchronisation initiale impossible : {e}", "warning")
+        if prof.PROFILES[self.profile]["demo_only"] and ok and not self._is_demo():
+            self.set_profile("prudent", "sécurité : compte réel")
         stale = self.store.expire_pending("redémarrage de l'agent")
         if stale:
             self._event("signal", f"{stale} signal(s) en attente de validation expiré(s) : l'agent a redémarré")
         state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
-        hunter = (f", Hunter {'/'.join(self.scan_tfs)}" if self.hunter_enabled else ", Hunter désactivé")
+        hunter = (f", Hunter {'/'.join(self.scan_tfs)}, profil {prof.PROFILES[self.profile]['label']}"
+                  if self.hunter_enabled else ", Hunter désactivé")
         self._event("system", f"Agent démarré (broker {self.broker.name} {'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"mode {self.mode}, auto {'ON' if self.auto_trading else 'OFF'}, "
                               f"modèle {self.model_info.get('version') or 'aucun'} [{self.model_info.get('status') or '-'}]"
@@ -414,7 +423,8 @@ class AgentRuntime:
                               sl_initial=res.sl, tp_initial=res.tp, sl=res.sl, tp=res.tp, open_time=self.clock(),
                               risk_amount=risk_amt, risk_pct=100 * risk_amt / acct.equity if acct.equity else 0,
                               mode=self.mode, broker=self.broker.name, analysis={"explanation": sig.explanation,
-                              "reasons": sig.reasons, "score": sig.score, "probability": sig.probability},
+                              "reasons": sig.reasons, "score": sig.score, "probability": sig.probability,
+                              "profile": self.profile},
                               market_conditions=sig.analysis, trail=sig.trail, events=[])
         self.store.update_signal(sig.id, status="executed", trade_ticket=res.ticket)
         self._event("exécution", f"{sig.symbol} {sig.direction} {res.volume:.2f} lot exécuté @ {res.price} "
@@ -713,6 +723,35 @@ class AgentRuntime:
         self._event("contrôle", f"Mode {mode.upper()} activé par {by}", notify=True)
         return f"Mode {mode.upper()} actif"
 
+    def _is_demo(self) -> bool:
+        if self.simulation:
+            return True
+        try:
+            return bool(self.broker.account().is_demo)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def set_profile(self, name: str, by: str = "user") -> str:
+        """Change ce que l'agent accepte de trader (Hunter) et son risque (Risk Engine) ; réversible à tout moment."""
+        name = (name or "").lower().replace("é", "e")
+        p = prof.get(name)
+        if p is None:
+            return f"Profil inconnu. Profils : {', '.join(prof.PROFILES)}"
+        if p["demo_only"] and not self._is_demo():
+            return f"Refusé : le profil « {p['label']} » est réservé au compte démo."
+        with self.lock:
+            if self.profile == "prudent":
+                self.store.set("risk_config_prudent", self.risk.cfg.to_dict())  # réglages à restaurer au retour
+            baseline = self.store.get("risk_config_prudent") or self.risk.cfg.to_dict()
+            new = {**baseline, **p["risk"]}
+            self.risk.cfg = RiskConfig(**new)
+            self.store.set("risk_config", new)
+            self.profile = name
+            self.hunter.cfg = replace(self.hunter_base, **p["hunter"])
+            self._persist()
+        self._event("contrôle", f"Profil « {p['label']} » activé par {by}", notify=True)
+        return f"Profil « {p['label']} » actif — {p['description']}"
+
     def set_auto(self, on: bool, by: str = "user") -> str:
         if on and self.halted:
             return f"Impossible : arrêt de sécurité actif ({self.halt_reason})"
@@ -784,7 +823,15 @@ class AgentRuntime:
         except Exception:  # noqa: BLE001
             pass
         initial = (acct.balance - df["pnl"].sum()) if (acct and len(df)) else (acct.balance if acct else None)
-        return compute(df, initial)
+        out = compute(df, initial)
+        if len(df):  # résultats séparés par profil (trades enregistrés uniquement)
+            prof_col = df["analysis"].map(lambda a: (a or {}).get("profile", "prudent") if isinstance(a, dict) else "prudent")
+            out["by_profile"] = {}
+            for k, g in df.groupby(prof_col):
+                m = compute(g, None)
+                out["by_profile"][k] = {x: m.get(x) for x in ("n_trades", "net_profit", "win_rate", "profit_factor",
+                                                              "expectancy_r", "avg_win", "avg_loss")}
+        return out
 
     def status(self) -> dict:
         acct = None
@@ -815,7 +862,9 @@ class AgentRuntime:
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,
                 "clock": self.clock().isoformat(), "started_at": self.started_at.isoformat(),
                 "cycle_errors": self.cycle_errors,
-                "hunter": {"enabled": self.hunter_enabled, "tradable": self.hunter.tradable(self.scan_tfs), **self.hunt_stats}}
+                "hunter": {"enabled": self.hunter_enabled, "tradable": self.hunter.tradable(self.scan_tfs), **self.hunt_stats},
+                "profile": {"name": self.profile, "label": prof.PROFILES[self.profile]["label"],
+                            "description": prof.PROFILES[self.profile]["description"]}}
 
     # ---------- Telegram ----------
     def _wire_telegram(self) -> None:
@@ -823,7 +872,7 @@ class AgentRuntime:
         cur = lambda: (self.broker.account().currency if self.broker.is_connected() else "")  # noqa: E731
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
-            "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /stop /close",
+            "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /profil /stop /close",
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
@@ -832,6 +881,9 @@ class AgentRuntime:
             "/resume": lambda a: self.resume("telegram"),
             "/mode": lambda a: self.set_mode(a[0].lower(), "telegram") if a else f"Mode actif : {self.mode.upper()} · auto {'ON' if self.auto_trading else 'OFF'}",
             "/auto": lambda a: self.set_auto(a[0].lower() == "on", "telegram") if a else f"Exécution auto : {'ON' if self.auto_trading else 'OFF'}",
+            "/profil": lambda a: self.set_profile(a[0], "telegram") if a else (
+                f"Profil actif : {prof.PROFILES[self.profile]['label']}\n"
+                + "\n".join(f"• /profil {k} — {v['label']}" for k, v in prof.PROFILES.items())),
             "/stop": lambda a: self.emergency_stop(True, "telegram"),
             "/close": lambda a: self.close_position(int(a[0]), "telegram") if a else "Usage : /close <ticket>",
         }

@@ -20,9 +20,9 @@ from ..logging_setup import redact
 
 log = logging.getLogger("telegram")
 
-SENSITIVE = {"/pause", "/resume", "/mode", "/auto", "/stop", "/close"}
+SENSITIVE = {"/pause", "/resume", "/mode", "/auto", "/profil", "/stop", "/close"}
 HELP = ("Commandes : /status · /positions · /performance · /signals · /pause · /resume · /mode [manual|auto] · "
-        "/auto [on|off] · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · /help")
+        "/auto [on|off] · /profil [prudent|opportunites] · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · /help")
 
 
 class TelegramBot:

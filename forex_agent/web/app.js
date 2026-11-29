@@ -104,6 +104,7 @@ function renderPills(st) {
     p(st.telegram.connected, "Telegram", st.telegram.enabled ? (st.telegram.connected ? "on" : "idle") : "idle"),
     `<span class="pill">Mode <b>${st.mode === "auto" ? "AUTO" : "MANUEL"}</b></span>`,
     `<span class="pill">Exécution auto <b class="${st.auto_trading ? "up" : "muted"}">${st.auto_trading ? "ON" : "OFF"}</b></span>`,
+    st.profile ? `<span class="pill">Profil <b class="${st.profile.name === "prudent" ? "" : "warn"}">${esc(st.profile.label)}</b></span>` : "",
   ].join("");
   let b = "";
   if (st.simulation) b += `<div class="banner info">🧪 SIMULATION — broker papier rejouant des données historiques réelles (horloge ${esc(time(st.clock))}). Aucun ordre réel.</div>`;
@@ -158,7 +159,9 @@ PAGES.dashboard = async () => {
         <div><h3>Mode</h3><div class="seg"><button data-act="control" data-a="mode_manual" class="${st.mode === "manual" ? "on" : ""}">Manuel</button><button data-act="control" data-a="mode_auto" class="${st.mode === "auto" ? "on" : ""}">Automatique</button></div></div>
         <div><h3>Exécution auto</h3><label class="switch"><input type="checkbox" data-act="auto" ${st.auto_trading ? "checked" : ""}><span></span></label></div>
         <div><h3>Entrées</h3>${st.paused ? `<button class="btn ok sm" data-act="control" data-a="resume">▶ Reprendre</button>` : `<button class="btn sm" data-act="control" data-a="pause">⏸ Pause</button>`}</div>
+        <div><h3>Profil</h3><div class="seg"><button data-act="profile" data-id="prudent" class="${st.profile?.name === "prudent" ? "on" : ""}">Prudent</button><button data-act="profile" data-id="opportunites" class="${st.profile?.name === "opportunites" ? "on" : ""}">Machine à opportunités</button></div></div>
       </div>
+      ${st.profile ? `<p class="muted" style="margin:0 0 10px">${esc(st.profile.description)}</p>` : ""}
       <h3>Connexions</h3>
       <div class="kv">
         <div><b>Broker</b>${esc(st.broker.name)} ${st.broker.connected ? "🟢" : "🔴"}</div>
@@ -460,6 +463,7 @@ async function act(el) {
     else if (a === "reject") { const r = await api(`/api/signals/${id}/reject`, { method: "POST" }); toast(r.message); }
     else if (a === "close") { if (!confirm(`Clôturer la position #${id} ?`)) return; const r = await api("/api/control/close", { method: "POST", body: { ticket: Number(id) } }); toast(r.message); }
     else if (a === "control") { const r = await api(`/api/control/${el.dataset.a}`, { method: "POST", body: {} }); toast(r.message); }
+    else if (a === "profile") { if (id !== "prudent" && !confirm("Profil « Machine à opportunités » : beaucoup plus d'ordres, sans avantage démontré (compte démo uniquement). Activer ?")) return; const r = await api("/api/control/profile", { method: "POST", body: { name: id } }); toast(r.message); }
     else if (a === "auto") { const r = await api(`/api/control/${el.checked ? "auto_on" : "auto_off"}`, { method: "POST", body: {} }); toast(r.message); }
     else if (a === "kill") { if (!confirm("ARRÊT D'URGENCE : désactiver l'exécution auto, bloquer les entrées et clôturer toutes les positions de l'agent ?")) return; const r = await api("/api/control/emergency_stop", { method: "POST", body: { close_all: true } }); toast(r.message); }
     else if (a === "sym") { S.symbol = id; if (route() !== "market") { location.hash = "#/market"; return; } }

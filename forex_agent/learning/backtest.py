@@ -30,7 +30,9 @@ FALLBACK_RATES = {"USDJPY": 150.0, "USDCAD": 1.36, "USDCHF": 0.88, "GBPUSD": 1.2
 class ExecParams:
     be_trigger_r: float = 1.0
     be_lock_r: float = 0.1
-    max_hold_min: int = 2880
+    # Comme en direct : l'agent ne ferme jamais une position au bout d'un délai (stop suiveur, break-even, SL/TP).
+    # Jusqu'au 29/11/2026 ce plafond valait 48 h et coupait les tendances gagnantes en backtest uniquement.
+    max_hold_min: int = 60 * 24 * 30
     spread_mult: float = 1.0
 
 
