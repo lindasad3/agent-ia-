@@ -327,6 +327,18 @@ class OpportunityHunter:
             o.rank = r
         return ranked
 
+    def pool_ok_key(self, strategy: str, tf: str) -> bool:
+        """Cette stratégie est-elle autorisée à trader sur cette unité de temps (même règle que pool_ok) ?"""
+        s = self._stats(strategy, tf)
+        if not s:
+            return False
+        a = s.get("all") or _sum_cells(s.get("by_regime", {}).values())
+        n = int(a.get("n", 0))
+        return n >= self.cfg.min_trades_cell and a.get("sum_r", 0.0) / (n + self.cfg.shrink_k) > self.cfg.min_pooled_ev_r
+
+    def tradable(self, tfs: list[str]) -> list[str]:
+        return sorted(f"{st.name}@{tf}" for st in self.strategies if st.enabled for tf in tfs if self.pool_ok_key(st.name, tf))
+
     def pool_ok(self, o: Opportunity) -> bool:
         """La stratégie gagne-t-elle globalement sur cette unité de temps après coûts (toutes paires), avec assez de trades ?"""
         return o.n_pool >= self.cfg.min_trades_cell and o.ev_pool > self.cfg.min_pooled_ev_r

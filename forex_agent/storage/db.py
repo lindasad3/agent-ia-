@@ -148,6 +148,12 @@ class Store:
         with self.lock, self.engine.begin() as c:
             c.execute(update(signals).where(signals.c.id == sid).values(**values))
 
+    def expire_pending(self, reason: str) -> int:
+        """Signaux restés « pending » en base alors que l'agent ne les a plus en mémoire (redémarrage)."""
+        with self.lock, self.engine.begin() as c:
+            return c.execute(update(signals).where(signals.c.status == "pending")
+                             .values(status="expired", decided_by=reason)).rowcount or 0
+
     def signal(self, sid: str) -> dict | None:
         with self.engine.connect() as c:
             r = c.execute(select(signals).where(signals.c.id == sid)).first()

@@ -175,5 +175,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 78 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 82 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

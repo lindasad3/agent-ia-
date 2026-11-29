@@ -11,6 +11,7 @@
 - Simulation : `FXA_BROKER=paper FXA_ALLOW_UNVALIDATED_MODEL=true ...`
 - Research Lab : `.venv/bin/python research_lab/lab.py all` puis `research_lab/test_components.py`
 - Preuve de démo : `.venv/bin/python scripts/demo_report.py [--verify-mt5]`
+- Diagnostic en direct (VPS : pourquoi l'agent passe ou non des ordres) : `.venv/bin/python scripts/diagnose.py`
 
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture

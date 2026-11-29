@@ -120,7 +120,7 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
                   "positions": [{**vars(p), "source": src.get(p.ticket, "agent" if p.magic == rt.magic else "externe")}
                                 for p in rt.broker.positions(None)],
                   "recent_trades": rt.store.trades(limit=10),
-                  "opportunities": rt.opportunity_board(12), "hunt": rt.hunt_stats,
+                  "opportunities": rt.opportunity_board(12), "hunt": rt.hunt_stats, "hunt_hourly": rt.hunter_hourly(8),
                   "pending": [s.to_dict() for s in rt.pending.values()], "signals": rt.store.signals(8),
                   "events": rt.store.events(15), "decisions": list(rt.decisions.values()),
                   "performance": {k: v for k, v in perf.items() if k != "equity_curve"},
@@ -129,7 +129,15 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     @app.get("/api/opportunities")
     def opportunities(u: str = Depends(user)):
         return J({"stats": rt.hunt_stats, "enabled": rt.hunter_enabled, "board": rt.opportunity_board(40),
-                  "config": vars(rt.hunter.cfg)})
+                  "config": vars(rt.hunter.cfg), "hourly": rt.hunter_hourly(24)})
+
+    @app.get("/api/hunter/stats")
+    def hunter_stats(hours: int = 48, u: str = Depends(user)):
+        """Par heure : opportunités détectées, classées, éligibles, acceptées, ignorées et motifs exacts."""
+        tradable = rt.hunter.tradable(rt.scan_tfs)
+        return J({"hourly": rt.hunter_hourly(hours), "scan_tfs": rt.scan_tfs, "tradable": tradable,
+                  "model": rt.model_info.get("version"), "paused": rt.paused, "halted": rt.halted,
+                  "halt_reason": rt.halt_reason, "mode": rt.mode, "auto_trading": rt.auto_trading})
 
     @app.get("/api/positions")
     def positions(u: str = Depends(user)):

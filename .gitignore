@@ -12,3 +12,4 @@ logs/
 research_lab/cache/
 tools/
 models/registry.local.json
+reports/diagnostic_*.txt

@@ -152,3 +152,66 @@ def test_too_few_trades_on_timeframe_is_not_tradable():
     o = h.evaluate(opp(tf="H1", strategy="orderflow_absorption"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
     ok, why = h.eligible(o)
     assert o.ev_hist > 0.05 and not ok and "insuffisant" in why
+
+
+def _rt_two_pairs(tmp_path, **kw):
+    m1 = {s: make_m1(days=60, seed=k, base=b) for k, (s, b) in enumerate([("EURUSD", 1.10), ("GBPUSD", 1.27)])}
+    start = m1["EURUSD"].index[0] + pd.Timedelta(days=45)
+    br = PaperBroker(ReplayMarket(m1, start.to_pydatetime(), ("H1", "H4", "D1")), 10_000)
+
+    class Eng:
+        strategies, perf, meta = default_strategies(), PERF, None
+
+    rt = AgentRuntime(br, Store(f"sqlite:///{tmp_path}/h.db"), Eng(), {"version": "t"}, symbols=["EURUSD", "GBPUSD"],
+                      scan_tfs=["M15"], **kw)
+    rt.running = True
+    rt.connect()
+
+    def fake_detect(symbol, tf, F, i, now, precomputed=None):
+        px = br.tick(symbol).ask
+        return [Opportunity(symbol, tf, "trend_trail", "BUY", px, px - 0.0040, px + 0.0120, 0.0, 70.0, ["test"],
+                            "TRANSITION", now - timedelta(minutes=15), now, now + timedelta(hours=1)),
+                Opportunity(symbol, tf, "momentum", "BUY", px, px - 0.0040, px + 0.0120, 0.0, 70.0, ["test"],
+                            "TRANSITION", now - timedelta(minutes=15), now, now + timedelta(hours=1))]
+    rt.hunter.detect = fake_detect
+    return rt, br
+
+
+def test_hourly_stats_count_unique_opportunities_and_reasons(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt.hunt()
+    assert rt.hunter_hourly(1)[0]["accepted"] == 1  # une entrée par cycle
+    rt.hunt()  # cycle suivant : la 2e paire éligible est prise ; aucune opportunité comptée deux fois
+    h = rt.hunter_hourly(1)[0]
+    assert h["detected"] == 4 and h["evaluated"] == 4 and h["accepted"] == 2 and h["ignored"] == 2
+    reasons = dict(h["reasons"])
+    assert reasons.get("historique insuffisant (momentum@M15)") == 2  # momentum@M15 sans historique : jamais tradée
+    assert rt.store.get("hunt_hourly")  # persistées en base (survivent au redémarrage)
+    assert rt.hunter.tradable(["M15"]) == ["trend_trail@M15"]
+
+
+def test_paused_agent_records_why_nothing_is_opened(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt._halt("Limite hebdomadaire atteinte (6.10%)")
+    rt.hunt()
+    h = rt.hunter_hourly(1)[0]
+    assert h["accepted"] == 0 and h["blocked"]
+    assert any("arrêt de sécurité (Limite hebdomadaire" in r for r, _ in h["reasons"])
+    assert not br.positions(None)
+
+
+def test_weekly_limit_reset_also_lifts_the_pause(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt._halt("Limite hebdomadaire atteinte (6.10%)")
+    assert rt.paused and rt.halted
+    rs = rt.store.get("risk_state") or {}
+    rt.store.set("risk_state", {**rs, "week": "2000-W01", "day": "2000-01-01"})  # la semaine a changé
+    rt._risk_limits(br.account())
+    assert not rt.paused and not rt.halted
+
+
+def test_restart_expires_pending_signals_left_in_database(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="manual", auto_trading=False)
+    rt.hunt()
+    assert len(rt.pending) == 1 and rt.store.signals(5, status="pending")
+    assert rt.store.expire_pending("redémarrage de l'agent") == 1 and not rt.store.signals(5, status="pending")

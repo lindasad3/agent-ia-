@@ -81,6 +81,8 @@ class AgentRuntime:
                                         getattr(engine, "meta", None), legacy_tf=entry_tf)
         self.board: dict[str, Opportunity] = {}
         self._board_view: list[dict] = []
+        self._hh: dict | None = None
+        self.hunt_hourly: dict[str, dict] = store.get("hunt_hourly") or {}
         self.tf_features: dict[tuple[str, str], FeatureView] = {}
         self.tf_last_bar: dict[tuple[str, str], Any] = {}
         self.hunt_stats: dict[str, Any] = {}
@@ -123,9 +125,15 @@ class AgentRuntime:
                 self.sync_broker()
             except Exception as e:  # noqa: BLE001
                 self._event("synchro", f"Synchronisation initiale impossible : {e}", "warning")
+        stale = self.store.expire_pending("redémarrage de l'agent")
+        if stale:
+            self._event("signal", f"{stale} signal(s) en attente de validation expiré(s) : l'agent a redémarré")
+        state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
+        hunter = (f", Hunter {'/'.join(self.scan_tfs)}" if self.hunter_enabled else ", Hunter désactivé")
         self._event("system", f"Agent démarré (broker {self.broker.name} {'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"mode {self.mode}, auto {'ON' if self.auto_trading else 'OFF'}, "
-                              f"modèle {self.model_info.get('version') or 'aucun'})", notify=True)
+                              f"modèle {self.model_info.get('version') or 'aucun'} [{self.model_info.get('status') or '-'}]"
+                              f"{hunter}{state})", notify=True)
         if background:
             self._thread = threading.Thread(target=self._loop, name="agent-loop", daemon=True)
             self._thread.start()
@@ -222,7 +230,9 @@ class AgentRuntime:
         if rs.get("week") != week:
             rs["week"], rs["week_start_equity"] = week, acct.equity
             if self.halted and self.halt_reason.startswith("Limite hebdomadaire"):
-                self.halted, self.halt_reason = False, ""
+                # la pause venait de la limite : elle est levée avec elle (sinon l'agent resterait bloqué indéfiniment)
+                self.paused, self.halted, self.halt_reason = False, False, ""
+                self._event("risque", "Nouvelle semaine : reprise des entrées après limite hebdomadaire", notify=True)
         rs["peak_equity"] = max(rs.get("peak_equity", acct.equity), acct.equity)
         self.store.set("risk_state", rs)
         c = self.risk.cfg
@@ -463,6 +473,7 @@ class AgentRuntime:
         now = self.clock()
         t0 = time.time()
         new = 0
+        new_ids: set[str] = set()
         for sym in self.symbols:
             for tf in self.scan_tfs:
                 try:
@@ -483,6 +494,7 @@ class AgentRuntime:
                 for o in self.hunter.detect(sym, tf, F, F.n - 1, now):
                     if o.key not in keys:
                         self.board[o.id] = o
+                        new_ids.add(o.id)
                         new += 1
         for o in self.board.values():
             if o.status not in FINAL and now > o.expires_at:
@@ -504,37 +516,44 @@ class AgentRuntime:
                 o.status, o.status_reason = "rejetée", f"évaluation impossible : {e}"
         ranked = self.hunter.rank(live)
         acted = 0
-        if not self.paused and not self.halted:
-            positions = self.broker.positions(None)
-            for o in ranked:
-                if acted >= self.hunter.cfg.max_new_per_round:
-                    break
-                okk, why = self.hunter.eligible(o)
-                if not okk:
-                    o.status_reason = why
-                    continue
-                if o.timing == SKIP:
-                    continue
-                if o.timing != ENTER:  # meilleure opportunité, mais le timing n'est pas bon : surveillance
-                    o.status = "surveillée"
-                    if o.rank == 1 and o.id not in self._wait_notified:
-                        self._wait_notified.add(o.id)
-                        self.telegram.send(fmt.waiting_msg(o, self.simulation))
-                    continue
-                sig = self.hunter.to_signal(o, len(ranked), len(self.symbols), self.scan_tfs, now)
-                t = ticks[o.symbol]
-                dry = self.risk.evaluate(sig, acct, positions, t, self.risk_state(), self.broker.value_per_price_unit,
-                                         spec=self.broker.symbol_spec(o.symbol), now=now,
-                                         news_block=self.calendar.block_reason(o.symbol, now))
-                if not dry.approved:
-                    o.status, o.status_reason = "rejetée", "Risk Engine : " + " | ".join(dry.rejections[:2])
-                    continue
-                self.store.log("hunter", f"Sélection n°{o.rank}/{len(ranked)} : {o.symbol} {o.direction} {o.strategy}@{o.tf} "
-                                         f"EV {o.ev_now:+.2f}R", data={"explanation": sig.explanation})
-                res = self.process_signal(sig)
-                o.status = {"executed": "exécutée", "pending": "en attente de validation"}.get(res.get("status"), "rejetée")
-                o.status_reason = res.get("message", "") or ", ".join(res.get("reasons", [])[:2])
-                acted += 1
+        elig = {o.id: self.hunter.eligible(o) for o in ranked}
+        blocked = (f"arrêt de sécurité ({self.halt_reason})" if self.halted else "agent en pause" if self.paused else "")
+        positions = self.broker.positions(None) if not blocked else []
+        for o in ranked:
+            okk, why = elig[o.id]
+            if not okk:
+                o.status_reason = why
+                continue
+            if o.timing == SKIP:
+                continue
+            if blocked:
+                o.status_reason = f"entrées bloquées : {blocked}"
+                continue
+            if acted >= self.hunter.cfg.max_new_per_round:
+                o.status_reason = "une entrée par cycle : réévaluée au cycle suivant"
+                continue
+            if o.timing != ENTER:  # meilleure opportunité, mais le timing n'est pas bon : surveillance
+                o.status = "surveillée"
+                if o.rank == 1 and o.id not in self._wait_notified:
+                    self._wait_notified.add(o.id)
+                    self.telegram.send(fmt.waiting_msg(o, self.simulation))
+                continue
+            sig = self.hunter.to_signal(o, len(ranked), len(self.symbols), self.scan_tfs, now)
+            t = ticks[o.symbol]
+            dry = self.risk.evaluate(sig, acct, positions, t, self.risk_state(), self.broker.value_per_price_unit,
+                                     spec=self.broker.symbol_spec(o.symbol), now=now,
+                                     news_block=self.calendar.block_reason(o.symbol, now))
+            if not dry.approved:
+                o.status, o.status_reason = "rejetée", "Risk Engine : " + " | ".join(dry.rejections[:2])
+                continue
+            self.store.log("hunter", f"Sélection n°{o.rank}/{len(ranked)} : {o.symbol} {o.direction} {o.strategy}@{o.tf} "
+                                     f"EV {o.ev_now:+.2f}R", data={"explanation": sig.explanation})
+            res = self.process_signal(sig)
+            o.status = {"executed": "exécutée", "pending": "en attente de validation"}.get(res.get("status"), "rejetée")
+            o.status_reason = res.get("message", "") or (
+                "Risk Engine : " + " | ".join(res.get("reasons", [])[:2]) if res.get("reasons") else "")
+            acted += 1
+        self._track_hour(now, new_ids, live, ranked, elig)
         # conserve 6 h d'historique du tableau pour l'affichage
         cutoff = now - timedelta(hours=6)
         self.board = {k: o for k, o in self.board.items() if o.status not in FINAL or o.detected_at >= cutoff}
@@ -543,6 +562,69 @@ class AgentRuntime:
                            "pairs": len(self.symbols), "strategies": len([s for s in self.hunter.strategies if s.enabled]),
                            "duration_ms": int(1000 * (time.time() - t0)), "acted": acted}
         return ranked
+
+    def _reason_category(self, o: Opportunity) -> str:
+        """Motif normalisé (agrégeable) pour lequel une opportunité n'a pas donné d'ordre."""
+        r = o.status_reason or ""
+        if o.timing == SKIP:
+            return "prix trop près du stop (ou au-delà de l'objectif)"
+        if r.startswith("entrées bloquées"):
+            return r[:120]
+        if "aucun historique" in r or "historique insuffisant" in r:
+            return f"historique insuffisant ({o.strategy}@{o.tf})"
+        if " perd en " in r:
+            return f"stratégie non rentable après coûts en {o.tf} (surveillée seulement)"
+        if r.startswith("espérance nette"):
+            return f"espérance nette < {self.hunter.cfg.min_ev_r:+.2f} R"
+        if r.startswith("score"):
+            return "score insuffisant"
+        if "conflit" in r or "inverse" in r:
+            return "conflit de sens sur la paire"
+        if r.startswith("Risk Engine"):
+            return "Risk Engine : " + r[len("Risk Engine : "):].split(":")[0].strip()
+        if r.startswith("une entrée par cycle"):
+            return "une entrée par cycle (meilleure déjà prise)"
+        if r.startswith("évaluation impossible"):
+            return "évaluation impossible (données)"
+        if o.timing and o.timing != ENTER:
+            return f"timing : {o.timing}"
+        return r[:80] or "surveillée"
+
+    def _track_hour(self, now: datetime, new_ids: set[str], live: list[Opportunity], ranked: list[Opportunity],
+                    elig: dict[str, tuple[bool, str]]) -> None:
+        """Compteurs par heure (opportunités uniques) : détectées, classées, éligibles, acceptées, ignorées + motifs."""
+        key = now.strftime("%Y-%m-%d %H:00")
+        h = self._hh
+        if h is None or h["hour"] != key:
+            h = self._hh = {"hour": key, "detected": set(), "evaluated": set(), "ranked": set(), "eligible": set(),
+                            "executed": set(), "pending": set(), "reason": {}}
+        h["detected"] |= new_ids
+        h["evaluated"] |= {o.id for o in live}
+        h["ranked"] |= {o.id for o in ranked}
+        h["eligible"] |= {i for i, (ok, _) in elig.items() if ok}
+        for o in live:
+            if o.status == "exécutée":
+                h["executed"].add(o.id)
+            elif o.status == "en attente de validation":
+                h["pending"].add(o.id)
+            else:
+                h["reason"][o.id] = self._reason_category(o)
+        accepted = h["executed"] | h["pending"]
+        reasons: dict[str, int] = {}
+        for i, cat in h["reason"].items():
+            if i not in accepted:
+                reasons[cat] = reasons.get(cat, 0) + 1
+        self.hunt_hourly[key] = {
+            "hour": key, "detected": len(h["detected"]), "evaluated": len(h["evaluated"]), "ranked": len(h["ranked"]),
+            "eligible": len(h["eligible"]), "executed": len(h["executed"]), "pending": len(h["pending"]),
+            "accepted": len(accepted), "ignored": len(h["evaluated"] - accepted),
+            "reasons": sorted(reasons.items(), key=lambda kv: -kv[1])[:10], "blocked": bool(self.paused or self.halted)}
+        for k in sorted(self.hunt_hourly)[:-72]:
+            self.hunt_hourly.pop(k, None)
+        self.store.set("hunt_hourly", self.hunt_hourly)
+
+    def hunter_hourly(self, hours: int = 24) -> list[dict]:
+        return [self.hunt_hourly[k] for k in sorted(self.hunt_hourly, reverse=True)[:hours]]
 
     def _board_snapshot(self) -> list[dict]:
         live = sorted([o for o in self.board.values() if o.status not in FINAL], key=lambda o: o.rank or 9999)
@@ -709,7 +791,7 @@ class AgentRuntime:
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,
                 "clock": self.clock().isoformat(), "started_at": self.started_at.isoformat(),
                 "cycle_errors": self.cycle_errors,
-                "hunter": {"enabled": self.hunter_enabled, **self.hunt_stats}}
+                "hunter": {"enabled": self.hunter_enabled, "tradable": self.hunter.tradable(self.scan_tfs), **self.hunt_stats}}
 
     # ---------- Telegram ----------
     def _wire_telegram(self) -> None:
