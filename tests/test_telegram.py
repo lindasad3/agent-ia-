@@ -45,3 +45,34 @@ def test_send_with_buttons():
     path, payload = calls[0]
     assert path.endswith("/sendMessage") and payload["chat_id"] == 42 and payload["parse_mode"] == "HTML"
     assert payload["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "approve:1"
+
+
+def test_access_request_owner_approves_full_access_member():
+    bot, calls, _ = make_bot()
+    saved = {}
+    bot.on_members_change = saved.update
+    who = {"first_name": "Karim", "username": "cousin_k"}
+    assert "transmise au propriétaire" in bot.handle_text(777, "/status", who)
+    req = [c for c in calls if c[0].endswith("/sendMessage") and c[1]["chat_id"] == 42]
+    assert req and "Karim" in req[-1][1]["text"] and "member_add:777" in json.dumps(req[-1][1]["reply_markup"])
+    bot.handle_text(777, "/status", who)  # pas de nouvelle demande dans l'heure (anti-spam)
+    assert len([c for c in calls if c[0].endswith("/sendMessage") and c[1]["chat_id"] == 42]) == 1
+    assert "Accès complet accordé" in bot.handle_callback(42, "member_add:777")  # 42 = propriétaire
+    welcome = [c for c in calls if c[0].endswith("/sendMessage") and c[1]["chat_id"] == 777]
+    assert welcome and "Accès accordé" in welcome[-1][1]["text"]
+    assert 777 in bot.chat_ids and bot.handle_text(777, "/status") == "ok-status"  # accès complet
+    assert "777" in saved and saved["777"]["name"] == "Karim"
+    assert bot.handle_text(777, "/pause") == "paused"  # commandes sensibles comprises
+    assert "Réservé au propriétaire" in bot.handle_text(777, "/utilisateurs")  # gestion : propriétaire seulement
+    assert "Karim" in bot.handle_text(42, "/utilisateurs")
+    assert "retiré" in bot.handle_text(42, "/retirer 777") and 777 not in bot.chat_ids
+    assert "non autorisé" in bot.handle_text(777, "/status")
+
+
+def test_only_owner_can_approve_and_members_survive_restart():
+    bot, _, _ = make_bot()
+    bot.load_members({"555": {"name": "Membre"}})
+    assert 555 in bot.chat_ids and bot.handle_text(555, "/status") == "ok-status"
+    assert "Réservé au propriétaire" in bot.handle_callback(555, "member_add:888")
+    assert 888 not in bot.chat_ids
+    assert "refusée" in bot.handle_callback(42, "member_deny:888") and 888 not in bot.chat_ids

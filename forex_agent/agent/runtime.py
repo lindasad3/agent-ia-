@@ -1030,7 +1030,7 @@ class AgentRuntime:
         cur = lambda: (self.broker.account().currency if self.broker.is_connected() else "")  # noqa: E731
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
-            "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /profil /apprentissage /go /stop /close",
+            "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /profil /apprentissage /go /stop /close /utilisateurs",
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
@@ -1053,3 +1053,11 @@ class AgentRuntime:
             return r.get("message") or ("Ordre exécuté" if r.get("ok") else "Échec")
         tg.callback_handler = cb
         tg.on_security = lambda m: self._event("sécurité", m, "warning")
+        # membres autorisés par le propriétaire depuis Telegram : conservés en base, accès complet
+        if hasattr(tg, "load_members"):
+            tg.load_members(self.store.get("telegram_members"))
+
+            def members_changed(members: dict) -> None:
+                self.store.set("telegram_members", members)
+                self._event("sécurité", f"Utilisateurs Telegram mis à jour : {len(members)} membre(s) en plus du propriétaire")
+            tg.on_members_change = members_changed

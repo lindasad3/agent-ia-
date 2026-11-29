@@ -118,7 +118,7 @@ Socle historique : `python scripts/build_prior.py`. Étude du cerveau (walk-forw
   (`/auto off`, `/pause`, `/stop`) ou automatiquement si une limite de perte est atteinte.
 
 Commandes Telegram : `/status /positions /performance /signals /pause /resume /mode [manual|auto] /auto [on|off] /stop /close <ticket>`.
-Seuls les chat_id autorisés sont acceptés ; un PIN peut être exigé pour les commandes sensibles.
+Propriétaires : les chat_id de `FXA_TELEGRAM_CHAT_IDS`. Quand un autre compte écrit au bot, le propriétaire reçoit une demande d'accès avec les boutons ✅ Autoriser (accès complet) / ❌ Refuser ; les membres autorisés reçoivent toutes les notifications et ont toutes les commandes (conservés en base). `/utilisateurs` et `/retirer <chat_id>` : propriétaire seulement. Un PIN peut être exigé pour les commandes sensibles.
 
 ## Sécurité
 
@@ -188,5 +188,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 99 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 101 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```
