@@ -63,3 +63,13 @@ def test_secret_prompt_rejects_ctrl_v(monkeypatch, capsys):
     monkeypatch.setattr(setup.getpass, "getpass", lambda *a: next(vals))
     assert setup.ask("Mot de passe", secret=True) == "MonMotDePasse"
     assert "clic droit" in capsys.readouterr().out.lower()
+
+
+def test_settings_do_not_depend_on_current_folder(tmp_path, monkeypatch):
+    """Cas réel : script lancé depuis une fenêtre PowerShell ouverte dans C:\\Windows\\system32."""
+    from forex_agent.config import ROOT, Settings
+    monkeypatch.chdir(tmp_path)
+    st = Settings()
+    assert st.model_config["env_file"] == str(ROOT / ".env")
+    assert st.db_url == "sqlite:///" + (ROOT / "data" / "agent.db").as_posix() or not st.db_url.startswith("sqlite:///data")
+    assert Settings(db_url="sqlite:///C:/AgentIAForex/data/agent.db").db_url == "sqlite:///C:/AgentIAForex/data/agent.db"

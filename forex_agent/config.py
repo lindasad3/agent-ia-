@@ -1,14 +1,20 @@
 """Configuration (variables d'environnement préfixées FXA_ ou fichier .env). Aucun secret dans le code."""
 from __future__ import annotations
 
-from pydantic import Field, SecretStr
+from pathlib import Path
+
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .data.hf_dataset import DEFAULT_PAIRS
 
+ROOT = Path(__file__).resolve().parents[1]
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="FXA_", env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # .env du projet, quel que soit le dossier d'où un script est lancé (ex. PowerShell ouvert dans system32)
+    model_config = SettingsConfigDict(env_prefix="FXA_", env_file=str(ROOT / ".env"), env_file_encoding="utf-8",
+                                      extra="ignore")
 
     # Exécution
     broker: str = "paper"  # paper | mt5
@@ -72,3 +78,12 @@ class Settings(BaseSettings):
     # Sauvegarde
     backup_dir: str = "backups"
     backup_every_hours: float = 24.0
+
+    @field_validator("db_url")
+    @classmethod
+    def _sqlite_relative_to_project(cls, v: str) -> str:
+        """sqlite:///data/agent.db est relatif au projet, pas au dossier courant (sinon une base vide est créée ailleurs)."""
+        prefix = "sqlite:///"
+        if v.startswith(prefix) and not v.startswith(prefix + "/") and ":" not in v[len(prefix):len(prefix) + 3]:
+            return prefix + (ROOT / v[len(prefix):]).as_posix()
+        return v
