@@ -239,7 +239,7 @@ function behaviourCard(b) {
 
 function thoughtList(rows, big) {
   if (!rows || !rows.length) return `<div class="empty">Aucune décision pour l'instant (marché fermé ou premier scan en cours)</div>`;
-  const oc = { ordre: ["executed", "ORDRE"], validation: ["pending", "VALIDATION"], risque: ["blocked", "RISK ENGINE"], bloquée: ["pending", "BLOQUÉE"], attente: ["pending", "ATTENTE"], "écartée": ["expired", "ÉCARTÉE"] };
+  const oc = { ordre: ["executed", "ORDRE"], validation: ["pending", "VALIDATION"], risque: ["blocked", "RISK ENGINE"], bloquée: ["pending", "BLOQUÉE"], attente: ["pending", "ATTENTE"], "écartée": ["expired", "ÉCARTÉE"], veille: ["", "VEILLE"], "données": ["failed", "DONNÉES"] };
   return `<div class="feed"${big ? ' style="max-height:none"' : ""}>${rows.map((r) => {
     const d = r.data || {}; const [cls, lab] = oc[d.outcome] || ["", esc(d.outcome || "")];
     const dec = d.decision && d.decision !== "écartée" ? ` <span class="badge ${d.decision === "exploiter" ? "active" : "pending"}">${esc(d.decision)}</span>` : "";
@@ -250,7 +250,7 @@ function thoughtList(rows, big) {
 PAGES.brain = async () => {
   const f = S.brainFilter || "";
   const d = await api(`/api/thoughts?limit=300${f ? `&outcome=${encodeURIComponent(f)}` : ""}`);
-  const chips = [["", "Tout"], ["ordre,validation", "Ordres"], ["risque,bloquée,attente", "Bloquées"], ["écartée", "Écartées"]];
+  const chips = [["", "Tout"], ["ordre,validation", "Ordres"], ["risque,bloquée,attente", "Bloquées"], ["écartée", "Écartées"], ["veille,données", "Veille"]];
   return `<h1>Réflexion de l'IA</h1>
   <div class="card"><h2>L'agent exagère-t-il ?</h2>${behaviourCard(d.behaviour)}</div>
   <div class="card" style="margin-top:14px"><div class="row spread"><h2>Journal des décisions</h2>

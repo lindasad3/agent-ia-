@@ -105,6 +105,7 @@ class AgentRuntime:
         self._board_view: list[dict] = []
         self._hh: dict | None = None
         self._thought_last: dict[str, tuple] = {}  # dernière décision journalisée par opportunité
+        self._data_alerts: dict[tuple[str, str], float] = {}
         self.hunt_hourly: dict[str, dict] = store.get("hunt_hourly") or {}
         self.tf_features: dict[tuple[str, str], FeatureView] = {}
         self.tf_last_bar: dict[tuple[str, str], Any] = {}
@@ -517,13 +518,18 @@ class AgentRuntime:
         t0 = time.time()
         new = 0
         new_ids: set[str] = set()
+        prio = set(self.hunter.cfg.priority_symbols)
         for sym in self.symbols:
             for tf in self.scan_tfs:
                 try:
                     bars = self.broker.bars(sym, tf, 600)
-                except Exception:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001
+                    self._data_alert(sym, tf, f"pas de bougies ({e})", sym in prio)
                     continue
-                if len(bars) < 300 or self.tf_last_bar.get((sym, tf)) == bars.index[-1]:
+                if len(bars) < 300:
+                    self._data_alert(sym, tf, f"seulement {len(bars)} bougies disponibles (300 nécessaires)", sym in prio)
+                    continue
+                if self.tf_last_bar.get((sym, tf)) == bars.index[-1]:
                     continue
                 try:
                     frames = [(h, self.broker.bars(sym, h, 400)) for h in HTF_FOR[tf]]
@@ -534,11 +540,19 @@ class AgentRuntime:
                 self.tf_last_bar[(sym, tf)] = bars.index[-1]
                 self.tf_features[(sym, tf)] = F
                 keys = {o.key for o in self.board.values()}
-                for o in self.hunter.detect(sym, tf, F, F.n - 1, now):
+                found = self.hunter.detect(sym, tf, F, F.n - 1, now)
+                for o in found:
                     if o.key not in keys:
                         self.board[o.id] = o
                         new_ids.add(o.id)
                         new += 1
+                if not found and sym in prio and tf != "M5":
+                    # veille des instruments prioritaires : preuve qu'ils sont analysés même sans signal
+                    regime = str(F["regime"][F.n - 1])
+                    n_st = len([x for x in self.hunter.strategies if x.enabled])
+                    self.store.log("réflexion", f"{sym} {tf} · régime {regime} — nouvelle bougie de {bars.index[-1]:%H:%M} UTC "
+                                               f"analysée ({n_st} stratégies) : aucune configuration → rien à faire",
+                                   data={"symbol": sym, "tf": tf, "regime": regime, "outcome": "veille", "decision": ""})
         for o in self.board.values():
             if o.status not in FINAL and now > o.expires_at:
                 o.status, o.status_reason = "expirée", "fenêtre de validité dépassée"
@@ -629,6 +643,17 @@ class AgentRuntime:
                 "reason": o.status_reason, "signals": o.reasons[:4]})
         alive = {o.id for o in live}
         self._thought_last = {k: v for k, v in self._thought_last.items() if k in alive or k in self.board}
+
+    def _data_alert(self, sym: str, tf: str, why: str, priority: bool) -> None:
+        """Données manquantes : signalées au plus une fois par heure et par instrument × unité de temps."""
+        key, now = (sym, tf), time.time()
+        if now - self._data_alerts.get(key, 0) < 3600:
+            return
+        self._data_alerts[key] = now
+        self._event("hunter", f"{sym} {tf} : {why}", "warning")
+        if priority:
+            self.store.log("réflexion", f"{sym} {tf} — ⚠ impossible d'analyser : {why}",
+                           data={"symbol": sym, "tf": tf, "outcome": "données", "decision": ""})
 
     @staticmethod
     def _outcome(o: Opportunity) -> str:

@@ -392,3 +392,28 @@ def test_instrument_missing_at_broker_is_dropped_once_with_instructions(tmp_path
     assert "NAS100" not in rt.symbols
     assert any("NAS100" in e["message"] and "FXA_MT5_SYMBOL_MAP" in e["message"] for e in rt.store.events(20))
     rt.stop()
+
+
+def test_priority_instruments_show_watch_lines_and_data_problems(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt.hunter.cfg.priority_symbols = ("EURUSD",)
+    rt.hunter.detect = lambda symbol, tf, F, i, now, precomputed=None: []  # aucun signal
+    real_bars = br.bars
+
+    def bars(sym, tf, n):
+        if sym == "GBPUSD":
+            raise ConnectionError("symbole indisponible")
+        return real_bars(sym, tf, n)
+    br.bars = bars
+    rt.hunt()
+    th = rt.store.events(20, category="réflexion")
+    veille = [t for t in th if t["data"]["outcome"] == "veille"]
+    assert len(veille) == 1 and veille[0]["data"]["symbol"] == "EURUSD" and "aucune configuration" in veille[0]["message"]
+    assert any("GBPUSD M15 : pas de bougies" in e["message"] for e in rt.store.events(20, category="hunter"))
+    rt.hunter.cfg.priority_symbols = ("EURUSD", "GBPUSD")
+    rt._data_alerts.clear()
+    rt.hunt()
+    assert any(t["data"]["outcome"] == "données" and t["data"]["symbol"] == "GBPUSD"
+               for t in rt.store.events(20, category="réflexion"))
+    rt.hunt()  # même bougie : pas de nouvelle ligne de veille, alerte données au plus 1 fois par heure
+    assert len([t for t in rt.store.events(50, category="réflexion") if t["data"]["outcome"] in ("veille", "données")]) == 2
