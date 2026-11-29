@@ -37,6 +37,18 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def origin_of(comment: str, magic: int) -> str:
+    """Qui a passé un ordre que l'agent n'a pas lui-même enregistré ?"""
+    c = (comment or "").lower()
+    if "fxagent test" in c:
+        return "ordre de test (scripts/mt5_check.py --test-order : lot minimum, fermé aussitôt)"
+    if c.startswith("fxa "):
+        return "ordre de l'agent (enregistrement manquant)"
+    if not magic:
+        return "ordre manuel (terminal MT5, application mobile ou web)"
+    return f"autre programme automatique (Expert Advisor, signal...) : magic {magic}, commentaire « {comment} »"
+
+
 class AgentRuntime:
     def __init__(self, broker: Broker, store: Store, engine: DecisionEngine, model_info: dict,
                  risk: RiskEngine | None = None, telegram: TelegramBot | None = None,
@@ -659,7 +671,9 @@ class AgentRuntime:
                                   open_time=p.open_time, risk_amount=risk_amt,
                                   risk_pct=(100 * risk_amt / eq) if (risk_amt and eq) else None, mode="externe",
                                   broker=self.broker.name, source="externe", events=[],
-                                  analysis={"note": "ordre passé hors agent (MT5, test...)"})
+                                  analysis={"note": "ordre passé hors agent (MT5, test...)",
+                                            "origin": origin_of(getattr(p, "comment", ""), getattr(p, "magic", 0)),
+                                            "comment": getattr(p, "comment", ""), "magic": getattr(p, "magic", 0)})
             self._event("ordre", f"Ordre externe détecté : {p.symbol} {p.direction} {p.volume} @ {p.entry_price} "
                                  f"(ticket {p.ticket})")
             self.telegram.send(fmt.external_msg(p, self.simulation))
@@ -671,7 +685,13 @@ class AgentRuntime:
         since = self.clock() - timedelta(days=days)  # horloge de l'agent (identique au temps réel avec MT5)
         n = 0
         for d in self.broker.history(since):
-            if self.store.trade_by_ticket(d.ticket):
+            old = self.store.trade_by_ticket(d.ticket)
+            if old:
+                an = old.get("analysis") or {}
+                if old.get("source") == "externe" and not an.get("origin") and (d.comment or d.magic):
+                    # ordres importés avant l'enregistrement de leur origine : complétés une fois
+                    self.store.update_trade(d.ticket, analysis={**an, "origin": origin_of(d.comment, d.magic),
+                                                                "comment": d.comment, "magic": d.magic})
                 continue
             self.store.open_trade(ticket=d.ticket, symbol=d.symbol, direction=d.direction, strategy="externe", timeframe="-",
                                   volume=d.volume, entry_price=d.entry_price, requested_price=d.entry_price,
@@ -679,7 +699,8 @@ class AgentRuntime:
                                   exit_price=d.exit_price, pnl=round(d.profit + d.commission + d.swap, 2),
                                   commission=d.commission, swap=d.swap, close_reason=d.reason, status="closed",
                                   mode="externe", broker=self.broker.name, source="externe", events=[],
-                                  analysis={"note": "importé de l'historique du compte"})
+                                  analysis={"note": "importé de l'historique du compte",
+                                            "origin": origin_of(d.comment, d.magic), "comment": d.comment, "magic": d.magic})
             n += 1
         return n
 

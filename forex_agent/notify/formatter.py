@@ -128,11 +128,13 @@ def signals_msg(rows: list[dict]) -> str:
 
 
 def external_msg(p, simulation: bool = False) -> str:
+    from ..agent.runtime import origin_of
     return "\n".join([
         f"{tag(simulation)}👤 <b>Ordre externe détecté — {escape(p.symbol)} {p.direction}</b> (ticket {p.ticket})",
         f"Volume {p.volume:.2f} lot @ <code>{_p(p.symbol, p.entry_price)}</code> · SL <code>{_p(p.symbol, p.sl) if p.sl else '-'}</code>"
         f" · TP <code>{_p(p.symbol, p.tp) if p.tp else '-'}</code>",
-        "Passé hors agent (MT5 manuel, test…) : suivi et pris en compte dans le risque, jamais modifié par l'agent.",
+        f"Origine : {escape(origin_of(getattr(p, 'comment', ''), getattr(p, 'magic', 0)))}",
+        "Passé hors agent : suivi et pris en compte dans le risque, jamais modifié par l'agent.",
     ])
 
 

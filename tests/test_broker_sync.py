@@ -60,3 +60,11 @@ def test_external_orders_synced_notified_and_not_managed(tmp_path):
     assert closed["status"] == "closed" and closed["pnl"] is not None
     assert any("Position clôturée" in m for m in tg.msgs)
     assert rt.performance()["n_trades"] == 0  # les statistiques de l'agent excluent les ordres externes
+
+
+def test_origin_of_external_orders():
+    from forex_agent.agent.runtime import origin_of
+    assert "test" in origin_of("fxagent test", 0)
+    assert "manuel" in origin_of("", 0)
+    assert "autre programme" in origin_of("Scalper EA", 123456) and "Scalper EA" in origin_of("Scalper EA", 123456)
+    assert "agent" in origin_of("fxa trend_trail ab12cd", 770077)

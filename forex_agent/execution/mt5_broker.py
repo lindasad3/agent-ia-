@@ -479,7 +479,8 @@ class MT5Broker(Broker):
                           open_time=datetime.fromtimestamp(di.time, timezone.utc) - off,
                           close_time=datetime.fromtimestamp(do.time, timezone.utc) - off,
                           profit=sum(d.profit for d in outs), commission=sum(d.commission for d in deals),
-                          swap=sum(d.swap for d in deals), reason=reason)
+                          swap=sum(d.swap for d in deals), reason=reason,
+                          comment=str(getattr(di, "comment", "") or ""), magic=int(getattr(di, "magic", 0) or 0))
 
     def history(self, since: datetime) -> list[ClosedDeal]:
         mt5 = self.mt5

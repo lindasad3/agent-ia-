@@ -181,3 +181,5 @@ class ClosedDeal:
     commission: float = 0.0
     swap: float = 0.0
     reason: str = ""
+    comment: str = ""   # commentaire MT5 écrit par le programme qui a passé l'ordre
+    magic: int = 0      # identifiant du programme (agent : 770077 ; 0 = ordre manuel)

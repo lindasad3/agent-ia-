@@ -274,12 +274,13 @@ def main() -> int:
                 c = next((c for c in (sg or {}).get("risk_checks") or [] if c.get("name") == "Volume calculable"), None)
                 detail = c.get("detail", "") if c else ""
             src = t.get("source") or "agent"
-            is_test = src != "agent" and float(t.get("volume") or 0) == 0.01 and not (t.get("sl_initial") or t.get("sl"))
+            origin = ((t.get("analysis") or {}).get("origin") or "") if src != "agent" else ""
+            is_test = src != "agent" and ("test" in origin or (not origin and float(t.get("volume") or 0) == 0.01))
             p(f"   {ts(t['open_time']):%m-%d %H:%M}       {src:<8} {t['symbol']:<7} {t['direction']:<5} {t['volume']:<6} "
               f"{(f'{sl_pips:.1f}' if sl_pips else '-'):>10}  {str(round(t.get('risk_amount') or 0, 2)):>9}  "
               f"{str(round(t.get('risk_pct') or 0, 2)):>7}  {detail}"
-              + ("  ← ordre de TEST (mt5_check --test-order : 0,01 lot fixe, sans stop, fermé aussitôt)" if is_test
-                 else "  ← ordre hors agent (manuel)" if src != "agent" else ""))
+              + (f"  ← {origin}" if origin else "  ← ordre de TEST probable (mt5_check : lot minimum 0,01, fermé aussitôt)"
+                 if is_test else "  ← ordre hors agent" if src != "agent" else ""))
         n_agent = sum(1 for t in trades if (t.get("source") or "agent") == "agent")
         p(f"   Ordres passés par l'agent lui-même sur la période : {n_agent}")
     else:
