@@ -54,6 +54,12 @@ def version_risk_config(store: Store, info: dict) -> RiskConfig:
     return cfg
 
 
+def effective_symbols(st: Settings) -> list[str]:
+    """Instruments prioritaires d'abord (ajoutés s'ils manquent dans FXA_SYMBOLS), puis les autres."""
+    prio = [x.upper() for x in st.priority_symbols]
+    return prio + [x for x in st.symbols if x.upper() not in prio]
+
+
 def build_broker(st: Settings):
     if st.broker == "mt5":
         from .execution.mt5_broker import MT5Broker
@@ -64,7 +70,13 @@ def build_broker(st: Settings):
     from .data.hf_dataset import load_m1
     from .execution.paper import PaperBroker, ReplayMarket
     start = pd.Timestamp(st.paper_start)
-    m1 = {s: load_m1(s) for s in st.symbols}
+    m1 = {}
+    for s in st.symbols:
+        try:
+            m1[s] = load_m1(s)
+        except Exception as e:  # noqa: BLE001 - simulation : pas d'historique local pour cet instrument
+            log.warning("Simulation : pas de données locales pour %s (%s), instrument ignoré", s, e)
+    st.symbols = list(m1)
     warm = start - pd.Timedelta(days=400)
     m1 = {s: d[d.index >= warm] for s, d in m1.items()}
     return PaperBroker(ReplayMarket(m1, start.to_pydatetime(), tfs=("H1", "H4", "D1", "M15")), st.paper_balance)
@@ -91,6 +103,7 @@ def build(st: Settings | None = None):
         store.set("jwt_secret", jwt_secret)
     auth = Auth(st.api_user, pw_hash, jwt_secret)
 
+    st.symbols = effective_symbols(st)
     broker = build_broker(st)
     allow_unval = st.allow_unvalidated_model
     if allow_unval and st.broker == "mt5" and st.allow_live_account:
@@ -109,7 +122,9 @@ def build(st: Settings | None = None):
     rt = AgentRuntime(broker, store, engine, info, RiskEngine(risk_cfg), tg, OrderFlowStore(), cal, st.symbols,
                       st.entry_tf, st.loop_seconds, st.mode, st.auto_trading, st.magic, st.be_trigger_r, st.be_lock_r,
                       st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0, st.backup_dir, st.backup_every_hours,
-                      hunter_enabled=st.hunter_enabled, scan_tfs=st.scan_timeframes, hunter_config=HunterConfig(),
+                      hunter_enabled=st.hunter_enabled, scan_tfs=st.scan_timeframes,
+                      hunter_config=HunterConfig(priority_symbols=tuple(x for x in (p.upper() for p in st.priority_symbols)
+                                                                        if x in st.symbols)),
                       hunter_strategies=adaptive_strategies(), hunter_perf=prior if prior else None,
                       trading_allowed=trading_allowed)
     rt.quantower_map = st.quantower_symbol_map

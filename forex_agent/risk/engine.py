@@ -24,13 +24,13 @@ class RiskConfig:
     max_currency_exposure_pct: float = 2.0
     min_rr: float = 1.5
     max_spread_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 2.5, "XAUUSD": 5.0, "GBPJPY": 4.0,
-                                                                       "EURJPY": 3.0})
+                                                                       "EURJPY": 3.0, "NAS100": 6.0})
     max_spread_sl_ratio: float = 0.15
     max_slippage_pips: float = 1.5
     duplicate_window_min: int = 60
     min_sl_pips: float = 5.0
     max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 150.0, "XAUUSD": 600.0, "GBPJPY": 250.0,
-                                                                    "EURJPY": 200.0})
+                                                                    "EURJPY": 200.0, "NAS100": 600.0})
     min_score: float = 60.0
 
     def sl_limit(self, symbol: str) -> float:

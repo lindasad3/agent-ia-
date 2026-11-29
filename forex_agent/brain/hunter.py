@@ -50,6 +50,10 @@ class HunterConfig:
     spread_wide_mult: float = 1.6     # spread > 1,6 x typique : attendre
     conflict_margin_r: float = 0.05   # écart d'espérance pour trancher deux sens opposés sur une paire
     max_new_per_round: int = 3
+    # instruments prioritaires (ex. or, NASDAQ) : classés en premier, exploités et testés ; les autres (devises)
+    # ne sont joués que sur opportunité claire (confiance >= secondary_min_confidence), sans test
+    priority_symbols: tuple[str, ...] = ()
+    secondary_min_confidence: float = 0.5
     expiry_bars: dict[str, int] = field(default_factory=lambda: {"M5": 6, "M15": 4, "M30": 3, "H1": 3, "H4": 2, "D1": 1})
     # timing (désactivé : l'attente d'un repli ou d'une confirmation dégradait les résultats mesurés)
     use_timing: bool = False
@@ -303,7 +307,11 @@ class OpportunityHunter:
         o.theta = ev + draw_z(o.id) * o.sd_post  # tirage fixe par opportunité : pas de « clignotement »
         c = self.cfg
         # prudent : la stratégie doit gagner globalement (historique + réel) ET l'opportunité être sûre
-        take = o.theta > 0 if c.mode == "adaptive" else (o.p_edge >= c.min_confidence and o.arm_conf >= 0.5)
+        secondary = bool(c.priority_symbols) and o.symbol not in c.priority_symbols
+        if c.mode == "adaptive":
+            take = o.p_edge >= c.secondary_min_confidence if secondary else o.theta > 0
+        else:
+            take = o.p_edge >= c.min_confidence and o.arm_conf >= 0.5
         o.decision = ("exploiter" if o.p_edge >= 0.5 else "tester") if take else "écartée"
         o.risk_frac = float(np.clip(1.25 * o.p_edge, c.risk_floor, 1.0)) if take else 0.0
         risk_amt = (risk_amount or 0.0) * (o.risk_frac or 1.0)
@@ -383,7 +391,9 @@ class OpportunityHunter:
                 o.status, o.status_reason = "rejetée", f"opportunité inverse plus forte sur {o.symbol}"
         # décidées d'abord, puis par tirage (adaptatif) ou confiance (prudent)
         key = (lambda o: o.theta) if self.cfg.mode == "adaptive" else (lambda o: o.p_edge)
-        ranked = sorted(live, key=lambda o: (o.status != "rejetée", o.decision != "écartée", key(o), o.score), reverse=True)
+        prio = set(self.cfg.priority_symbols)
+        ranked = sorted(live, key=lambda o: (o.status != "rejetée", o.decision != "écartée", o.symbol in prio, key(o), o.score),
+                        reverse=True)
         for o in opps:
             o.rank = 0
             if o.timing == SKIP and o.status not in FINAL:
@@ -400,6 +410,9 @@ class OpportunityHunter:
             return False, f"frais {100 * o.cost_r_now:.0f} % du risque > {100 * c.max_cost_r:.0f} % (stop trop serré pour le spread)"
         if o.decision == "écartée":
             live = f", {o.n_live} trades réels" if o.n_live else ""
+            if c.mode == "adaptive" and c.priority_symbols and o.symbol not in c.priority_symbols:
+                return False, (f"instrument secondaire : opportunité pas assez claire (confiance {o.p_edge:.0%} < "
+                               f"{c.secondary_min_confidence:.0%}, espérance {o.ev_now:+.2f} R{live})")
             if c.mode == "adaptive":
                 return False, f"non retenue à ce tirage : confiance {o.p_edge:.0%}, espérance {o.ev_now:+.2f} R{live}"
             if o.arm_conf < 0.5:

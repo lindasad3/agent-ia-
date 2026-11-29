@@ -166,6 +166,7 @@ PAGES.dashboard = async () => {
         <div><h3>Profil</h3><div class="seg">${[["adaptatif", "Adaptatif"], ["prudent", "Prudent"]].map(([k, l]) => `<button data-act="profile" data-id="${k}" class="${st.profile?.name === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
       </div>
       ${st.profile ? `<p class="muted" style="margin:0 0 10px">${esc(st.profile.description)}</p>` : ""}
+      ${(st.priority || []).length ? `<p style="margin:0 0 10px"><b>Priorité :</b> ${esc(st.priority.join(" + "))} <span class="muted">(classés en premier, exploités et testés) · autres instruments : opportunités claires seulement</span></p>` : ""}
       <div class="row" style="margin:0 0 12px"><button class="btn ok sm" data-act="forcebest">⚡ Ordre de test (meilleure opportunité, taille mini)</button></div>
       <h3>Connexions</h3>
       <div class="kv">

@@ -16,7 +16,8 @@ ADAPTIVE_RISK = {
     "max_currency_exposure_pct": 2.5,
     "min_rr": 1.0,
     "min_score": 0.0,
-    "max_sl_pips": {"DEFAULT": 300.0, "XAUUSD": 3000.0, "GBPJPY": 500.0, "EURJPY": 400.0, "USDJPY": 400.0},
+    "max_sl_pips": {"DEFAULT": 300.0, "XAUUSD": 3000.0, "GBPJPY": 500.0, "EURJPY": 400.0, "USDJPY": 400.0, "NAS100": 2000.0},
+    "max_spread_pips": {"DEFAULT": 2.5, "XAUUSD": 5.0, "GBPJPY": 4.0, "EURJPY": 3.0, "NAS100": 6.0},
 }
 
 PROFILES: dict[str, dict] = {

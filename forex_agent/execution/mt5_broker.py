@@ -33,7 +33,10 @@ RETCODE_TEXT = {
 }
 TF = {"M1": "TIMEFRAME_M1", "M5": "TIMEFRAME_M5", "M15": "TIMEFRAME_M15", "M30": "TIMEFRAME_M30",
       "H1": "TIMEFRAME_H1", "H4": "TIMEFRAME_H4", "D1": "TIMEFRAME_D1"}
-ALIASES = {"XAUUSD": ["XAUUSD", "GOLD"], "XAGUSD": ["XAGUSD", "SILVER"]}
+ALIASES = {"XAUUSD": ["XAUUSD", "GOLD"], "XAGUSD": ["XAGUSD", "SILVER"],
+           "NAS100": ["NAS100", "US100", "USTEC", "USTECH", "NDX100", "NQ100", "NASDAQ100", "NASDAQ", "NASUSD", "NDX"]}
+# dernier recours : mots-clés dans la description du symbole chez le broker
+KEYWORDS = {"NAS100": ["nasdaq 100", "nasdaq100", "us tech 100", "nasdaq"]}
 
 
 class MT5Broker(Broker):
@@ -135,9 +138,10 @@ class MT5Broker(Broker):
     def resolve_symbols(self, wanted: list[str]) -> dict[str, str]:
         """Associe chaque symbole de l'agent au nom réel chez le broker (suffixe / alias)."""
         try:
-            names = {s.name for s in (self.mt5.symbols_get() or [])}
+            infos = list(self.mt5.symbols_get() or [])
         except Exception:  # noqa: BLE001
-            names = set()
+            infos = []
+        names = {s.name for s in infos}
         if not names:
             return self.symbol_map
         suffix = "" if self.suffix == "auto" else self.suffix
@@ -150,10 +154,17 @@ class MT5Broker(Broker):
                 if base + suffix in names:
                     found = base + suffix
                     break
-                cands = sorted((n for n in names if n.upper().startswith(base) and len(n) <= len(base) + 4), key=len)
+                cands = sorted((n for n in names if n.upper().startswith(base) and len(n) <= len(base) + 6), key=len)
                 if cands:
                     found = cands[0]
                     break
+            if not found and sym in KEYWORDS:
+                for kw in KEYWORDS[sym]:
+                    cands = sorted((i.name for i in infos if kw in f"{i.name} {getattr(i, 'description', '')}".lower()
+                                    and "100" in f"{i.name} {getattr(i, 'description', '')}"), key=len)
+                    if cands:
+                        found = cands[0]
+                        break
             if found:
                 self.symbol_map[sym] = found
             else:
@@ -293,10 +304,10 @@ class MT5Broker(Broker):
         try:
             i = self._ensure_symbol(symbol)
             pip = i.point * 10 if i.digits in (3, 5) else i.point
-            if symbol.startswith("XAU"):
+            if base.asset != "fx":  # or, indices : le « pip » de l'agent est fixé (0,1 $ pour l'or, 1 point d'indice)
                 pip = base.pip_size
             return SymbolSpec(symbol, base.base, base.quote, pip, i.digits, i.trade_contract_size, i.volume_min,
-                              i.volume_step, i.volume_max, base.typical_spread_pips, base.commission_per_lot)
+                              i.volume_step, i.volume_max, base.typical_spread_pips, base.commission_per_lot, base.asset)
         except Exception:  # noqa: BLE001
             return base
 

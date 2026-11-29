@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
     # Marchés
     symbols: list[str] = Field(default_factory=lambda: list(DEFAULT_PAIRS))
+    # Instruments prioritaires : toujours scannés (ajoutés à FXA_SYMBOLS s'ils n'y sont pas), classés en premier,
+    # exploités ET testés par le cerveau adaptatif. Les autres (devises) : seulement les opportunités claires.
+    priority_symbols: list[str] = Field(default_factory=lambda: ["XAUUSD", "NAS100"])
     entry_tf: str = "H1"
     hunter_enabled: bool = True                      # Opportunity Hunter : classement global + timing
     scan_timeframes: list[str] = Field(default_factory=lambda: ["M5", "M15", "H1", "H4"])

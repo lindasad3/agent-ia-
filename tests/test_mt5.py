@@ -200,3 +200,24 @@ def test_wrong_password_clear_error():
 def test_terminal_not_connected_to_server():
     b = MT5Broker(123, "x", "Demo", mt5_module=FakeMT5(terminal_connected=False))
     assert not b.connect() and "pas connecté au serveur" in b.last_error and b.mt5.login_calls == []
+
+
+def test_nasdaq_found_under_broker_names_and_descriptions():
+    b = broker(symbols=["XAUUSD", "NAS100"], names=["EURUSD", "GOLD", "USTEC"])
+    b.resolve_symbols(["XAUUSD", "NAS100"])
+    assert b.symbol_map["NAS100"] == "USTEC" and b.symbol_map["XAUUSD"] == "GOLD" and not b.missing_symbols
+    b2 = broker(symbols=["NAS100"], names=["EURUSD"])
+    b2.mt5.symbols_get = lambda: [NS(name="EURUSD", description="Euro vs US Dollar"),
+                                  NS(name="#NQ", description="Nasdaq 100 Index CFD")]
+    b2.resolve_symbols(["NAS100"])
+    assert b2.symbol_map["NAS100"] == "#NQ"
+    b3 = broker(symbols=["NAS100"], names=["EURUSD", "GBPUSD"])
+    b3.resolve_symbols(["NAS100"])
+    assert b3.missing_symbols == ["NAS100"]
+
+
+def test_index_spec_uses_points_and_no_commission():
+    from forex_agent.symbols import get_spec
+    n = get_spec("NAS100")
+    assert n.asset == "index" and n.pip_size == 1.0 and n.commission_per_lot == 0.0 and n.pips(25.0) == 25.0
+    assert get_spec("EURUSD").asset == "fx" and get_spec("XAUUSD").asset == "metal"

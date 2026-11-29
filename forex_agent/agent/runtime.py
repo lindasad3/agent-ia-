@@ -149,17 +149,26 @@ class AgentRuntime:
                 self.sync_broker()
             except Exception as e:  # noqa: BLE001
                 self._event("synchro", f"Synchronisation initiale impossible : {e}", "warning")
-        if self.store.get("brain_version") != "adaptatif-1":
-            # première mise en route du cerveau adaptatif : profil adaptatif et sa géométrie de risque
-            self.set_profile(prof.DEFAULT, "mise à jour (cerveau adaptatif)")
-            self.store.set("brain_version", "adaptatif-1")
+        bv = self.store.get("brain_version")
+        if bv != "adaptatif-2":
+            # première mise en route du cerveau adaptatif : profil adaptatif ; ensuite, le profil choisi est conservé
+            # et seule sa géométrie de risque est réappliquée (nouvelles limites : indices)
+            self.set_profile(prof.DEFAULT if bv is None else self.profile, "mise à jour (cerveau adaptatif)")
+            self.store.set("brain_version", "adaptatif-2")
+        missing = list(getattr(self.broker, "missing_symbols", []) or [])
+        if missing:
+            self.symbols = [x for x in self.symbols if x not in missing]
+            self._event("connexion", f"Introuvable(s) chez le broker, ignoré(s) : {', '.join(missing)}. Dans MT5 (Market "
+                                     "Watch → clic droit → Symbols), cherche le nom exact puis ajoute dans .env : "
+                                     'FXA_MT5_SYMBOL_MAP={"NAS100":"<nom chez le broker>"}', "warning", notify=True)
         self.hunter.learner.rebuild(self.store.trades(status="closed", limit=5000, source="agent"))
         stale = self.store.expire_pending("redémarrage de l'agent")
         if stale:
             self._event("signal", f"{stale} signal(s) en attente de validation expiré(s) : l'agent a redémarré")
         state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
+        prio = self.hunter.cfg.priority_symbols
         hunter = (f", Hunter {'/'.join(self.scan_tfs)}, profil {prof.PROFILES[self.profile]['label']}"
-                  if self.hunter_enabled else ", Hunter désactivé")
+                  + (f", priorité {' + '.join(prio)}" if prio else "") if self.hunter_enabled else ", Hunter désactivé")
         self._event("system", f"Agent démarré (broker {self.broker.name} {'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"mode {self.mode}, auto {'ON' if self.auto_trading else 'OFF'}, "
                               f"modèle {self.model_info.get('version') or 'aucun'} [{self.model_info.get('status') or '-'}]"
@@ -1021,6 +1030,7 @@ class AgentRuntime:
                 "cycle_errors": self.cycle_errors,
                 "hunter": {"enabled": self.hunter_enabled, "mode": self.hunter.cfg.mode, "trading_allowed": self.trading_allowed,
                            **self.hunt_stats},
+                "priority": list(self.hunter.cfg.priority_symbols),
                 "profile": {"name": self.profile, "label": prof.PROFILES[self.profile]["label"],
                             "description": prof.PROFILES[self.profile]["description"]}}
 

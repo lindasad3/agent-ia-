@@ -18,6 +18,7 @@ class SymbolSpec:
     max_lot: float = 50.0
     typical_spread_pips: float = 1.0
     commission_per_lot: float = 7.0  # aller-retour, devise du compte
+    asset: str = "fx"                # fx | metal | index
 
     def pips(self, price_distance: float) -> float:
         return price_distance / self.pip_size
@@ -30,13 +31,24 @@ _SPREADS = {"EURUSD": 0.8, "GBPUSD": 1.2, "USDJPY": 1.0, "AUDUSD": 1.0, "USDCAD"
             "EURJPY": 1.6, "GBPJPY": 2.2, "NZDUSD": 1.4, "EURGBP": 1.2, "XAUUSD": 2.5}
 
 
+# Indices (CFD) : 1 pip = 1 point d'indice ; frais = spread seul (pas de commission chez la plupart des brokers).
+# Taille de contrat, lot minimum et valeur du point viennent du broker en direct (MT5 : tick_value / tick_size).
+INDICES = {
+    "NAS100": SymbolSpec("NAS100", "NAS", "USD", pip_size=1.0, digits=2, contract_size=1.0, min_lot=0.01, lot_step=0.01,
+                         max_lot=100.0, typical_spread_pips=1.8, commission_per_lot=0.0, asset="index"),
+}
+
+
 def get_spec(symbol: str) -> SymbolSpec:
-    s = symbol.upper().replace("/", "")[:6]
+    full = symbol.upper().replace("/", "")
+    if full in INDICES:
+        return INDICES[full]
+    s = full[:6]
     base, quote = s[:3], s[3:]
     if base in ("XAU", "XAG"):
         return SymbolSpec(s, base, quote, pip_size=0.1 if base == "XAU" else 0.01, digits=2 if base == "XAU" else 3,
                           contract_size=100 if base == "XAU" else 5000, typical_spread_pips=_SPREADS.get(s, 3.0),
-                          max_lot=20.0)
+                          max_lot=20.0, asset="metal")
     jpy = quote == "JPY"
     return SymbolSpec(s, base, quote, pip_size=0.01 if jpy else 0.0001, digits=3 if jpy else 5,
                       contract_size=100_000, typical_spread_pips=_SPREADS.get(s, 1.5))

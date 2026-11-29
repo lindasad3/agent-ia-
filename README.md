@@ -100,7 +100,9 @@ L'agent n'applique pas des règles figées tirées de l'historique : il **appren
 5. **Garde-fous du présent** — frais (spread + commission) ≤ 10 % du risque, spread anormal, prix trop près du stop,
    sens opposés sur une même paire.
 
-Le nombre d'ordres n'est fixé nulle part : il dépend du marché et de ce que l'agent apprend. Tableau de bord :
+Le nombre d'ordres n'est fixé nulle part : il dépend du marché et de ce que l'agent apprend.
+
+**Instruments prioritaires** (`FXA_PRIORITY_SYMBOLS`, défaut or + NASDAQ) : toujours scannés (ajoutés s'ils manquent dans `FXA_SYMBOLS`), classés en premier, exploités et testés ; les autres instruments (devises) ne sont joués que sur opportunité claire (confiance ≥ 50 %). Le NASDAQ est retrouvé chez le broker sous ses noms usuels (NAS100, US100, USTEC…) ou par sa description ; sinon l'agent le signale et `FXA_MT5_SYMBOL_MAP` permet d'indiquer le nom exact. Pas d'historique NASDAQ dans le socle : il part de la moyenne des stratégies et apprend de ses trades réels. Tableau de bord :
 « Opportunity Hunter » (décision, confiance, taille de chaque opportunité), « Activité par heure » (motifs exacts),
 « Apprentissage en direct » (confiance de chaque stratégie), page « Réflexion IA » (une ligne par décision : ce que l'agent a vu, ce qu'il en pense, son tirage, sa décision, l'issue ; jauges « l'agent exagère-t-il ? »). Bouton « ⚡ Ordre de test » / Telegram `/go` : meilleure opportunité du moment en taille minimale, Risk Engine inchangé. Telegram : `/profil adaptatif|prudent`, `/apprentissage`.
 Compte réel : observation seulement tant qu'aucune version n'est validée (règle du projet).
@@ -188,5 +190,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 101 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 105 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

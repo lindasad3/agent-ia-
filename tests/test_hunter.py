@@ -280,10 +280,15 @@ def test_first_start_of_the_adaptive_brain_switches_profile_once(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)  # profil prudent choisi
     rt.store.set("brain_version", None)
     rt.start(background=False)
-    assert rt.profile == "adaptatif" and rt.store.get("brain_version") == "adaptatif-1"
+    assert rt.profile == "adaptatif" and rt.store.get("brain_version") == "adaptatif-2"
     rt.set_profile("prudent", "utilisateur")
     rt.start(background=False)
     assert rt.profile == "prudent"  # le choix de l'utilisateur est ensuite respecté
+    # mise à jour depuis la 1re version du cerveau : profil conservé, nouvelles limites (indices) appliquées
+    rt.store.set("brain_version", "adaptatif-1")
+    rt.risk.cfg.max_sl_pips = {"DEFAULT": 300.0}
+    rt.start(background=False)
+    assert rt.profile == "prudent" and rt.risk.cfg.sl_limit("NAS100") == 2000.0
     rt.stop()
 
 
@@ -350,3 +355,40 @@ def test_on_demand_test_order_takes_best_opportunity_at_minimum_size(tmp_path):
     assert any("ordre de TEST" in e["message"] for e in rt.store.events(10, category="réflexion"))
     rt._halt("Arrêt d'urgence test")
     assert "Risk Engine" in rt.force_best("test") or "Aucune" in rt.force_best("test")  # la sécurité s'applique toujours
+
+
+def test_priority_instruments_explored_first_and_fx_only_on_clear_opportunities():
+    perf = {"smc_sweep@M15": {"all": cell(400, 140, -20.0), "by_symbol_all": {}, "by_regime": {}, "by_symbol": {}}}
+    h = OpportunityHunter(default_strategies(), perf, HunterConfig(mode="adaptive", max_cost_r=0.0,
+                                                                   priority_symbols=("XAUUSD", "NAS100")))
+    gold_taken = fx_taken = 0
+    for k in range(300):
+        g = opp("XAUUSD", strategy="smc_sweep", entry=2000.0, sl=1990.0, tp=2030.0)
+        g.id = f"g{k}"
+        h.evaluate(g, 2000.0, 2000.25, get_spec("XAUUSD"), 100.0, 100.0, now=NOW)
+        gold_taken += h.eligible(g)[0]
+        f = opp("EURUSD", strategy="smc_sweep")
+        f.id = f"f{k}"
+        h.evaluate(f, 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+        ok, why = h.eligible(f)
+        fx_taken += ok
+    assert 0.2 < gold_taken / 300 < 0.6  # prioritaire : testé à hauteur de sa confiance
+    assert fx_taken == 0 and "instrument secondaire" in why  # devise : seulement si l'opportunité est claire
+    for k in range(60):
+        h.learner.add("smc_sweep@M15", 0.9, NOW - timedelta(hours=k))
+    f = h.evaluate(opp("EURUSD", strategy="smc_sweep"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    assert h.eligible(f)[0]  # devenue claire grâce aux résultats réels : la devise est jouée
+    g = h.evaluate(opp("XAUUSD", strategy="smc_sweep", entry=2000.0, sl=1990.0, tp=2030.0), 2000.0, 2000.25,
+                   get_spec("XAUUSD"), 100.0, 100.0, now=NOW)
+    g.decision, f.decision = "exploiter", "exploiter"
+    assert h.rank([f, g])[0].symbol == "XAUUSD"  # à décision égale, le prioritaire passe devant
+
+
+def test_instrument_missing_at_broker_is_dropped_once_with_instructions(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    br.missing_symbols = ["NAS100"]
+    rt.symbols = rt.symbols + ["NAS100"]
+    rt.start(background=False)
+    assert "NAS100" not in rt.symbols
+    assert any("NAS100" in e["message"] and "FXA_MT5_SYMBOL_MAP" in e["message"] for e in rt.store.events(20))
+    rt.stop()
