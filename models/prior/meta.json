@@ -1,0 +1,286 @@
+{
+ "created_at": "2026-11-29T19:50:21.315903+00:00",
+ "timeframes": [
+  "M5",
+  "M15",
+  "H1",
+  "H4"
+ ],
+ "symbols": [
+  "EURUSD",
+  "GBPUSD",
+  "USDJPY",
+  "AUDUSD",
+  "USDCAD",
+  "USDCHF",
+  "EURJPY",
+  "GBPJPY",
+  "XAUUSD"
+ ],
+ "data_spans": {
+  "EURUSD": [
+   "2023-01-01 22:04:00+00:00",
+   "2026-02-24 16:58:00+00:00"
+  ],
+  "GBPUSD": [
+   "2023-01-01 23:04:00+00:00",
+   "2025-07-31 23:59:00+00:00"
+  ],
+  "USDJPY": [
+   "2023-01-01 22:00:00+00:00",
+   "2026-02-24 16:58:00+00:00"
+  ],
+  "AUDUSD": [
+   "2023-01-01 22:31:00+00:00",
+   "2025-07-31 23:59:00+00:00"
+  ],
+  "USDCAD": [
+   "2023-01-01 23:11:00+00:00",
+   "2026-02-24 16:58:00+00:00"
+  ],
+  "USDCHF": [
+   "2023-01-01 22:13:00+00:00",
+   "2025-07-31 23:59:00+00:00"
+  ],
+  "EURJPY": [
+   "2023-01-01 23:59:00+00:00",
+   "2025-07-31 23:59:00+00:00"
+  ],
+  "GBPJPY": [
+   "2023-01-01 23:44:00+00:00",
+   "2025-07-31 23:59:00+00:00"
+  ],
+  "XAUUSD": [
+   "2023-01-02 23:00:00+00:00",
+   "2025-07-31 23:59:00+00:00"
+  ]
+ },
+ "exec": {
+  "max_hold_min": 43200,
+  "be_trigger_r": 1.0
+ },
+ "strategies": [
+  "trend_pullback",
+  "breakout",
+  "mean_reversion",
+  "smc_sweep",
+  "orderflow_absorption",
+  "momentum",
+  "trend_trail",
+  "london_breakout",
+  "trend_breakout"
+ ],
+ "trades": 112733,
+ "by_strategy_tf": [
+  {
+   "strategy": "breakout",
+   "tf": "H1",
+   "size": 1328,
+   "mean": 0.001
+  },
+  {
+   "strategy": "breakout",
+   "tf": "H4",
+   "size": 365,
+   "mean": -0.065
+  },
+  {
+   "strategy": "breakout",
+   "tf": "M15",
+   "size": 4581,
+   "mean": -0.156
+  },
+  {
+   "strategy": "breakout",
+   "tf": "M5",
+   "size": 10302,
+   "mean": -0.259
+  },
+  {
+   "strategy": "london_breakout",
+   "tf": "H1",
+   "size": 3675,
+   "mean": -0.061
+  },
+  {
+   "strategy": "london_breakout",
+   "tf": "H4",
+   "size": 1343,
+   "mean": -0.012
+  },
+  {
+   "strategy": "london_breakout",
+   "tf": "M15",
+   "size": 2548,
+   "mean": -0.106
+  },
+  {
+   "strategy": "london_breakout",
+   "tf": "M5",
+   "size": 782,
+   "mean": -0.157
+  },
+  {
+   "strategy": "mean_reversion",
+   "tf": "H1",
+   "size": 298,
+   "mean": -0.175
+  },
+  {
+   "strategy": "mean_reversion",
+   "tf": "H4",
+   "size": 92,
+   "mean": 0.087
+  },
+  {
+   "strategy": "mean_reversion",
+   "tf": "M15",
+   "size": 948,
+   "mean": -0.272
+  },
+  {
+   "strategy": "mean_reversion",
+   "tf": "M5",
+   "size": 2940,
+   "mean": -0.429
+  },
+  {
+   "strategy": "momentum",
+   "tf": "H1",
+   "size": 293,
+   "mean": 0.039
+  },
+  {
+   "strategy": "momentum",
+   "tf": "H4",
+   "size": 58,
+   "mean": -0.065
+  },
+  {
+   "strategy": "momentum",
+   "tf": "M15",
+   "size": 947,
+   "mean": -0.208
+  },
+  {
+   "strategy": "momentum",
+   "tf": "M5",
+   "size": 2826,
+   "mean": -0.321
+  },
+  {
+   "strategy": "orderflow_absorption",
+   "tf": "H1",
+   "size": 3,
+   "mean": 1.062
+  },
+  {
+   "strategy": "orderflow_absorption",
+   "tf": "M15",
+   "size": 37,
+   "mean": -0.256
+  },
+  {
+   "strategy": "orderflow_absorption",
+   "tf": "M5",
+   "size": 247,
+   "mean": -0.39
+  },
+  {
+   "strategy": "smc_sweep",
+   "tf": "H1",
+   "size": 1443,
+   "mean": -0.066
+  },
+  {
+   "strategy": "smc_sweep",
+   "tf": "H4",
+   "size": 299,
+   "mean": -0.058
+  },
+  {
+   "strategy": "smc_sweep",
+   "tf": "M15",
+   "size": 5534,
+   "mean": -0.109
+  },
+  {
+   "strategy": "smc_sweep",
+   "tf": "M5",
+   "size": 14857,
+   "mean": -0.237
+  },
+  {
+   "strategy": "trend_breakout",
+   "tf": "H1",
+   "size": 1096,
+   "mean": -0.021
+  },
+  {
+   "strategy": "trend_breakout",
+   "tf": "H4",
+   "size": 309,
+   "mean": -0.027
+  },
+  {
+   "strategy": "trend_breakout",
+   "tf": "M15",
+   "size": 5865,
+   "mean": -0.109
+  },
+  {
+   "strategy": "trend_breakout",
+   "tf": "M5",
+   "size": 17745,
+   "mean": -0.271
+  },
+  {
+   "strategy": "trend_pullback",
+   "tf": "H1",
+   "size": 407,
+   "mean": -0.044
+  },
+  {
+   "strategy": "trend_pullback",
+   "tf": "H4",
+   "size": 119,
+   "mean": 0.052
+  },
+  {
+   "strategy": "trend_pullback",
+   "tf": "M15",
+   "size": 1621,
+   "mean": -0.107
+  },
+  {
+   "strategy": "trend_pullback",
+   "tf": "M5",
+   "size": 4595,
+   "mean": -0.174
+  },
+  {
+   "strategy": "trend_trail",
+   "tf": "H1",
+   "size": 1108,
+   "mean": -0.026
+  },
+  {
+   "strategy": "trend_trail",
+   "tf": "H4",
+   "size": 312,
+   "mean": -0.023
+  },
+  {
+   "strategy": "trend_trail",
+   "tf": "M15",
+   "size": 5903,
+   "mean": -0.108
+  },
+  {
+   "strategy": "trend_trail",
+   "tf": "M5",
+   "size": 17907,
+   "mean": -0.274
+  }
+ ]
+}

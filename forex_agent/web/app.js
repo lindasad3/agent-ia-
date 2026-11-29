@@ -159,7 +159,7 @@ PAGES.dashboard = async () => {
         <div><h3>Mode</h3><div class="seg"><button data-act="control" data-a="mode_manual" class="${st.mode === "manual" ? "on" : ""}">Manuel</button><button data-act="control" data-a="mode_auto" class="${st.mode === "auto" ? "on" : ""}">Automatique</button></div></div>
         <div><h3>Exécution auto</h3><label class="switch"><input type="checkbox" data-act="auto" ${st.auto_trading ? "checked" : ""}><span></span></label></div>
         <div><h3>Entrées</h3>${st.paused ? `<button class="btn ok sm" data-act="control" data-a="resume">▶ Reprendre</button>` : `<button class="btn sm" data-act="control" data-a="pause">⏸ Pause</button>`}</div>
-        <div><h3>Profil</h3><div class="seg">${[["prudent", "Prudent"], ["actif", "Actif"], ["opportunites", "Machine"]].map(([k, l]) => `<button data-act="profile" data-id="${k}" class="${st.profile?.name === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+        <div><h3>Profil</h3><div class="seg">${[["adaptatif", "Adaptatif"], ["prudent", "Prudent"]].map(([k, l]) => `<button data-act="profile" data-id="${k}" class="${st.profile?.name === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
       </div>
       ${st.profile ? `<p class="muted" style="margin:0 0 10px">${esc(st.profile.description)}</p>` : ""}
       <h3>Connexions</h3>
@@ -179,8 +179,9 @@ PAGES.dashboard = async () => {
     <span class="muted">${d.hunt && d.hunt.market_open === false ? "🌙 Marché Forex fermé (vendredi 22:00 → dimanche 22:00 UTC) : aucune nouvelle bougie · " : ""}${d.hunt && d.hunt.at ? `${d.hunt.pairs} paires × ${(d.hunt.scan_tfs || []).join("/")} × ${d.hunt.strategies} stratégies · ${d.hunt.live} opportunité(s) vivante(s) · scan ${esc(time(d.hunt.at))}` : "premier scan en cours"}</span></div>
     ${hunterBoard(d.opportunities)}</div>
   <div class="card" style="margin-top:14px"><div class="row spread"><h2>Activité du Hunter par heure</h2>
-    <span class="muted">${st.hunter && st.hunter.tradable ? `Autorisées à trader : ${esc(st.hunter.tradable.join(", ") || "aucune")}` : ""}</span></div>
+    <span class="muted">${st.hunter ? `Cerveau ${st.hunter.mode === "adaptive" ? "adaptatif" : "prudent"}${st.hunter.trading_allowed === false ? " · OBSERVATION (compte réel sans version validée)" : ""}` : ""}</span></div>
     ${hunterHourly(d.hunt_hourly)}</div>
+  <div class="card" style="margin-top:14px"><h2>Apprentissage en direct</h2>${learningTable(d.learning)}</div>
   <div class="card" style="margin-top:14px"><div class="row spread"><h2>Derniers ordres (agent + externes)</h2><a href="#/history">Tout l'historique →</a></div>${recentOrders(d.recent_trades)}</div>
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h2>Dernières décisions de l'IA</h2>${decisionsTable(d.decisions)}</div>
@@ -214,14 +215,26 @@ function positionsTable(pos, cur, compact) {
 }
 
 function hunterBoard(rows) {
-  if (!rows || !rows.length) return `<div class="empty">Aucune opportunité détectée pour l'instant (le Hunter rescane à chaque clôture M5/M15/H1)</div>`;
-  const tcol = (t) => t === "ENTRER" ? "up" : t === "IGNORER" ? "down" : "warn";
-  return `<div class="table-wrap"><table><tr><th>#</th><th>Paire</th><th>TF</th><th>Stratégie</th><th>Sens</th><th>Esp. nette</th><th>Gain attendu</th><th>Proba</th><th>R/R</th><th>Coût</th><th>Timing</th><th>Statut</th></tr>
-    ${rows.map((o) => `<tr title="${esc((o.reasons || []).join(" · ") + " — " + (o.timing_reason || "") + (o.status_reason ? " — " + o.status_reason : ""))}">
+  if (!rows || !rows.length) return `<div class="empty">Aucune opportunité détectée pour l'instant (le Hunter rescane à chaque clôture M5/M15/H1/H4)</div>`;
+  const dcol = (d) => d === "exploiter" ? "up" : d === "tester" ? "warn" : "muted";
+  return `<div class="table-wrap"><table><tr><th>#</th><th>Paire</th><th>TF</th><th>Stratégie</th><th>Sens</th><th>Décision</th><th>Confiance</th><th>Espérance</th><th>Taille</th><th>R/R</th><th>Frais</th><th>Statut</th></tr>
+    ${rows.map((o) => `<tr title="${esc((o.reasons || []).join(" · ") + (o.status_reason ? " — " + o.status_reason : ""))}">
       <td>${o.rank || "-"}</td><td><b>${esc(o.symbol)}</b></td><td>${esc(o.tf)}</td><td>${esc(o.strategy)}</td><td>${dirBadge(o.direction)}</td>
-      <td>${signed(o.ev_now)}R</td><td>${o.expected_gain ? signed(o.expected_gain) : "-"}</td><td>${pct(o.p, 0)}</td><td>${num(o.rr_now)}</td>
-      <td class="muted">${num(o.cost_r_now)}R</td><td class="${tcol(o.timing)}">${esc((o.timing || "").replace("_", " "))}</td>
+      <td class="${dcol(o.decision)}"><b>${esc((o.decision || "-").toUpperCase())}</b></td><td>${pct(o.p_edge, 0)}</td>
+      <td>${signed(o.ev_now)}R<div class="muted" style="font-size:11px">${o.n_live ? `${o.n_live} réels` : "historique"}</div></td>
+      <td>${o.risk_frac ? pct(o.risk_frac, 0) : "-"}</td><td>${num(o.rr_now)}</td><td class="muted">${pct(o.cost_r_now, 0)}</td>
       <td>${stBadge(o.status)}${o.status_reason ? `<div class="muted" style="font-size:11px;white-space:normal;max-width:260px">${esc(o.status_reason)}</div>` : ""}</td></tr>`).join("")}</table></div>`;
+}
+
+function learningTable(d) {
+  const arms = (d && d.arms) || [];
+  if (!arms.length) return `<div class="empty">Aucune stratégie active</div>`;
+  const scol = (s) => s === "exploitée" ? "up" : s === "testée" ? "warn" : "muted";
+  return `<p class="muted" style="margin:0 0 8px">Confiance = probabilité que la stratégie gagne après frais, d'après l'historique (poids max ${d.prior_cap_n} trades) et les trades réels (demi-vie ${d.half_life_days} j). En mode adaptatif, une opportunité est jouée avec cette probabilité.</p>
+  <div class="table-wrap"><table><tr><th>Stratégie</th><th>TF</th><th>Historique</th><th>Trades réels</th><th>Espérance</th><th>Confiance</th><th>État</th></tr>
+    ${arms.map((a) => `<tr><td>${esc(a.strategy)}</td><td>${esc(a.tf)}</td><td class="muted">${a.hist_n ? `${signed(a.hist_mean_r)}R · ${a.hist_n}` : "aucun"}</td>
+      <td>${a.live_trades ? `${a.live_trades} · ${signed(a.live_mean_r)}R` : "-"}</td><td>${signed(a.mu)}R</td>
+      <td><b>${pct(a.confidence, 0)}</b></td><td class="${scol(a.status)}">${esc(a.status)}</td></tr>`).join("")}</table></div>`;
 }
 
 function hunterHourly(rows) {
@@ -463,7 +476,7 @@ async function act(el) {
     else if (a === "reject") { const r = await api(`/api/signals/${id}/reject`, { method: "POST" }); toast(r.message); }
     else if (a === "close") { if (!confirm(`Clôturer la position #${id} ?`)) return; const r = await api("/api/control/close", { method: "POST", body: { ticket: Number(id) } }); toast(r.message); }
     else if (a === "control") { const r = await api(`/api/control/${el.dataset.a}`, { method: "POST", body: {} }); toast(r.message); }
-    else if (a === "profile") { if (id !== "prudent" && !confirm(`Profil « ${id === "actif" ? "Actif" : "Machine à opportunités"} » : ${id === "actif" ? "~5 ordres/jour, à l'équilibre sur l'historique (PF 0,99)" : "~10 ordres/jour, perdant sur l'historique (PF 0,91)"}.${S.status?.account?.is_demo === false ? " ATTENTION : compte RÉEL, les pertes seront réelles." : ""} Activer ?`)) return; const r = await api("/api/control/profile", { method: "POST", body: { name: id } }); toast(r.message); }
+    else if (a === "profile") { if (S.status?.account?.is_demo === false && !confirm("Compte RÉEL : les pertes seront réelles. Changer de profil ?")) return; const r = await api("/api/control/profile", { method: "POST", body: { name: id } }); toast(r.message); }
     else if (a === "auto") { const r = await api(`/api/control/${el.checked ? "auto_on" : "auto_off"}`, { method: "POST", body: {} }); toast(r.message); }
     else if (a === "kill") { if (!confirm("ARRÊT D'URGENCE : désactiver l'exécution auto, bloquer les entrées et clôturer toutes les positions de l'agent ?")) return; const r = await api("/api/control/emergency_stop", { method: "POST", body: { close_all: true } }); toast(r.message); }
     else if (a === "sym") { S.symbol = id; if (route() !== "market") { location.hash = "#/market"; return; } }

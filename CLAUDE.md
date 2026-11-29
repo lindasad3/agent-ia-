@@ -11,7 +11,8 @@
 - Simulation : `FXA_BROKER=paper FXA_ALLOW_UNVALIDATED_MODEL=true ...`
 - Research Lab : `.venv/bin/python research_lab/lab.py all` puis `research_lab/test_components.py`
 - Preuve de démo : `.venv/bin/python scripts/demo_report.py [--verify-mt5]`
-- Étude des profils (fréquence vs rentabilité) : `.venv/bin/python scripts/profile_study.py`
+- Socle historique du cerveau adaptatif : `.venv/bin/python scripts/build_prior.py` (models/prior)
+- Étude du cerveau (walk-forward, apprentissage en ligne) : `.venv/bin/python scripts/profile_study.py`
 - Diagnostic en direct (VPS : pourquoi l'agent passe ou non des ordres) : `.venv/bin/python scripts/diagnose.py`
 
 ## Règles du projet (ne pas déroger)

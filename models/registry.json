@@ -10017,6 +10017,79 @@
         "OOS consulté pendant la conception : activation uniquement après test forward sur données inédites"
       ],
       "registered_at": "2026-11-28T16:29:59.720839+00:00"
+    },
+    {
+      "version": "v10-adaptatif",
+      "created_at": "2026-11-29T20:03:37.155298+00:00",
+      "kind": "adaptive",
+      "entry_tf": "H1",
+      "scan_tfs": [
+        "M5",
+        "M15",
+        "H1",
+        "H4"
+      ],
+      "symbols": [
+        "EURUSD",
+        "GBPUSD",
+        "USDJPY",
+        "AUDUSD",
+        "USDCAD",
+        "USDCHF",
+        "EURJPY",
+        "GBPJPY",
+        "XAUUSD"
+      ],
+      "capital": 10000.0,
+      "artifacts": "models/prior",
+      "data_end": "2026-02-28T23:59:59+00:00",
+      "status": "candidate",
+      "oos_consulted": true,
+      "gate": [
+        "cerveau adaptatif : socle historique (données < 2026-03-01) + apprentissage en ligne",
+        "activation : test sur données inédites mars → novembre 2026 (une seule fois), puis compte démo"
+      ],
+      "hunter_config": {
+        "mode": "adaptive"
+      },
+      "risk_config": {
+        "risk_per_trade_pct": 0.5,
+        "max_daily_loss_pct": 3.0,
+        "max_weekly_loss_pct": 6.0,
+        "max_drawdown_pct": 10.0,
+        "max_open_positions": 8,
+        "max_total_risk_pct": 3.0,
+        "max_currency_exposure_pct": 2.5,
+        "min_rr": 1.0,
+        "max_spread_pips": {
+          "DEFAULT": 2.5,
+          "XAUUSD": 5.0,
+          "GBPJPY": 4.0,
+          "EURJPY": 3.0
+        },
+        "max_spread_sl_ratio": 0.15,
+        "max_slippage_pips": 1.5,
+        "duplicate_window_min": 60,
+        "min_sl_pips": 5.0,
+        "max_sl_pips": {
+          "DEFAULT": 300.0,
+          "XAUUSD": 3000.0,
+          "GBPJPY": 500.0,
+          "EURJPY": 400.0,
+          "USDJPY": 400.0
+        },
+        "min_score": 0.0
+      },
+      "oos_metrics": {
+        "n_trades": 3029,
+        "profit_factor": 0.9395,
+        "expectancy_r": -0.0303,
+        "max_drawdown_pct": 35.5819,
+        "return_pct": -24.0,
+        "note": "walk-forward 2024-02 → 2025-07 (données déjà consultées : indicatif)"
+      },
+      "meta_model_active": false,
+      "note": "Bandit bayésien (Thompson) sur stratégie@unité de temps, voir forex_agent/brain/bandit.py"
     }
   ]
 }

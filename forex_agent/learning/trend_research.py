@@ -55,7 +55,8 @@ EXEC = {"max_hold_min": 60 * 24 * 365, "be_trigger_r": 0.0}  # pas de limite de 
 RISK_OVERRIDES = {"risk_per_trade_pct": 0.5, "max_open_positions": 6, "max_total_risk_pct": 3.0, "min_rr": 1.5,
                   "max_sl_pips": {"DEFAULT": 2000.0, "XAUUSD": 30000.0, "GBPJPY": 4000.0, "EURJPY": 3000.0,
                                   "USDJPY": 3000.0}}
-HUNTER = {"min_ev_r": 0.0, "min_score": 0.0, "max_new_per_round": 9, "use_timing": False,
+# protocole : espérance nette >= 0 (équivaut à confiance >= 50 %), sans exploration ni filtre de frais
+HUNTER = {"mode": "prudent", "min_confidence": 0.5, "max_cost_r": 0.0, "max_new_per_round": 9, "use_timing": False,
           "expiry_bars": {"H4": 1, "D1": 1}}
 CRITERIA = "PF ≥ 1,1 ; espérance > 0 ; ≥ 30 trades ; DD ≤ 15 % ; ≥ 60 % des années positives ; ≥ 5 instruments positifs ; PF hors meilleur instrument ≥ 1,0"
 

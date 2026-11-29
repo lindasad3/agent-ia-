@@ -56,7 +56,8 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
         raise ValueError("Aucune version entraînée dans models/registry.json")
     engine, info = load_engine(v["version"], allow_unvalidated=True)
     entry_tf = v.get("entry_tf", "H1")
-    hunter_tfs = list(v.get("scan_tfs") or []) if v.get("kind") == "hunter" else []
+    adaptive = v.get("kind") == "adaptive"
+    hunter_tfs = list(v.get("scan_tfs") or []) if v.get("kind") in ("hunter", "adaptive") else []
     capital = capital or float(v.get("capital") or 10_000.0)
     ex = ExecParams(**{k: x for k, x in (v.get("exec_params") or {}).items() if k in ExecParams.__dataclass_fields__})
     scan = hunter_tfs or [entry_tf]
@@ -110,12 +111,17 @@ def run_forward(version: str | None, loader: Loader, start: datetime, end: datet
         from ..brain.hunter import HunterConfig, OpportunityHunter
         from .hunter_backtest import run_hunter_portfolio
         hc = {k: x for k, x in (v.get("hunter_config") or {}).items() if k in HunterConfig.__dataclass_fields__}
+        if not adaptive and "min_ev_r" in (v.get("hunter_config") or {}):  # anciennes versions : sans exploration
+            hc.setdefault("mode", "prudent")
+            hc.setdefault("min_confidence", 0.5)
         hunter = OpportunityHunter(engine.strategies, engine.perf, HunterConfig(**hc))
-        log(f"Rejeu de l'Opportunity Hunter ({'/'.join(hunter_tfs)} × {len(data)} paires, classement global + timing + "
-            "Risk Engine + coûts) sur la période inédite...")
+        log(f"Rejeu de l'Opportunity Hunter ({'/'.join(hunter_tfs)} × {len(data)} paires, "
+            f"{'cerveau adaptatif avec apprentissage en ligne' if adaptive else 'classement global'} + Risk Engine + coûts) "
+            "sur la période inédite...")
         trades = run_hunter_portfolio({(s, tf): F for s, (fv, _) in data.items() for tf, F in fv.items()},
                                       {s: pth for s, (_, pth) in data.items()}, hunter, risk, ex, capital,
-                                      start_time=pd.Timestamp(start), end_time=pd.Timestamp(end), ratebook=ratebook)
+                                      start_time=pd.Timestamp(start), end_time=pd.Timestamp(end), ratebook=ratebook,
+                                      use_timing=hunter.cfg.use_timing, learn=adaptive)
     else:
         log("Rejeu de l'agent complet (cerveau + Risk Engine + coûts) sur la période inédite...")
         trades = run_portfolio(data, engine, risk, ex, capital, start_time=pd.Timestamp(start),

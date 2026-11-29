@@ -31,27 +31,19 @@ from forex_agent.learning.hunter_backtest import run_hunter_portfolio, tf_matrix
 from forex_agent.performance.metrics import compute  # noqa: E402
 from forex_agent.risk.engine import RiskConfig, RiskEngine  # noqa: E402
 from forex_agent.strategies.base import FeatureView  # noqa: E402
-from forex_agent.strategies.library import default_strategies  # noqa: E402
+from forex_agent.brain.bandit import LiveLearner  # noqa: E402
+from forex_agent.strategies.library import adaptive_strategies  # noqa: E402
 
-AGGR_RISK = {"risk_per_trade_pct": 0.5, "max_open_positions": 6, "max_total_risk_pct": 3.0, "min_score": 0.0}
+from forex_agent.agent.profiles import ADAPTIVE_RISK  # noqa: E402
+
+# (réglages du Hunter, réglages de risque, apprentissage en ligne)
 PROFILES = {
-    "actuel": ({"min_ev_r": 0.05, "min_score": 60.0, "max_new_per_round": 1, "use_timing": False}, {}),
-    "opportunités (avantage ≥ 0)": ({"min_ev_r": 0.0, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False}, AGGR_RISK),
-    "ancienne machine (gain ≥ 2R, sans filtre de frais)": ({"require_edge": False, "min_payoff_rr": 2.0, "min_score": 0.0,
-                                                         "max_new_per_round": 3, "use_timing": False}, AGGR_RISK),
-    "tout prendre": ({"require_edge": False, "min_payoff_rr": 0.0, "min_score": 0.0, "max_new_per_round": 5,
-                      "use_timing": False}, AGGR_RISK),
-    "actif (frais ≤ 5 % du risque)": ({"require_edge": False, "min_score": 0.0, "max_new_per_round": 3,
-                                       "use_timing": False, "max_cost_r": 0.05}, AGGR_RISK),
-    "machine (frais ≤ 10 % du risque)": ({"require_edge": False, "min_score": 0.0, "max_new_per_round": 3,
-                                          "use_timing": False, "max_cost_r": 0.10}, AGGR_RISK),
-    "H1 toutes stratégies": ({"require_edge": False, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False,
-                              "allowed_tfs": ("H1",)}, AGGR_RISK),
-    "H1 + M15, frais ≤ 10 %": ({"require_edge": False, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False,
-                                "allowed_tfs": ("H1", "M15"), "max_cost_r": 0.10}, AGGR_RISK),
+    "adaptatif (apprentissage en ligne)": ({"mode": "adaptive"}, ADAPTIVE_RISK, True),
+    "adaptatif sans apprentissage (historique seul)": ({"mode": "adaptive"}, ADAPTIVE_RISK, False),
+    "prudent (stratégie gagnante + confiance ≥ 60 %)": ({"mode": "prudent"}, ADAPTIVE_RISK, True),
 }
 ONLY = [a for a in sys.argv[1:] if not a.startswith("-")]
-TFS = ("M5", "M15", "H1")
+TFS = ("M5", "M15", "H1", "H4")
 CAPITAL = 10_000.0
 EX = ExecParams(max_hold_min=60 * 24 * 30)  # comme en direct : le stop suiveur gère la sortie (plafond 30 jours)
 
@@ -63,7 +55,7 @@ def stats(tr: pd.DataFrame, days: int) -> dict:
     r = tr["pnl_r"]
     # journée de marché : l'ouverture du dimanche soir (21 h ou 22 h UTC) appartient au lundi, un samedi au vendredi
     d = pd.to_datetime(tr["entry_time"]).dt.normalize()
-    wd = d.dt.weekday
+    wd = d.dt.day_of_week
     d = d + pd.to_timedelta((wd == 6).astype(int), unit="D") - pd.to_timedelta((wd == 5).astype(int), unit="D")
     per_day = tr.groupby(d.dt.date).size()
     w, l_ = r[r > 0], r[r <= 0]
@@ -77,7 +69,7 @@ def stats(tr: pd.DataFrame, days: int) -> dict:
 
 def main() -> int:
     t0 = time.time()
-    strategies = default_strategies()
+    strategies = adaptive_strategies()
     feats, paths, cands, raws, closes = {}, {}, {}, [], {}
     for s in DEFAULT_PAIRS:
         m1 = load_m1(s)
@@ -107,16 +99,18 @@ def main() -> int:
     days = int(np.busday_count(windows[0][0].date(), windows[-1][1].date()))
     print(f"Walk-forward : {len(windows)} fenêtres, {windows[0][0]:%Y-%m-%d} → {windows[-1][1]:%Y-%m-%d} ({days} jours ouvrés)")
     out = {}
-    for name, (hc, rc) in PROFILES.items():
+    for name, (hc, rc, learn) in PROFILES.items():
         if ONLY and not any(o in name for o in ONLY):
             continue
         parts = []
+        learner = LiveLearner()  # l'apprentissage continue d'une fenêtre à l'autre, comme en direct
         for a, b in windows:
             trn = raw[(raw["signal_time"] >= a - pd.DateOffset(months=12)) & (raw["signal_time"] < a) & (raw["close_time"] < a)]
             h = OpportunityHunter(strategies, tf_matrix(trn), HunterConfig(**hc))
+            h.learner = learner
             risk = RiskEngine(RiskConfig(**{**RiskConfig().to_dict(), **rc, "max_drawdown_pct": 100.0}))
             tt = run_hunter_portfolio(feats, paths, h, risk, EX, CAPITAL, start_time=a, end_time=b, ratebook=ratebook,
-                                      cands=cands, use_timing=hc.get("use_timing", True))
+                                      cands=cands, use_timing=False, learn=learn)
             if len(tt):
                 parts.append(tt)
         tr = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
@@ -134,7 +128,7 @@ def main() -> int:
         out = {**prev, **out}
     (d / "profiles.json").write_text(json.dumps({"windows": [[str(a), str(b)] for a, b in windows], "days": days,
                                                  "profiles": out}, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-    L = ["# Machine à opportunités : fréquence contre rentabilité", "",
+    L = ["# Cerveau adaptatif : fréquence et rentabilité", "",
          f"Walk-forward {windows[0][0]:%Y-%m-%d} → {windows[-1][1]:%Y-%m-%d} ({days} jours ouvrés), 9 instruments, M5/M15/H1, "
          "statistiques apprises sur les 12 mois précédant chaque fenêtre, coûts inclus, détention comme en direct.", "",
          "| Profil | Trades/jour | Jours avec ordre | Gagnants | Gain moyen | Perte moyenne | PF | Résultat | DD max |",

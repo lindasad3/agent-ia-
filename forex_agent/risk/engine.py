@@ -119,16 +119,20 @@ class RiskEngine:
 
         # Volume
         vpu = value_fn(spec, entry)
-        risk_amount_target = eq * cfg.risk_per_trade_pct / 100
+        # le cerveau peut demander moins que le maximum (test d'une stratégie incertaine), jamais plus
+        scale = min(1.0, max(0.0, float(getattr(sig, "risk_scale", 1.0) or 1.0)))
+        risk_amount_target = eq * cfg.risk_per_trade_pct * scale / 100
         volume = 0.0
         if risk_dist > 0 and vpu > 0:
             volume = floor_to_step(risk_amount_target / (risk_dist * vpu), spec.lot_step)
             volume = min(volume, spec.max_lot)
+            if volume < spec.min_lot and spec.min_lot * risk_dist * vpu <= eq * cfg.risk_per_trade_pct / 100:
+                volume = spec.min_lot  # petite taille demandée : lot minimum, tant qu'il reste sous le risque maximum
         risk_amount = volume * risk_dist * vpu
         risk_pct = 100 * risk_amount / eq if eq else 0
         add("Volume calculable", volume >= spec.min_lot,
             f"{volume:.2f} lot pour {risk_amount:.2f} {account.currency} ({risk_pct:.2f}%)" if volume >= spec.min_lot
-            else f"SL trop large pour {cfg.risk_per_trade_pct}% du capital (min {spec.min_lot} lot)")
+            else f"SL trop large pour {cfg.risk_per_trade_pct * scale:.2f}% du capital (min {spec.min_lot} lot)")
         add("Marge disponible", account.margin_free > 0, f"marge libre {account.margin_free:.2f}")
 
         # Exposition globale et par devise

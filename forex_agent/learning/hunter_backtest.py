@@ -57,7 +57,9 @@ def _ctx_at(m5: FeatureView | None, t: pd.Timestamp) -> dict | None:
 def run_hunter_portfolio(feats: dict[tuple[str, str], FeatureView], paths: dict[str, PricePath], hunter: OpportunityHunter,
                          risk: RiskEngine, ex: ExecParams, capital: float = 10_000.0,
                          start_time: pd.Timestamp | None = None, end_time: pd.Timestamp | None = None,
-                         ratebook: RateBook | None = None, cands: dict | None = None, use_timing: bool = True) -> pd.DataFrame:
+                         ratebook: RateBook | None = None, cands: dict | None = None, use_timing: bool = True,
+                         learn: bool = False) -> pd.DataFrame:
+    """learn=True : comme en direct, chaque trade clôturé met à jour la confiance de sa stratégie (bandit)."""
     events: dict[pd.Timestamp, list] = {}
     for (sym, tf), F in feats.items():
         cc = cands[(sym, tf)] if cands else candidate_stream(F, hunter.strategies)
@@ -76,6 +78,8 @@ def run_hunter_portfolio(feats: dict[tuple[str, str], FeatureView], paths: dict[
         for tr in sorted([x for x in open_tr if x["close_time"] <= t], key=lambda x: x["close_time"]):
             equity += tr["pnl"]
             open_tr.remove(tr); closed.append(tr)
+            if learn:
+                hunter.learner.add(f"{tr['strategy']}@{tr['timeframe']}", tr["pnl_r"], tr["close_time"].to_pydatetime())
             state.peak_equity = max(state.peak_equity, equity)
         if t.date() != cur_day:
             cur_day, state.day_start_equity = t.date(), equity
@@ -99,7 +103,7 @@ def run_hunter_portfolio(feats: dict[tuple[str, str], FeatureView], paths: dict[
             for o in hunter.detect(sym, tf, feats[(sym, tf)], i, t.to_pydatetime(), precomputed=cl):
                 ctx = _ctx_at(feats.get((sym, "M5")), t) if use_timing else None
                 hunter.evaluate(o, bid, bid + spread, spec, vfn(spec, bid), equity * risk.cfg.risk_per_trade_pct / 100,
-                                ctx=ctx)
+                                ctx=ctx, now=t.to_pydatetime())
                 if not use_timing and o.timing != SKIP:
                     o.timing = ENTER
                 opps.append(o)
@@ -206,18 +210,18 @@ def train_hunter(symbols: list[str] | None = None, tfs: tuple[str, ...] = ("M5",
     # pour les deux variantes) ; l'OOS ne sert qu'à mesurer.
     is_res = {}
     for timing in (True, False):
-        h = OpportunityHunter(strategies, matrix_is, HunterConfig(use_timing=timing))
+        h = OpportunityHunter(strategies, matrix_is, HunterConfig(mode="prudent", use_timing=timing))
         tr = run_hunter_portfolio(feats, paths, h, RiskEngine(rcfg), ex, capital, start_time=start + pd.Timedelta(days=60),
                                   end_time=cut, ratebook=ratebook, cands=cands, use_timing=timing)
         is_res[timing] = compute(tr, capital)
         log(f"IS {'avec' if timing else 'sans'} timing : {is_res[timing]['n_trades']} trades, PF {is_res[timing]['profit_factor']}")
     use_timing = (is_res[True]["net_profit"] or 0) >= (is_res[False]["net_profit"] or 0)
-    hcfg = HunterConfig(use_timing=use_timing)
+    hcfg = HunterConfig(mode="prudent", use_timing=use_timing)
     log(f"Timing retenu (IS) : {'oui' if use_timing else 'non'}")
     results = {}
     for label, timing in (("hunter_timing", True), ("hunter_sans_timing", False)):
         log(f"Hors échantillon : {label}")
-        h = OpportunityHunter(strategies, matrix_is, HunterConfig(use_timing=timing))
+        h = OpportunityHunter(strategies, matrix_is, HunterConfig(mode="prudent", use_timing=timing))
         tr = run_hunter_portfolio(feats, paths, h, RiskEngine(rcfg), ex, capital, start_time=cut, ratebook=ratebook,
                                   cands=cands, use_timing=timing)
         results[label] = (tr, compute(tr, capital))
@@ -264,7 +268,7 @@ def train_hunter(symbols: list[str] | None = None, tfs: tuple[str, ...] = ("M5",
                                  "sans": {k: is_res[False][k] for k in ("n_trades", "net_profit", "profit_factor")},
                                  "retenu": "avec" if use_timing else "sans"},
             "tradable_tfs": sorted({k for k, x in matrix_is.items()
-                                    if (x.get("all") or {}).get("sum_r", 0) / ((x.get("all") or {}).get("n", 0) + hcfg.shrink_k) > hcfg.min_pooled_ev_r
+                                    if (x.get("all") or {}).get("sum_r", 0) / ((x.get("all") or {}).get("n", 0) + hcfg.shrink_k) > 0.0
                                     and (x.get("all") or {}).get("n", 0) >= hcfg.min_trades_cell}),
             "walkforward": {"windows": windows, "metrics": {k: v for k, v in wf_m.items() if k != "equity_curve"}},
             "raw_by_tf": raw_summary.to_dict("records"), "brain_config": asdict(BrainConfig()), "hunter_config": asdict(hcfg),

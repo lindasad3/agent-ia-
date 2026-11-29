@@ -1,6 +1,7 @@
 """Assemblage de l'application : broker, stockage, cerveau, risque, Telegram, Quantower, API."""
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 import sys
@@ -20,6 +21,7 @@ from .data.calendar import EconomicCalendar
 from .notify.telegram import TelegramBot
 from .risk.engine import RiskConfig, RiskEngine
 from .storage.db import Store
+from .strategies.library import adaptive_strategies
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("main")
@@ -27,6 +29,16 @@ log = logging.getLogger("main")
 
 def _secret(s) -> str | None:
     return s.get_secret_value() if s is not None else None
+
+
+def load_prior() -> dict:
+    """Statistiques historiques de toutes les stratégies × unités de temps (scripts/build_prior.py)."""
+    f = ROOT / "models" / "prior" / "perf_matrix.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, ValueError) as e:
+        log.warning("Socle historique illisible (%s) : le cerveau part de zéro", e)
+        return {}
 
 
 def version_risk_config(store: Store, info: dict) -> RiskConfig:
@@ -89,15 +101,17 @@ def build(st: Settings | None = None):
         log.warning("Timeframe du modèle (%s) différent de la config (%s) : utilisation du modèle", info["entry_tf"], st.entry_tf)
         st.entry_tf = info["entry_tf"]
     risk_cfg = version_risk_config(store, info)
-    scan_tfs = list(info.get("scan_tfs") or st.scan_timeframes)  # le modèle sait où il a des statistiques
+    # Cerveau adaptatif : toutes les stratégies, point de départ historique commun (models/prior), unités de .env
+    prior = load_prior()
+    trading_allowed = bool(info.get("validated")) or allow_unval or st.broker != "mt5"
     tg = TelegramBot(_secret(st.telegram_token), st.telegram_chat_ids, _secret(st.telegram_pin))
     cal = EconomicCalendar(st.calendar_url if st.calendar_enabled else None, st.news_block_minutes)
     rt = AgentRuntime(broker, store, engine, info, RiskEngine(risk_cfg), tg, OrderFlowStore(), cal, st.symbols,
                       st.entry_tf, st.loop_seconds, st.mode, st.auto_trading, st.magic, st.be_trigger_r, st.be_lock_r,
                       st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0, st.backup_dir, st.backup_every_hours,
-                      hunter_enabled=st.hunter_enabled, scan_tfs=scan_tfs,
-                      hunter_config=HunterConfig(**{k: v for k, v in (info.get("hunter_config") or {}).items()
-                                                    if k in HunterConfig.__dataclass_fields__}))
+                      hunter_enabled=st.hunter_enabled, scan_tfs=st.scan_timeframes, hunter_config=HunterConfig(),
+                      hunter_strategies=adaptive_strategies(), hunter_perf=prior if prior else None,
+                      trading_allowed=trading_allowed)
     rt.quantower_map = st.quantower_symbol_map
     app = create_app(rt, auth, _secret(st.quantower_token))
 

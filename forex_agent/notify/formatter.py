@@ -152,3 +152,15 @@ def pd_time(dt) -> str:
         return dt.strftime("%H:%M")
     except Exception:  # noqa: BLE001
         return str(dt)[11:16]
+
+
+def learning_msg(arms: list[dict]) -> str:
+    """Résumé de l'apprentissage en direct : les stratégies les plus sûres, puis celles en test."""
+    if not arms:
+        return "Aucune stratégie active."
+    top = [a for a in arms if a["live_trades"] or a["confidence"] >= 0.3][:12]
+    lines = ["🧠 <b>Apprentissage en direct</b> (confiance = P(espérance > 0) ; historique + trades réels)"]
+    for a in top:
+        live = f"{a['live_trades']} réels à {a['live_mean_r']:+.2f} R" if a["live_trades"] and a["live_mean_r"] is not None else "0 réel"
+        lines.append(f"• {escape(a['arm'])} : confiance {a['confidence']:.0%} · {live} · {a['status']}")
+    return "\n".join(lines)

@@ -1,48 +1,55 @@
-"""Profils de trading commutables (application, Telegram) : ce que l'agent accepte de trader et avec quel risque.
+"""Profils du cerveau (application : carte Contrôle ; Telegram : /profil adaptatif|prudent).
 
-Les valeurs du profil « opportunités » viennent de scripts/profile_study.py (walk-forward 2023-2025) ; voir
-reports/profiles/REPORT.md. Un profil marqué demo_only est refusé sur un compte réel. Indépendamment des profils,
-main.py refuse tout compte réel tant qu'aucune version du modèle n'est validée (règle du projet).
+* adaptatif (par défaut) : l'agent exploite ce qui marche, teste ce qui est incertain avec une petite taille et
+  délaisse ce qui perd, en apprenant de chaque trade réel (brain/bandit.py). Le nombre d'ordres n'est fixé nulle
+  part : il dépend des opportunités du marché et de ce que l'agent apprend.
+* prudent : exploite seulement les stratégies dont la confiance dépasse 60 %, sans test.
+Le Risk Engine reste indépendant et plafonne tout. Indépendamment des profils, main.py refuse tout compte réel tant
+qu'aucune version du modèle n'est validée (règle du projet).
 """
 from __future__ import annotations
 
+ADAPTIVE_RISK = {
+    "risk_per_trade_pct": 0.5,            # MAXIMUM par trade ; la taille réelle suit la confiance (15 % à 100 %)
+    "max_open_positions": 8,
+    "max_total_risk_pct": 3.0,
+    "max_currency_exposure_pct": 2.5,
+    "min_rr": 1.0,
+    "min_score": 0.0,
+    "max_sl_pips": {"DEFAULT": 300.0, "XAUUSD": 3000.0, "GBPJPY": 500.0, "EURJPY": 400.0, "USDJPY": 400.0},
+}
+
 PROFILES: dict[str, dict] = {
+    "adaptatif": {
+        "label": "Adaptatif",
+        "description": ("Toutes les stratégies, M5 à H4. L'historique sert de point de départ ; chaque trade réel met "
+                        "à jour la confiance de sa stratégie. L'agent exploite ce qui marche, teste ce qui est "
+                        "incertain (petite taille) et délaisse ce qui perd. Risque 0,075 % à 0,5 % par ordre selon la confiance, "
+                        "8 positions max, frais ≤ 10 % du risque."),
+        "hunter": {"mode": "adaptive"},
+        "risk": ADAPTIVE_RISK,
+        "demo_only": False,
+    },
     "prudent": {
         "label": "Prudent",
-        "description": ("Ne trade que les stratégies@unités de temps rentables après coûts sur l'historique (aujourd'hui "
-                        "trend_trail et momentum en H1), si l'espérance nette atteint +0,05 R, et entre dès la détection "
-                        "(l'attente d'un repli ou d'une confirmation dégradait les résultats). Étude 2024-2025 : "
-                        "0,9 ordre par jour, 50 % de gagnants, PF 1,19."),
-        "hunter": {"use_timing": False},
-        "risk": {},
+        "description": ("N'exploite que les stratégies gagnantes toutes paires (historique + résultats réels) et les "
+                        "opportunités dont la confiance dépasse 60 %, sans test. Moins d'ordres."),
+        "hunter": {"mode": "prudent"},
+        "risk": ADAPTIVE_RISK,
         "demo_only": False,
-    },
-    "actif": {
-        "label": "Actif",
-        "description": ("Toutes les stratégies M5/M15/H1, sans filtre d'historique, mais seulement si spread + commission "
-                        "coûtent au plus 5 % du risque du trade (sinon les frais mangent le gain). Entrée immédiate, "
-                        "risque 0,5 % par ordre, 6 positions max. Étude 2024-2025 : ~5 ordres par jour, 46 % de "
-                        "gagnants, PF 0,99 — à peu près à l'équilibre avant frais imprévus."),
-        "hunter": {"require_edge": False, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False,
-                   "max_cost_r": 0.05},
-        "risk": {"risk_per_trade_pct": 0.5, "max_open_positions": 6, "max_total_risk_pct": 3.0, "min_score": 0.0},
-        "demo_only": False,
-    },
-    "opportunites": {
-        "label": "Machine à opportunités",
-        "description": ("Toutes les stratégies M5/M15/H1, sans filtre d'historique, frais jusqu'à 10 % du risque. Entrée "
-                        "immédiate, risque 0,5 % par ordre, 6 positions max. Étude 2024-2025 : ~10 ordres par jour, "
-                        "44 % de gagnants, PF 0,91 — perdant sur l'historique."),
-        "hunter": {"require_edge": False, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False,
-                   "max_cost_r": 0.10},
-        "risk": {"risk_per_trade_pct": 0.5, "max_open_positions": 6, "max_total_risk_pct": 3.0, "min_score": 0.0},
-        "demo_only": False,  # choix du propriétaire (29/11/2026) : autorisé aussi sur compte réel
     },
 }
+DEFAULT = "adaptatif"
+LEGACY = {"actif": "adaptatif", "opportunites": "adaptatif"}  # anciens profils (avant le cerveau adaptatif)
 
 
 def get(name: str) -> dict | None:
-    return PROFILES.get(name)
+    return PROFILES.get(LEGACY.get(name, name))
+
+
+def resolve(name: str | None) -> str:
+    name = LEGACY.get(name or "", name or "")
+    return name if name in PROFILES else DEFAULT
 
 
 def public() -> list[dict]:

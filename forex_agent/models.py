@@ -59,6 +59,7 @@ class Signal:
     risk_pct: float = 0.0
     status: str = "new"
     trail: float = 0.0
+    risk_scale: float = 1.0  # fraction du risque max par trade demandée par le cerveau (le Risk Engine ne peut que réduire)
 
     @property
     def valid_until(self) -> datetime:

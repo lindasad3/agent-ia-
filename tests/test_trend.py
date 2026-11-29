@@ -110,3 +110,26 @@ def test_forward_runs_a_daily_trend_version(monkeypatch, tmp_path):
 
 def test_cfg_ids_are_unique():
     assert len({cfg_id(g) for g in GRID}) == 12 and MIN_TRADES == 30 and isinstance(TrendBreakoutN(), TrendBreakoutN)
+
+
+def test_forward_runs_the_adaptive_brain_with_online_learning(monkeypatch, tmp_path):
+    monkeypatch.setattr(registry, "REGISTRY", tmp_path / "registry.json")
+    monkeypatch.setattr(registry, "LOCAL", tmp_path / "registry.local.json")
+    monkeypatch.setattr(registry, "MODELS", tmp_path)
+    monkeypatch.setattr("forex_agent.brain.factory.ROOT", tmp_path)
+    monkeypatch.setattr("forex_agent.learning.forward.ROOT", tmp_path)
+    (tmp_path / "p").mkdir()
+    from forex_agent.strategies.library import adaptive_strategies
+    (tmp_path / "p" / "strategies.json").write_text(json.dumps({s.name: {"params": s.params, "enabled": True}
+                                                                 for s in adaptive_strategies()}))
+    (tmp_path / "p" / "perf_matrix.json").write_text("{}")  # aucun historique : le cerveau part de zéro et apprend
+    registry.save({"active": None, "versions": [{"version": "vA", "status": "candidate", "kind": "adaptive",
+                                                 "scan_tfs": ["M15", "H1"], "entry_tf": "H1", "symbols": ["EURUSD"],
+                                                 "artifacts": "p", "hunter_config": {"mode": "adaptive"}, "oos_metrics": {}}]})
+    m1 = make_m1(days=470, seed=31)
+    start = m1.index[0] + timedelta(days=440)
+
+    def loader(sym, tf, a, b):
+        return resample(m1[(m1.index >= pd.Timestamp(a)) & (m1.index < pd.Timestamp(b))], tf)
+    r = run_forward("vA", loader, start.to_pydatetime(), m1.index[-1].to_pydatetime(), register=False, log=lambda *_: None)
+    assert r["kind"] == "adaptive" and r["scan_tfs"] == ["M15", "H1"] and r["metrics"]["n_trades"] > 0

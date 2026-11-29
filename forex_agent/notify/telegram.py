@@ -22,7 +22,7 @@ log = logging.getLogger("telegram")
 
 SENSITIVE = {"/pause", "/resume", "/mode", "/auto", "/profil", "/stop", "/close"}
 HELP = ("Commandes : /status · /positions · /performance · /signals · /pause · /resume · /mode [manual|auto] · "
-        "/auto [on|off] · /profil [prudent|actif|opportunites] · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · /help")
+        "/auto [on|off] · /profil [adaptatif|prudent] · /apprentissage · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · /help")
 
 
 class TelegramBot:

@@ -1,15 +1,15 @@
-"""Opportunity Hunter : chasse et classement des opportunités sur toutes les paires, stratégies et unités de temps.
+"""Opportunity Hunter : chasse, évaluation et décision sur toutes les paires, stratégies et unités de temps.
 
-Différences avec le moteur « une paire à la fois » (DecisionEngine) :
-  1. Toutes les opportunités vivantes (paire x unité de temps x stratégie) sont comparées entre elles.
-  2. Chaque opportunité reçoit une espérance de gain NET au prix actuel (en R et en devise du compte) :
-       EV_now = EV apprise (stratégie@TF, paire, régime ; nette des coûts typiques, rétrécie vers 0)
-                - (coût actuel - coût typique) en R        (spread du moment + commission)
-                + ajustement de géométrie si le prix a bougé depuis le signal (cibles fixes)
-  3. Le timing d'entrée est évalué : ENTRER, ATTENDRE_REPLI (prix étiré / déjà parti), ATTENDRE_CONFIRMATION
-     (bougie M5 contraire), ATTENDRE_SPREAD (spread anormal), IGNORER (trop proche du stop).
-  4. Les opportunités en attente restent sous surveillance jusqu'au déclenchement ou à l'expiration.
-Le Risk Engine reste indépendant : le Hunter ne fait que proposer, dans l'ordre du meilleur potentiel.
+1. Détection : à chaque clôture de bougie (M5/M15/H1/H4), toutes les stratégies sont évaluées sur toutes les paires.
+2. Évaluation au prix actuel : espérance du bras stratégie@unité de temps = historique (point de départ plafonné)
+   + résultats réels récents (apprentissage en ligne, brain/bandit.py), corrigée du coût du moment
+   (spread + commission en R) et du chemin déjà parcouru par le prix.
+3. Décision :
+   * adaptatif : tirage de Thompson — exploite ce qui marche, teste ce qui est incertain, délaisse ce qui perd ;
+   * prudent : n'exploite que les bras dont la confiance P(espérance > 0) dépasse un seuil.
+   Taille demandée proportionnelle à la confiance ; le Risk Engine, indépendant, plafonne et peut tout refuser.
+4. Garde-fous du présent : frais trop lourds par rapport au stop, spread anormal, prix trop proche du stop,
+   sens opposés sur une même paire.
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from ..analysis.orderflow import OrderFlowSnapshot
 from ..models import Candidate, Signal
 from ..strategies.base import FeatureView, Strategy, ok
 from ..symbols import SymbolSpec, get_spec
+from .bandit import LiveLearner, draw_z, p_positive, posterior
 
 ENTER, WAIT_PULLBACK, WAIT_CONFIRM, WAIT_SPREAD, SKIP = "ENTRER", "ATTENDRE_REPLI", "ATTENDRE_CONFIRMATION", "ATTENDRE_SPREAD", "IGNORER"
 FINAL = ("exécutée", "expirée", "en attente de validation")
@@ -33,29 +34,28 @@ FINAL = ("exécutée", "expirée", "en attente de validation")
 
 @dataclass
 class HunterConfig:
-    min_ev_r: float = 0.05            # espérance nette minimale (R) pour agir
-    min_score: float = 60.0
-    shrink_k: float = 20.0            # rétrécissement hiérarchique : 0 -> stratégie@TF -> paire -> paire×régime
-    min_trades_cell: int = 30
-    conflict_margin_r: float = 0.05   # écart d'EV nécessaire pour trancher deux sens opposés sur une paire
-    chase_frac: float = 0.25          # mouvement déjà parcouru vers l'objectif au-delà duquel on attend un repli
-    stretch_atr: float = 1.2          # écart à l'EMA20 M5 (en ATR M5) au-delà duquel le prix est « étiré »
-    spread_wide_mult: float = 1.6     # spread > 1.6 x typique => attendre
-    expiry_bars: dict[str, int] = field(default_factory=lambda: {"M5": 6, "M15": 4, "M30": 3, "H1": 3, "H4": 2})
-    max_new_per_round: int = 1
-    # Une stratégie n'est tradée sur une unité de temps que si elle y gagne globalement après coûts
-    # (toutes paires confondues, sur l'historique d'apprentissage). Constat v6/v7 : en M5/M15 le spread et la
-    # commission représentent une part trop grande d'un petit stop ; ces unités restent scannées et tradées
-    # dès qu'un apprentissage y mesure un avantage net.
-    min_pooled_ev_r: float = 0.0
-    use_timing: bool = True           # choisi sur la période d'apprentissage (IS), jamais sur l'OOS
-    # Profil « machine à opportunités » : sans exigence d'avantage historique, on trade toute opportunité dont le
-    # profil de gain est asymétrique (objectif >= min_payoff_rr fois le risque, ou stop suiveur) — petites pertes,
-    # gros gains. Mesuré par scripts/profile_study.py ; réservé au compte démo.
-    require_edge: bool = True
-    min_payoff_rr: float = 0.0
-    max_cost_r: float = 0.0           # > 0 : refuse si spread + commission dépassent cette part du risque (ex. 0,10)
-    allowed_tfs: tuple[str, ...] = () # vide = toutes les unités scannées
+    mode: str = "adaptive"            # adaptive : exploite + teste (Thompson) · prudent : exploite seulement
+    # point de départ historique (prior) et apprentissage en direct
+    shrink_k: float = 20.0            # rétrécissement de la stratégie@TF (toutes paires) vers 0
+    shrink_k_local: float = 100.0     # une paire / un régime ne s'écarte de la moyenne de la stratégie que sur preuve forte
+    prior_cap_n: float = 50.0         # poids maximal de l'historique, en équivalent-trades réels
+    unknown_prior_mu: float = -0.05   # bras sans historique : légèrement négatif (les frais existent)
+    unknown_prior_n: float = 5.0
+    sigma_r: float = 1.2              # dispersion d'un trade, en R
+    half_life_days: float = 60.0      # les résultats réels récents comptent plus
+    min_confidence: float = 0.6       # mode prudent : P(espérance > 0) minimale
+    risk_floor: float = 0.15          # taille minimale (fraction du risque max par trade) d'un test
+    # garde-fous du présent
+    max_cost_r: float = 0.10          # spread + commission au plus 10 % du risque du trade
+    spread_wide_mult: float = 1.6     # spread > 1,6 x typique : attendre
+    conflict_margin_r: float = 0.05   # écart d'espérance pour trancher deux sens opposés sur une paire
+    max_new_per_round: int = 3
+    expiry_bars: dict[str, int] = field(default_factory=lambda: {"M5": 6, "M15": 4, "M30": 3, "H1": 3, "H4": 2, "D1": 1})
+    # timing (désactivé : l'attente d'un repli ou d'une confirmation dégradait les résultats mesurés)
+    use_timing: bool = False
+    chase_frac: float = 0.25
+    stretch_atr: float = 1.2
+    min_trades_cell: int = 30         # affichage des cellules historiques
 
 
 @dataclass
@@ -77,11 +77,18 @@ class Opportunity:
     analysis: dict[str, Any] = field(default_factory=dict)
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     # évaluation courante
-    p: float = 0.0
-    ev_hist: float = 0.0
+    p: float = 0.0                   # probabilité de gain (historique)
+    ev_hist: float = 0.0             # espérance historique de la cellule (prior), en R
     n_hist: int = 0
-    ev_pool: float = 0.0             # espérance de la stratégie sur cette unité de temps, toutes paires (R, coûts inclus)
-    n_pool: int = 0
+    n_live: int = 0                  # trades réels de ce bras (stratégie@TF)
+    live_mean_r: float | None = None
+    mu_post: float = 0.0             # espérance a posteriori (historique + réel)
+    sd_post: float = 0.0
+    p_edge: float = 0.0              # confiance : P(espérance nette > 0) de cette opportunité
+    arm_conf: float = 0.0            # confiance de la stratégie@TF toutes paires (historique + réel)
+    theta: float = 0.0               # tirage de Thompson
+    decision: str = ""               # exploiter | tester | écartée
+    risk_frac: float = 0.0           # fraction du risque max par trade demandée au Risk Engine
     cost_r_now: float = 0.0
     cost_r_typ: float = 0.0
     rr_ref: float = 0.0
@@ -89,7 +96,7 @@ class Opportunity:
     ev_now: float = 0.0
     score: float = 0.0
     price_now: float = 0.0
-    expected_gain: float = 0.0       # devise du compte, pour le risque standard du compte
+    expected_gain: float = 0.0       # devise du compte, pour le risque demandé
     timing: str = ""
     timing_reason: str = ""
     limit_price: float | None = None
@@ -142,6 +149,7 @@ class OpportunityHunter:
         self.meta = meta
         self.legacy_tf = legacy_tf
         self.commission = commission_per_lot
+        self.learner = LiveLearner(self.cfg.half_life_days)
 
     # ------------------------------------------------------------------ statistiques apprises
     def _stats(self, strategy: str, tf: str) -> dict | None:
@@ -161,28 +169,66 @@ class OpportunityHunter:
                 return c
         return s.get("by_regime", {}).get(regime, {"n": 0, "wins": 0, "sum_r": 0.0})
 
-    def estimate(self, strategy: str, tf: str, regime: str, symbol: str, p0: float) -> tuple[float, float, int, float, int]:
-        """Espérance et probabilité par rétrécissement hiérarchique (Bayes empirique) :
-        0 -> stratégie@TF (toutes paires) -> paire -> paire × régime.
-        Une cellule n'est jamais jugée seule : si la stratégie perd globalement sur cette unité de temps
-        (ex. coûts trop lourds en M5), une bonne série locale est ramenée vers ce constat — c'est ce qui
-        limite la « malédiction du gagnant » quand on choisit la meilleure parmi des centaines de cellules."""
+    def estimate(self, strategy: str, tf: str, regime: str, symbol: str, p0: float) -> tuple[float, float, int]:
+        """Point de départ historique par rétrécissement hiérarchique : stratégie@TF -> paire -> paire × régime.
+        Une bonne série locale est ramenée vers le constat global (limite la « malédiction du gagnant »)."""
         s = self._stats(strategy, tf)
         if not s:
-            return p0, 0.0, 0, 0.0, 0
-        k = self.cfg.shrink_k
+            return p0, 0.0, 0
         allc = s.get("all") or _sum_cells(s.get("by_regime", {}).values())
-        levels = [allc, s.get("by_symbol_all", {}).get(symbol), s.get("by_symbol", {}).get(symbol, {}).get(regime)]
-        ev, p, n_used = 0.0, p0, 0
-        pool = (allc.get("sum_r", 0.0) / (allc.get("n", 0) + k), int(allc.get("n", 0))) if allc else (0.0, 0)
-        for c in levels:
+        levels = [(allc, self.cfg.shrink_k), (s.get("by_symbol_all", {}).get(symbol), self.cfg.shrink_k_local),
+                  (s.get("by_symbol", {}).get(symbol, {}).get(regime), self.cfg.shrink_k_local)]
+        ev, p = 0.0, p0
+        for c, k in levels:
             if not c or not c.get("n"):
                 continue
             n = c["n"]
             ev = (c.get("sum_r", 0.0) + k * ev) / (n + k)
             p = (c.get("wins", 0) + k * p) / (n + k)
-            n_used = int(n)
-        return p, ev, n_used, pool[0], pool[1]
+        return p, ev, int(allc.get("n", 0))  # poids du point de départ = preuve accumulée par la stratégie@TF
+
+    def belief(self, strategy: str, tf: str, mu0: float, n0: float, now: datetime) -> tuple[float, float, int, float | None]:
+        """Croyance a posteriori : historique plafonné + trades réels récents du bras stratégie@TF."""
+        c = self.cfg
+        if n0 > 0:
+            n0 = min(float(n0), c.prior_cap_n)
+        else:
+            mu0, n0 = c.unknown_prior_mu, c.unknown_prior_n
+        n_live, sum_live, k = self.learner.stats(f"{strategy}@{tf}", now)
+        mu, sd = posterior(mu0, n0, n_live, sum_live, c.sigma_r)
+        return mu, sd, k, (sum_live / n_live if n_live else None)
+
+    def arm_confidence(self, strategy: str, tf: str, now: datetime) -> float:
+        """P(espérance > 0) de la stratégie@TF toutes paires : historique global plafonné + trades réels."""
+        s = self._stats(strategy, tf)
+        a = (s.get("all") or _sum_cells(s.get("by_regime", {}).values())) if s else {"n": 0, "sum_r": 0.0}
+        n = int(a.get("n", 0))
+        mu0 = a.get("sum_r", 0.0) / (n + self.cfg.shrink_k) if n else 0.0
+        mu, sd, _, _ = self.belief(strategy, tf, mu0, n, now)
+        return p_positive(mu, sd)
+
+    def arms(self, tfs: list[str], now: datetime | None = None) -> list[dict[str, Any]]:
+        """État de l'apprentissage par bras (affichage) : historique, réel, confiance, probabilité d'être joué."""
+        now = now or datetime.now(timezone.utc)
+        out = []
+        for st in self.strategies:
+            if not st.enabled:
+                continue
+            for tf in tfs:
+                s = self._stats(st.name, tf)
+                a = (s.get("all") or _sum_cells(s.get("by_regime", {}).values())) if s else {"n": 0, "sum_r": 0.0}
+                n_h = int(a.get("n", 0))
+                mu0 = a.get("sum_r", 0.0) / (n_h + self.cfg.shrink_k) if n_h else 0.0
+                mu, sd, k, live = self.belief(st.name, tf, mu0, n_h, now)
+                conf = p_positive(mu, sd)
+                trade_p = conf if self.cfg.mode == "adaptive" else (1.0 if conf >= 0.5 else 0.0)
+                out.append({"arm": f"{st.name}@{tf}", "strategy": st.name, "tf": tf, "hist_n": n_h,
+                            "hist_mean_r": round(mu0, 3), "live_trades": k, "live_mean_r": None if live is None else round(live, 3),
+                            "mu": round(mu, 3), "sd": round(sd, 3), "confidence": round(conf, 3),
+                            "play_prob": round(trade_p, 3),
+                            "status": ("exploitée" if conf >= 0.5 else "testée" if trade_p >= 0.1 else "rare") if trade_p > 0
+                            else "en veille"})
+        return sorted(out, key=lambda x: -x["confidence"])
 
     # ------------------------------------------------------------------ détection
     def detect(self, symbol: str, tf: str, F: FeatureView, i: int, now: datetime,
@@ -209,14 +255,14 @@ class OpportunityHunter:
     # ------------------------------------------------------------------ évaluation au prix actuel
     def evaluate(self, o: Opportunity, bid: float, ask: float, spec: SymbolSpec, vpu: float,
                  risk_amount: float | None = None, orderflow: OrderFlowSnapshot | None = None,
-                 ctx: dict | None = None, features: dict | None = None) -> Opportunity:
+                 ctx: dict | None = None, features: dict | None = None, now: datetime | None = None) -> Opportunity:
         price = ask if o.sgn > 0 else bid
         spread = ask - bid
         o.price_now = price
         risk_ref = abs(o.entry_ref - o.sl)
         o.rr_ref = abs(o.tp - o.entry_ref) / risk_ref if risk_ref > 0 else 0.0
         p0 = 1.0 / (1.0 + max(o.rr_ref, 0.1))
-        o.p, o.ev_hist, o.n_hist, o.ev_pool, o.n_pool = self.estimate(o.strategy, o.tf, o.regime, o.symbol, p0)
+        o.p, o.ev_hist, o.n_hist = self.estimate(o.strategy, o.tf, o.regime, o.symbol, p0)
         if self.meta is not None and features is not None:
             try:
                 cand = Candidate(o.strategy, o.direction, o.entry_ref, o.sl, o.tp, o.base_score)
@@ -225,10 +271,14 @@ class OpportunityHunter:
                 o.ev_hist = 0.5 * o.ev_hist + 0.5 * (pm * o.rr_ref - (1 - pm))
             except Exception:  # noqa: BLE001
                 pass
+        now = now or datetime.now(timezone.utc)
+        o.mu_post, o.sd_post, o.n_live, o.live_mean_r = self.belief(o.strategy, o.tf, o.ev_hist, o.n_hist, now)
+        o.arm_conf = self.arm_confidence(o.strategy, o.tf, now)
         risk_now = (price - o.sl) * o.sgn
         reward_now = (o.tp - price) * o.sgn
         if risk_now <= 0 or reward_now <= 0:
             o.ev_now, o.rr_now, o.timing, o.timing_reason = -9.0, 0.0, SKIP, "prix au-delà du stop ou de l'objectif"
+            o.decision, o.risk_frac, o.p_edge = "écartée", 0.0, 0.0
             return o
         o.rr_now = reward_now / risk_now
         comm = self.commission if self.commission is not None else spec.commission_per_lot
@@ -236,7 +286,7 @@ class OpportunityHunter:
         typ_spread = spec.typical_spread_pips * spec.pip_size
         o.cost_r_now = (spread + comm_price) / risk_now
         o.cost_r_typ = (typ_spread + comm_price) / risk_now
-        ev = o.ev_hist - (o.cost_r_now - o.cost_r_typ)
+        ev = o.mu_post - (o.cost_r_now - o.cost_r_typ)  # espérance a posteriori, corrigée du coût du moment
         if o.trail == 0:  # cibles fixes : le déplacement du prix depuis le signal modifie le R/R réel
             # Référence = exécution typique de l'apprentissage (signal + spread typique à l'achat), pour ne pas
             # compter deux fois le spread (déjà dans le coût).
@@ -249,7 +299,14 @@ class OpportunityHunter:
             adj_rr = (o.tp - (cur_fill - spread_shift)) * o.sgn / ((cur_fill - spread_shift - o.sl) * o.sgn)
             ev += float(np.clip(o.p * (adj_rr - rr_fill), -0.5, 0.3)) if cur_rr > 0 else 0.0
         o.ev_now = ev
-        risk_amt = risk_amount or 0.0
+        o.p_edge = p_positive(ev, o.sd_post)
+        o.theta = ev + draw_z(o.id) * o.sd_post  # tirage fixe par opportunité : pas de « clignotement »
+        c = self.cfg
+        # prudent : la stratégie doit gagner globalement (historique + réel) ET l'opportunité être sûre
+        take = o.theta > 0 if c.mode == "adaptive" else (o.p_edge >= c.min_confidence and o.arm_conf >= 0.5)
+        o.decision = ("exploiter" if o.p_edge >= 0.5 else "tester") if take else "écartée"
+        o.risk_frac = float(np.clip(1.25 * o.p_edge, c.risk_floor, 1.0)) if take else 0.0
+        risk_amt = (risk_amount or 0.0) * (o.risk_frac or 1.0)
         o.expected_gain = round(ev * risk_amt, 2) if risk_amt else 0.0
         score = o.base_score + float(np.clip(ev * 25, -15, 15))
         if orderflow is not None:
@@ -264,7 +321,7 @@ class OpportunityHunter:
         o.score = min(score, 99.0)
         o.timing, o.timing_reason, o.limit_price = self.timing(o, price, spread, spec, ctx)
         if not self.cfg.use_timing and o.timing in (WAIT_PULLBACK, WAIT_CONFIRM):
-            o.timing, o.timing_reason, o.limit_price = ENTER, "entrée immédiate (attente non retenue par l'apprentissage)", None
+            o.timing, o.timing_reason, o.limit_price = ENTER, "entrée immédiate", None
         return o
 
     def timing(self, o: Opportunity, price: float, spread: float, spec: SymbolSpec,
@@ -324,8 +381,9 @@ class OpportunityHunter:
                 o.status, o.status_reason = "rejetée", f"conflit de sens sur {o.symbol} sans écart d'espérance suffisant"
             elif other is not None and other.ev_now > o.ev_now:
                 o.status, o.status_reason = "rejetée", f"opportunité inverse plus forte sur {o.symbol}"
-        # les opportunités réellement tradables d'abord, puis par espérance nette au prix actuel
-        ranked = sorted(live, key=lambda o: (o.status != "rejetée", self.pool_ok(o), o.ev_now, o.score), reverse=True)
+        # décidées d'abord, puis par tirage (adaptatif) ou confiance (prudent)
+        key = (lambda o: o.theta) if self.cfg.mode == "adaptive" else (lambda o: o.p_edge)
+        ranked = sorted(live, key=lambda o: (o.status != "rejetée", o.decision != "écartée", key(o), o.score), reverse=True)
         for o in opps:
             o.rank = 0
             if o.timing == SKIP and o.status not in FINAL:
@@ -334,64 +392,40 @@ class OpportunityHunter:
             o.rank = r
         return ranked
 
-    def pool_ok_key(self, strategy: str, tf: str) -> bool:
-        """Cette stratégie est-elle autorisée à trader sur cette unité de temps (même règle que pool_ok) ?"""
-        s = self._stats(strategy, tf)
-        if not s:
-            return False
-        a = s.get("all") or _sum_cells(s.get("by_regime", {}).values())
-        n = int(a.get("n", 0))
-        return n >= self.cfg.min_trades_cell and a.get("sum_r", 0.0) / (n + self.cfg.shrink_k) > self.cfg.min_pooled_ev_r
-
-    def tradable(self, tfs: list[str]) -> list[str]:
-        return sorted(f"{st.name}@{tf}" for st in self.strategies if st.enabled for tf in tfs if self.pool_ok_key(st.name, tf))
-
-    def pool_ok(self, o: Opportunity) -> bool:
-        """La stratégie gagne-t-elle globalement sur cette unité de temps après coûts (toutes paires), avec assez de trades ?"""
-        return o.n_pool >= self.cfg.min_trades_cell and o.ev_pool > self.cfg.min_pooled_ev_r
-
     def eligible(self, o: Opportunity) -> tuple[bool, str]:
         if o.status == "rejetée":
             return False, o.status_reason
-        if self.cfg.allowed_tfs and o.tf not in self.cfg.allowed_tfs:
-            return False, f"unité {o.tf} non tradée dans ce profil ({'/'.join(self.cfg.allowed_tfs)})"
-        if self.cfg.max_cost_r > 0 and o.cost_r_now > self.cfg.max_cost_r:
-            return False, f"frais {100 * o.cost_r_now:.0f} % du risque > {100 * self.cfg.max_cost_r:.0f} %"
-        if self.cfg.min_payoff_rr > 0 and o.trail <= 0 and o.rr_now < self.cfg.min_payoff_rr:
-            return False, f"gain potentiel {o.rr_now:.1f}R < {self.cfg.min_payoff_rr:.1f}R (profil asymétrique exigé)"
-        if not self.cfg.require_edge:
-            if o.score < self.cfg.min_score:
-                return False, f"score {o.score:.0f} < {self.cfg.min_score:.0f}"
-            return True, ""
-        if o.n_pool == 0:
-            return False, f"aucun historique pour {o.strategy} en {o.tf} — surveillée seulement"
-        if o.n_pool < self.cfg.min_trades_cell:
-            return False, (f"historique insuffisant pour {o.strategy} en {o.tf} ({o.n_pool} trades < {self.cfg.min_trades_cell}) "
-                           "— surveillée seulement")
-        if not self.pool_ok(o):
-            return False, (f"{o.strategy} perd en {o.tf} après coûts sur l'historique ({o.ev_pool:+.2f}R sur {o.n_pool} trades) "
-                           "— surveillée seulement")
-        if o.ev_now < self.cfg.min_ev_r:
-            return False, f"espérance nette {o.ev_now:+.2f}R < {self.cfg.min_ev_r:+.2f}R" + (" (aucun historique)" if o.n_hist == 0 else "")
-        if o.score < self.cfg.min_score:
-            return False, f"score {o.score:.0f} < {self.cfg.min_score:.0f}"
+        c = self.cfg
+        if c.max_cost_r > 0 and o.cost_r_now > c.max_cost_r:
+            return False, f"frais {100 * o.cost_r_now:.0f} % du risque > {100 * c.max_cost_r:.0f} % (stop trop serré pour le spread)"
+        if o.decision == "écartée":
+            live = f", {o.n_live} trades réels" if o.n_live else ""
+            if c.mode == "adaptive":
+                return False, f"non retenue à ce tirage : confiance {o.p_edge:.0%}, espérance {o.ev_now:+.2f} R{live}"
+            if o.arm_conf < 0.5:
+                return False, (f"confiance : {o.strategy} en {o.tf} pas encore gagnante toutes paires "
+                               f"({o.arm_conf:.0%}{live})")
+            return False, f"confiance {o.p_edge:.0%} < {c.min_confidence:.0%} (espérance {o.ev_now:+.2f} R{live})"
         return True, ""
 
     # ------------------------------------------------------------------ conversion en signal
     def to_signal(self, o: Opportunity, n_total: int, n_pairs: int, tfs: list[str], now: datetime,
                   valid_minutes: int = 30) -> Signal:
         dg = get_spec(o.symbol).digits
+        live = (f", {o.n_live} trades réels à {o.live_mean_r:+.2f} R" if o.n_live and o.live_mean_r is not None
+                else ", aucun trade réel encore")
         txt = (f"Opportunity Hunter : classée n°{o.rank} sur {n_total} opportunité(s) vivante(s) "
                f"({n_pairs} paires × {'/'.join(tfs)} × {len(self.strategies)} stratégies analysées). "
                f"{o.symbol} {o.direction} — {o.strategy} en {o.tf}, régime {o.regime}. " + " ; ".join(o.reasons) +
-               f". Espérance nette au prix actuel {o.ev_now:+.2f}R (apprise {o.ev_hist:+.2f}R sur {o.n_hist} trades, "
-               f"coût actuel {o.cost_r_now:.2f}R vs typique {o.cost_r_typ:.2f}R), probabilité {o.p:.0%}, "
-               f"R/R {o.rr_now:.2f}. Timing : {o.timing_reason}."
+               f". Décision : {o.decision.upper()} — confiance {o.p_edge:.0%}, espérance {o.ev_now:+.2f} R "
+               f"(historique {o.ev_hist:+.2f} R sur {o.n_hist} trades{live}), coût {o.cost_r_now:.2f} R, "
+               f"R/R {o.rr_now:.2f}, taille {o.risk_frac:.0%} du risque max."
                + (f" Confluences : {', '.join(o.confluences)}." if o.confluences else ""))
         return Signal(symbol=o.symbol, timeframe=o.tf, direction=o.direction, strategy=o.strategy,
                       entry=round(o.price_now, dg), sl=round(o.sl, dg), tp=round(o.tp, dg), score=round(o.score, 1),
                       probability=round(o.p, 3), rr=round(o.rr_now, 2), ev_r=round(o.ev_now, 3), regime=o.regime,
                       reasons=o.reasons, explanation=txt, confluences=o.confluences,
                       analysis={**o.analysis, "hunter": {"rank": o.rank, "n_total": n_total, "ev_hist": o.ev_hist,
-                                                         "cost_r_now": o.cost_r_now, "timing": o.timing}},
-                      created_at=now, valid_minutes=valid_minutes, trail=o.trail)
+                                                         "decision": o.decision, "confidence": o.p_edge,
+                                                         "n_live": o.n_live, "cost_r_now": o.cost_r_now}},
+                      created_at=now, valid_minutes=valid_minutes, trail=o.trail, risk_scale=o.risk_frac or 1.0)

@@ -82,57 +82,31 @@ Recherche sur ~14 ans d'historique MT5 (robustesse + walk-forward de l'agent + v
 Démonstration complète en 17 étapes : [`docs/DEMO_CHECKLIST.md`](docs/DEMO_CHECKLIST.md).
 Accès à l'application (VPS, téléphone) : [`deploy/windows/GUIDE_ACCES_APP.md`](deploy/windows/GUIDE_ACCES_APP.md).
 
-## Opportunity Hunter (cerveau décisionnel)
+## Cerveau adaptatif (Opportunity Hunter)
 
-À chaque cycle (`FXA_LOOP_SECONDS`, 20 s par défaut) :
+L'agent n'applique pas des règles figées tirées de l'historique : il **apprend en tradant**.
 
-1. **Scan** : pour chaque paire × unité de temps (`FXA_SCAN_TIMEFRAMES`, défaut M5, M15, H1), dès qu'une nouvelle
-   bougie est clôturée, les features (régime, SMC, price action, order flow, contexte des unités supérieures) sont
-   recalculées et les 8 stratégies évaluées. Une opportunité M5 est donc vue 5 minutes au plus après sa formation,
-   sans attendre la clôture H1.
-2. **Évaluation au prix actuel** (toutes les opportunités vivantes, à chaque cycle) :
-   - espérance historique de la combinaison stratégie@TF × paire × régime, estimée par rétrécissement hiérarchique
-     (0 → stratégie@TF toutes paires → paire → paire × régime) ;
-   - moins le surcoût du spread actuel par rapport au spread typique (coût en R = (spread + commission) / risque) ;
-   - plus la correction du R/R réel si le prix a bougé depuis le signal ;
-   - le gain attendu en devise = espérance nette × risque du compte.
-3. **Classement global** toutes paires et stratégies confondues ; les sens opposés sur une même paire se neutralisent
-   s'ils sont trop proches, et les confluences ajoutent des points.
-4. **Timing** : ENTRER, ATTENDRE_REPLI (prix déjà parti vers l'objectif ou étiré par rapport à l'EMA20 M5 : un ordre
-   limite est visé), ATTENDRE_CONFIRMATION (dernière bougie M5 fortement contraire), ATTENDRE_SPREAD, IGNORER
-   (trop près du stop). L'apprentissage décide, sur sa seule période IS, si l'attente améliore les résultats.
-5. **Sélection** : la n°1 éligible (espérance nette ≥ 0,05 R, stratégie rentable sur cette unité de temps après coûts)
-   passe au Risk Engine puis à l'exécution vérifiée ; une nouvelle position au plus par cycle.
+1. **Détection** — boucle toutes les 20 s ; à chaque clôture de bougie M5, M15, H1 ou H4, les 9 stratégies sont
+   évaluées sur les 9 instruments (analyse : régime, structure, SMC, order flow, unités supérieures).
+2. **Croyance** — pour chaque stratégie@unité de temps, une espérance en R :
+   historique (`models/prior`, toutes stratégies × unités, coûts inclus, poids plafonné à 50 trades) **+ trades réels
+   de l'agent** (les récents comptent plus : demi-vie 60 jours). Corrigée au prix et au spread du moment.
+3. **Décision** (profil Adaptatif, par défaut) — tirage de Thompson : chaque opportunité est jouée avec une probabilité
+   égale à la confiance P(espérance > 0). Ce qui marche est souvent joué, l'incertain est testé, ce qui perd devient
+   rare — et redevient joué si le marché change. Profil Prudent : seulement si confiance ≥ 60 %.
+4. **Taille** — 15 % à 100 % du risque maximum (0,5 % par ordre) selon la confiance ; le Risk Engine, indépendant,
+   plafonne, contrôle l'exposition (8 positions, 3 % de risque total, 2,5 % par devise) et coupe à −3 % jour / −6 %
+   semaine (reprise automatique) ou −10 % depuis le plus haut (réinitialisation manuelle).
+5. **Garde-fous du présent** — frais (spread + commission) ≤ 10 % du risque, spread anormal, prix trop près du stop,
+   sens opposés sur une même paire.
 
-Le tableau « Opportunity Hunter — classement en direct » du tableau de bord (et `GET /api/opportunities`) montre
-chaque opportunité avec son espérance nette, son gain attendu, son coût, son timing et la raison de son statut.
-Apprentissage : `python scripts/train_hunter.py --version vX-hunter` ; test sur données inédites :
-`python scripts/forward_test.py --version vX-hunter` (sur le VPS, bougies MT5 de chaque unité de temps).
+Le nombre d'ordres n'est fixé nulle part : il dépend du marché et de ce que l'agent apprend. Tableau de bord :
+« Opportunity Hunter » (décision, confiance, taille de chaque opportunité), « Activité par heure » (motifs exacts),
+« Apprentissage en direct » (confiance de chaque stratégie). Telegram : `/profil adaptatif|prudent`, `/apprentissage`.
+Compte réel : observation seulement tant qu'aucune version n'est validée (règle du projet).
 
-## Profils : prudent, actif, machine à opportunités
-
-Commutables à tout moment (tableau de bord → Contrôle, ou Telegram `/profil prudent|actif|opportunites`), y compris
-sur compte réel (choix du propriétaire, avec avertissement) ; `main.py` refuse toutefois tout compte réel tant qu'aucune
-version du modèle n'est validée. Étude `scripts/profile_study.py` (walk-forward 2024-02 → 2025-07, 9 instruments,
-coûts inclus, sorties comme en direct) — détail dans `reports/profiles/REPORT.md` :
-
-| Profil | Ordres/jour | Gagnants | Gain moyen | Perte moyenne | PF | Résultat |
-|---|---|---|---|---|---|---|
-| **Prudent** (H1 rentable, espérance ≥ +0,05 R) | 0,9 | 50 % | +1,17 R | −0,98 R | 1,19 | +33 % |
-| Avantage ≥ 0 | 1,2 | 47 % | +1,17 R | −0,97 R | 1,07 | +7,6 % |
-| **Actif** (tout, frais ≤ 5 % du risque) | 5,0 | 46 % | +1,11 R | −0,97 R | 0,99 | −5,9 % |
-| H1, toutes stratégies | 5,3 | 46 % | +1,11 R | −0,96 R | 0,95 | −22,5 % |
-| H1 + M15, frais ≤ 10 % | 8,0 | 44 % | +1,12 R | −0,96 R | 0,90 | −71 % |
-| **Machine** (tout, frais ≤ 10 % du risque) | 10,5 | 44 % | +1,11 R | −0,95 R | 0,91 | −80 % |
-| Ancienne machine (gain visé ≥ 2R) | 13,6 | 38 % | +1,13 R | −0,94 R | 0,75 | effondrement |
-| Tout prendre | 15,7 | 41 % | +1,11 R | −0,96 R | 0,79 | effondrement |
-
-Les opportunités ne manquent pas (jusqu'à 16 par jour) ; au-delà de la meilleure, elles perdent en moyenne après frais.
-Le filtre de frais (spread + commission rapportés au risque) est le levier le plus efficace en intraday. Ces données
-ont déjà servi : résultats indicatifs, le test forward et le compte démo restent les juges.
-
-Correction de méthode (29/11/2026) : les backtests fermaient toute position au bout de 48 h alors que l'agent en
-direct laisse travailler son stop suiveur ; les sorties sont désormais identiques au direct (plafond 30 jours).
+Socle historique : `python scripts/build_prior.py`. Étude du cerveau (walk-forward avec apprentissage en ligne) :
+`python scripts/profile_study.py` → `reports/profiles/REPORT.md`.
 
 ## Modes et contrôle
 
@@ -161,6 +135,20 @@ Voir `reports/learning/v3/REPORT.md`. Sur 9 instruments (2023-01 → 2025-07, M1
 |---|---|---|---|---|
 | Agent complet hors échantillon (9 mois, jamais optimisé) | 184 | +2,3 % | 1,03 | 11,6 % |
 | Walk-forward (7 fenêtres de 3 mois) | 576 | −6,8 % | 0,98 | — |
+
+### Cerveau adaptatif (version finale, `reports/profiles/REPORT.md`)
+
+Walk-forward 2024-02 → 2025-07, 9 instruments, M5/M15/H1/H4, apprentissage en ligne continu, coûts inclus, risque
+max 0,5 % par ordre (données déjà consultées : indicatif) :
+
+| Profil | Ordres/jour | Gagnants | Gain moyen | Perte moyenne | PF | Espérance | Résultat | DD max |
+|---|---|---|---|---|---|---|---|---|
+| Adaptatif (par défaut) | 7,8 | 43 % | +1,17 R | −0,93 R | 0,94 | −0,03 R | −24 % | 36 % |
+| Prudent | 1,2 | 45 % | +1,17 R | −0,92 R | 1,01 | +0,02 R | +1,4 % | 10 % |
+
+L'apprentissage en ligne divise par deux la perte par trade de l'adaptatif (−0,05 R sans apprentissage). L'adaptatif
+paie des tests pour apprendre ; il se resserre automatiquement sur ce qui gagne en direct. Juge final : test forward
+`python scripts/forward_test.py --version v10-adaptatif` (mars → novembre 2026, une seule fois) et le compte démo.
 
 ### Opportunity Hunter (M5/M15/H1, 9 instruments, IS 2023-02 → 2024-10, OOS 2024-10 → 2025-07)
 
@@ -200,5 +188,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 89 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 96 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

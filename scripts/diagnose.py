@@ -57,6 +57,8 @@ def api_state(st: Settings) -> dict:
         out = {"status": httpx.get(f"{base}/api/status", headers=h, timeout=20).json()}
         r = httpx.get(f"{base}/api/hunter/stats", headers=h, timeout=20)
         out["hunter"] = r.json() if r.status_code == 200 else None
+        r = httpx.get(f"{base}/api/learning/live", headers=h, timeout=20)
+        out["learning"] = r.json() if r.status_code == 200 else None
         out["opps"] = httpx.get(f"{base}/api/opportunities", headers=h, timeout=20).json()
         return out
     except Exception as e:  # noqa: BLE001
@@ -138,29 +140,27 @@ def main() -> int:
                                                                        if fw else (v.get('gate') or [''])[0][:90]))
 
     # 4 ---------------------------------------------------------------------------------------------------
-    p("\n4) Le rejet de v8 bloque-t-il les nouvelles opportunités ?")
-    if not st.allow_unvalidated_model and not reg.get("active"):
-        p("   OUI : aucune version n'est validée et FXA_ALLOW_UNVALIDATED_MODEL=false → l'agent n'a AUCUNE statistique "
-          "et ne propose aucun trade.")
+    p("\n4) Une version rejetée bloque-t-elle les opportunités ?")
+    hs = (status.get("hunter") or {})
+    if hs.get("trading_allowed") is False:
+        p("   OUI : compte réel sans version validée → le cerveau observe seulement (règle du projet).")
     else:
-        p("   Non directement : sur compte démo avec FXA_ALLOW_UNVALIDATED_MODEL=true, une version rejetée reste utilisable. "
-          "En revanche le Hunter ne trade que les stratégies@unités de temps rentables après coûts dans cette version "
-          "(point 5) et seulement si l'espérance nette de l'opportunité ≥ +0,05 R.")
-    if model.get("version") and model.get("status") == "rejected":
-        p(f"   La version chargée ({model['version']}) est rejetée : elle tourne quand même en démo, avec ses propres règles.")
+        p("   Non : le cerveau adaptatif part de l'historique (models/prior) et apprend de chaque trade réel ; "
+          "aucune stratégie n'est bloquée définitivement.")
 
     # 5 ---------------------------------------------------------------------------------------------------
-    p("\n5) Stratégies autorisées à proposer des trades")
-    trad = (live.get("hunter") or {}).get("tradable") or hun.get("tradable")
-    if trad is not None:
-        p(f"   Autorisées : {', '.join(trad) or 'AUCUNE'}")
-        p("   Toutes les autres combinaisons stratégie@unité de temps sont scannées et affichées « surveillées », jamais tradées.")
-    else:
+    p("\n5) Stratégies : confiance actuelle (historique + trades réels)")
+    p(f"   Cerveau : {'adaptatif (exploite + teste)' if hs.get('mode') == 'adaptive' else 'prudent (exploite seulement)' if hs.get('mode') else '?'}"
+      f" · profil {(status.get('profile') or {}).get('label', '?')}")
+    arms = (live.get("learning") or {}).get("arms") or []
+    for a in arms[:15]:
+        p(f"   {a['arm']:<26} confiance {a['confidence']:>5.0%} · réels {a['live_trades']:>3} · {a['status']}")
+    if not arms:
         p("   (nécessite l'API en direct)")
     cfg = (live.get("opps") or {}).get("config") or {}
     if cfg:
-        p(f"   Seuils du Hunter : espérance nette ≥ {cfg.get('min_ev_r')} R · score ≥ {cfg.get('min_score')} · "
-          f"{cfg.get('max_new_per_round')} entrée(s) par cycle · timing {'actif' if cfg.get('use_timing') else 'désactivé'}")
+        p(f"   Garde-fous : frais ≤ {100 * (cfg.get('max_cost_r') or 0):.0f} % du risque · {cfg.get('max_new_per_round')} entrée(s) "
+          f"par cycle · timing {'actif' if cfg.get('use_timing') else 'désactivé'}")
 
     # 6 ---------------------------------------------------------------------------------------------------
     p("\n6) Opportunités par heure (uniques, compteurs du Hunter)")

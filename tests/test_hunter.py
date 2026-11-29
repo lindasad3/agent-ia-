@@ -1,15 +1,20 @@
-"""Opportunity Hunter : classement global, espérance nette au prix actuel, timing, conflits, intégration agent."""
+"""Opportunity Hunter + cerveau adaptatif : classement global, espérance au prix actuel, décision (Thompson /
+prudent), apprentissage en direct, garde-fous du présent, intégration à l'agent."""
+import statistics
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
 from forex_agent.agent.runtime import AgentRuntime
+from forex_agent.brain.bandit import LiveLearner, draw_z, p_positive, posterior
 from forex_agent.brain.hunter import (ENTER, SKIP, WAIT_CONFIRM, WAIT_PULLBACK, WAIT_SPREAD, HunterConfig, Opportunity,
                                       OpportunityHunter)
 from forex_agent.execution.paper import PaperBroker, ReplayMarket
+from forex_agent.models import AccountInfo, Signal, Tick
+from forex_agent.risk.engine import RiskConfig, RiskEngine, RiskState
 from forex_agent.storage.db import Store
 from forex_agent.strategies.library import default_strategies
-from forex_agent.symbols import get_spec
+from forex_agent.symbols import get_spec, value_per_price_unit
 from tests.conftest import make_m1
 
 NOW = datetime(2025, 3, 3, 10, tzinfo=timezone.utc)
@@ -19,9 +24,10 @@ def cell(n, wins, sum_r):
     return {"n": n, "wins": wins, "sum_r": sum_r}
 
 
-PERF = {  # trend_trail en M15 : très bon sur GBPUSD, moyen sur EURUSD ; momentum@M5 : aucun historique
+PERF = {  # trend_trail en M15 : très bon sur GBPUSD, moyen sur EURUSD ; momentum@M15 : aucun historique
     "trend_trail@M15": {"by_symbol_all": {"EURUSD": cell(80, 36, 6.0), "GBPUSD": cell(80, 40, 24.0)},
                         "by_regime": {"TRANSITION": cell(160, 76, 30.0)}, "by_symbol": {}},
+    "smc_sweep@M5": {"all": cell(5000, 1500, -1350.0), "by_symbol_all": {}, "by_regime": {}, "by_symbol": {}},
 }
 
 
@@ -30,28 +36,89 @@ def opp(symbol="EURUSD", tf="M15", strategy="trend_trail", direction="BUY", entr
                        NOW - timedelta(minutes=15), NOW, NOW + timedelta(hours=1))
 
 
-def hunter():
-    return OpportunityHunter(default_strategies(), PERF, HunterConfig())
+def hunter(**kw):
+    return OpportunityHunter(default_strategies(), PERF, HunterConfig(**{"mode": "prudent", **kw}))
 
 
-def ev(o, bid, spread=0.00008, ctx=None):
+def ev(o, bid, spread=0.00008, ctx=None, h=None):
+    h = h or hunter(use_timing=True)
+    return h.evaluate(o, bid, bid + spread, get_spec(o.symbol), 100_000.0, 100.0, ctx=ctx, now=NOW)
+
+
+# ----------------------------------------------------------------------------- bandit
+def test_posterior_mixes_capped_history_with_live_results():
+    mu, sd = posterior(-0.2, 50, 0, 0.0, 1.2)
+    assert mu == -0.2 and abs(sd - 1.2 / 50 ** 0.5) < 1e-12
+    mu2, sd2 = posterior(-0.2, 50, 50, 50 * 0.4, 1.2)  # 50 trades réels à +0,4 R : l'historique ne pèse plus que moitié
+    assert abs(mu2 - 0.1) < 1e-12 and sd2 < sd
+    assert p_positive(0.0, 0.2) == 0.5 and p_positive(0.3, 0.1) > 0.99
+
+
+def test_thompson_draw_is_stable_per_opportunity_and_standard_normal():
+    assert draw_z("abc") == draw_z("abc")
+    zs = [draw_z(f"opp{k}") for k in range(4000)]
+    assert abs(statistics.mean(zs)) < 0.06 and abs(statistics.pstdev(zs) - 1) < 0.05
+
+
+def test_live_learner_forgets_old_results():
+    ln = LiveLearner(half_life_days=60)
+    ln.add("x@H1", 1.0, NOW - timedelta(days=60))
+    ln.add("x@H1", 1.0, NOW)
+    n, s, k = ln.stats("x@H1", NOW)
+    assert k == 2 and abs(n - 1.5) < 1e-9 and abs(s - 1.5) < 1e-9
+    ln.rebuild([{"strategy": "x", "timeframe": "H1", "pnl_r": -1.0, "close_time": NOW.isoformat(), "source": "agent"},
+                {"strategy": "x", "timeframe": "H1", "pnl_r": 5.0, "close_time": NOW.isoformat(), "source": "externe"}])
+    assert ln.stats("x@H1", NOW)[2] == 1  # seuls les trades de l'agent apprennent
+
+
+def test_adaptive_plays_each_strategy_as_often_as_its_confidence():
+    """Exploration : une stratégie perdante sur l'historique est encore testée, à la fréquence de sa confiance."""
+    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(mode="adaptive", max_cost_r=0.0))
+    taken, confs = 0, []
+    for k in range(600):
+        o = opp(tf="M5", strategy="smc_sweep")
+        o.id = f"t{k}"
+        h.evaluate(o, 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+        taken += h.eligible(o)[0]
+        confs.append(o.p_edge)
+    conf = statistics.mean(confs)
+    assert 0.02 < conf < 0.25 and abs(taken / 600 - conf) < 0.05
+    o = opp(tf="M5", strategy="smc_sweep")
+    h.evaluate(o, 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    if o.decision != "écartée":
+        assert o.decision == "tester" and o.risk_frac < 0.5  # un test se fait petit
+
+
+def test_live_results_change_the_decision():
+    """Le présent prime : des gains réels rendent confiante une stratégie perdante sur l'historique, et l'inverse."""
     h = hunter()
-    return h.evaluate(o, bid, bid + spread, get_spec(o.symbol), 100_000.0, 100.0, ctx=ctx)
+    losing = h.evaluate(opp(tf="M5", strategy="smc_sweep"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    assert losing.p_edge < 0.2 and not h.eligible(losing)[0]
+    for k in range(80):
+        h.learner.add("smc_sweep@M5", 0.8, NOW - timedelta(hours=k))
+    again = h.evaluate(opp(tf="M5", strategy="smc_sweep"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    assert again.p_edge > 0.9 and again.n_live == 80 and h.eligible(again)[0] and again.risk_frac == 1.0
+    good = ev(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, h=h)
+    assert h.eligible(good)[0]
+    for k in range(120):
+        h.learner.add("trend_trail@M15", -1.0, NOW - timedelta(hours=k))
+    bad = ev(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, h=h)
+    assert bad.p_edge < 0.01 and not h.eligible(bad)[0] and "confiance" in h.eligible(bad)[1]
 
 
+def test_unknown_strategy_starts_uncertain():
+    o = ev(opp(tf="M15", strategy="momentum"), 1.1000)
+    assert o.n_hist == 0 and 0.3 < o.p_edge < 0.5 and o.sd_post > 0.4
+
+
+# ----------------------------------------------------------------------------- évaluation au prix actuel
 def test_global_ranking_across_pairs_by_net_expectancy():
     h = hunter()
-    a = h.evaluate(opp("EURUSD"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    b = h.evaluate(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, 1.27012, get_spec("GBPUSD"), 100_000.0, 100.0)
+    a = h.evaluate(opp("EURUSD"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    b = h.evaluate(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, 1.27012, get_spec("GBPUSD"), 100_000.0, 100.0, now=NOW)
     ranked = h.rank([a, b])
     assert ranked[0].symbol == "GBPUSD" and ranked[0].rank == 1 and ranked[0].ev_now > ranked[1].ev_now
-    assert ranked[0].expected_gain > 0  # gain attendu en devise pour le risque standard
-
-
-def test_no_history_means_no_edge():
-    o = ev(opp(tf="M5", strategy="momentum"), 1.1000)
-    ok, why = hunter().eligible(o)
-    assert o.n_hist == 0 and not ok and "aucun historique" in why
+    assert ranked[0].expected_gain > 0
 
 
 def test_wide_spread_reduces_net_expectancy_and_waits():
@@ -61,100 +128,68 @@ def test_wide_spread_reduces_net_expectancy_and_waits():
     assert wide.timing == WAIT_SPREAD and normal.timing == ENTER
 
 
-def test_timing_rules():
+def test_costs_too_heavy_for_the_stop_are_refused():
+    h = hunter(max_cost_r=0.10)
+    tight = ev(opp(entry=1.1000, sl=1.0995, tp=1.1015), 1.1000, h=h)
+    wide = ev(opp(entry=1.1000, sl=1.0970, tp=1.1090), 1.1000, h=h)
+    assert tight.cost_r_now > 0.10 and not h.eligible(tight)[0] and "frais" in h.eligible(tight)[1]
+    assert wide.cost_r_now < 0.10
+
+
+def test_timing_rules_when_enabled():
     chased = ev(opp(), 1.1020)  # 1/3 du chemin vers l'objectif déjà parcouru
     assert chased.timing == WAIT_PULLBACK and chased.limit_price == 1.1000
-    near_sl = ev(opp(), 1.0983)
-    assert near_sl.timing == SKIP
+    assert ev(opp(), 1.0983).timing == SKIP
     ctx = {"ema20": 1.0990, "atr": 0.0005, "open": 1.1001, "close": 1.1000, "time": pd.Timestamp(NOW)}
-    stretched = ev(opp(), 1.1000, ctx=ctx)  # 2 ATR M5 au-dessus de l'EMA20
+    stretched = ev(opp(), 1.1000, ctx=ctx)
     assert stretched.timing == WAIT_PULLBACK and stretched.limit_price < 1.1000
     ctx2 = {"ema20": 1.1000, "atr": 0.0005, "open": 1.1006, "close": 1.1000, "time": pd.Timestamp(NOW)}
-    against = ev(opp(), 1.1000, ctx=ctx2)  # bougie M5 baissière de 1.2 ATR
-    assert against.timing == WAIT_CONFIRM
+    assert ev(opp(), 1.1000, ctx=ctx2).timing == WAIT_CONFIRM
+
+
+def test_default_enters_immediately():
+    h = hunter(use_timing=False)
+    o = ev(opp(), 1.1020, h=h)
+    assert o.timing == ENTER and o.limit_price is None
+    assert ev(opp(), 1.0983, h=h).timing == SKIP  # la protection « trop près du stop » reste active
 
 
 def test_conflicting_directions_on_same_pair():
     h = hunter()
-    a = h.evaluate(opp("EURUSD", direction="BUY"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    a = h.evaluate(opp("EURUSD", direction="BUY"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
     b = h.evaluate(opp("EURUSD", direction="SELL", entry=1.1000, sl=1.1020, tp=1.0940), 1.1000, 1.10008,
-                   get_spec("EURUSD"), 100_000.0, 100.0)
+                   get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
     h.rank([a, b])
-    assert a.status == "rejetée" and b.status == "rejetée"  # même espérance : abstention
+    assert a.status == "rejetée" and b.status == "rejetée"
 
 
-def test_runtime_hunt_picks_best_pair_not_first_in_list(tmp_path):
-    m1 = {s: make_m1(days=60, seed=k, base=b) for k, (s, b) in enumerate([("EURUSD", 1.10), ("GBPUSD", 1.27)])}
-    start = m1["EURUSD"].index[0] + pd.Timedelta(days=45)
-    br = PaperBroker(ReplayMarket(m1, start.to_pydatetime(), ("H1", "H4", "D1")), 10_000)
-
-    class Eng:
-        strategies, perf, meta = default_strategies(), PERF, None
-
-    rt = AgentRuntime(br, Store(f"sqlite:///{tmp_path}/h.db"), Eng(), {"version": "t"}, symbols=["EURUSD", "GBPUSD"],
-                      mode="auto", auto_trading=True, scan_tfs=["M15"])
-    rt.running = True
-    rt.connect()
-
-    def fake_detect(symbol, tf, F, i, now, precomputed=None):
-        t = br.tick(symbol)
-        px = t.ask
-        return [Opportunity(symbol, tf, "trend_trail", "BUY", px, px - 0.0040, px + 0.0120, 0.0, 70.0, ["test"],
-                            "TRANSITION", now - timedelta(minutes=15), now, now + timedelta(hours=1))]
-    rt.hunter.detect = fake_detect
-    ranked = rt.hunt()
-    assert len(ranked) == 2 and ranked[0].symbol == "GBPUSD"
-    pos = br.positions(None)
-    assert len(pos) == 1 and pos[0].symbol == "GBPUSD"  # une seule entrée par tour : la meilleure, pas la 1re de la liste
-    t = rt.store.trades(status="open")[0]
-    assert t["timeframe"] == "M15" and "Opportunity Hunter" in (t["analysis"] or {}).get("explanation", "")
-    board = rt.opportunity_board()
-    assert board[0]["symbol"] in ("EURUSD", "GBPUSD") and any(b["status"] == "exécutée" for b in board)
-
-
-def test_strategy_losing_on_a_timeframe_is_only_watched():
-    """Constat v6/v7 : une stratégie perdante après coûts sur une unité de temps (toutes paires) n'y est pas tradée,
-    même si une paire isolée affiche une bonne série (malédiction du gagnant)."""
-    perf = {"smc_sweep@M5": {"all": cell(3000, 900, -600.0), "by_symbol_all": {"EURUSD": cell(200, 90, 40.0)},
-                             "by_regime": {}, "by_symbol": {}}}
-    h = OpportunityHunter(default_strategies(), perf, HunterConfig())
-    o = h.evaluate(opp(tf="M5", strategy="smc_sweep"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    ok, why = h.eligible(o)
-    assert o.ev_pool < 0 and not ok and "perd en M5" in why
-    assert o.ev_hist < 40.0 / 220  # la bonne série locale est ramenée vers le constat global
-
-
-def test_timing_disabled_by_learning_enters_immediately():
-    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(use_timing=False))
-    o = h.evaluate(opp(), 1.1020, 1.10208, get_spec("EURUSD"), 100_000.0, 100.0)
-    assert o.timing == ENTER and o.limit_price is None
-    near_sl = h.evaluate(opp(), 1.0983, 1.09838, get_spec("EURUSD"), 100_000.0, 100.0)
-    assert near_sl.timing == SKIP  # la protection « trop près du stop » reste active
-
-
-def test_tradable_opportunities_rank_first_and_skipped_have_no_rank():
-    perf = {**PERF, "smc_sweep@M15": {"all": cell(3000, 900, -300.0), "by_symbol_all": {"USDJPY": cell(300, 160, 120.0)},
-                                      "by_regime": {}, "by_symbol": {}}}
-    h = OpportunityHunter(default_strategies(), perf, HunterConfig())
-    losing_tf = h.evaluate(opp("USDJPY", strategy="smc_sweep", entry=150.00, sl=149.80, tp=150.60), 150.00, 150.01,
-                           get_spec("USDJPY"), 100_000.0, 100.0)
-    good = h.evaluate(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, 1.27012, get_spec("GBPUSD"), 100_000.0, 100.0)
-    skipped = h.evaluate(opp("EURUSD"), 1.0983, 1.09838, get_spec("EURUSD"), 100_000.0, 100.0)
-    skipped.rank = 7  # rang d'un tour précédent
-    ranked = h.rank([losing_tf, good, skipped])
-    assert ranked[0] is good and h.eligible(good)[0] and not h.eligible(losing_tf)[0]
+def test_decided_opportunities_rank_first_and_skipped_have_no_rank():
+    h = hunter()
+    bad = h.evaluate(opp("USDJPY", tf="M5", strategy="smc_sweep", entry=150.0, sl=149.8, tp=150.6), 150.0, 150.01,
+                     get_spec("USDJPY"), 100_000.0, 100.0, now=NOW)
+    good = h.evaluate(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, 1.27012, get_spec("GBPUSD"), 100_000.0, 100.0, now=NOW)
+    skipped = h.evaluate(opp("EURUSD"), 1.0983, 1.09838, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    skipped.rank = 7
+    ranked = h.rank([bad, good, skipped])
+    assert ranked[0] is good and h.eligible(good)[0] and not h.eligible(bad)[0]
     assert skipped.timing == SKIP and skipped.rank == 0 and skipped not in ranked
 
 
-def test_too_few_trades_on_timeframe_is_not_tradable():
-    perf = {"orderflow_absorption@H1": {"all": cell(3, 2, 3.2), "by_symbol_all": {}, "by_regime": {}, "by_symbol": {}}}
-    h = OpportunityHunter(default_strategies(), perf, HunterConfig())
-    o = h.evaluate(opp(tf="H1", strategy="orderflow_absorption"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    ok, why = h.eligible(o)
-    assert o.ev_hist > 0.05 and not ok and "insuffisant" in why
+def test_risk_engine_sizes_by_requested_confidence_and_never_above_max():
+    eng = RiskEngine(RiskConfig(risk_per_trade_pct=1.0, min_score=0, min_rr=1.0))
+    acct, tick = AccountInfo(10_000, 10_000, 10_000), Tick("EURUSD", 1.1000, 1.10008, NOW)
+    vols = {}
+    for scale in (0.25, 1.0, 3.0):
+        s = Signal("EURUSD", "H1", "BUY", "trend_trail", 1.10008, 1.0960, 1.1100, 70, 0.5, 2.0, 0.1, "TRANSITION", [], "",
+                   created_at=NOW, risk_scale=scale)
+        d = eng.evaluate(s, acct, [], tick, RiskState(10_000, 10_000, 10_000), lambda sp, px: value_per_price_unit(sp, px),
+                         spec=get_spec("EURUSD"), now=NOW)
+        vols[scale] = d.volume
+    assert vols[0.25] < vols[1.0] and vols[3.0] == vols[1.0]  # le cerveau peut réduire, jamais dépasser le maximum
 
 
-def _rt_two_pairs(tmp_path, **kw):
+# ----------------------------------------------------------------------------- intégration agent
+def _rt_two_pairs(tmp_path, profile="prudent", **kw):
     m1 = {s: make_m1(days=60, seed=k, base=b) for k, (s, b) in enumerate([("EURUSD", 1.10), ("GBPUSD", 1.27)])}
     start = m1["EURUSD"].index[0] + pd.Timedelta(days=45)
     br = PaperBroker(ReplayMarket(m1, start.to_pydatetime(), ("H1", "H4", "D1")), 10_000)
@@ -166,6 +201,7 @@ def _rt_two_pairs(tmp_path, **kw):
                       scan_tfs=["M15"], **kw)
     rt.running = True
     rt.connect()
+    rt.set_profile(profile, "test")
 
     def fake_detect(symbol, tf, F, i, now, precomputed=None):
         px = br.tick(symbol).ask
@@ -177,17 +213,33 @@ def _rt_two_pairs(tmp_path, **kw):
     return rt, br
 
 
+def test_runtime_hunt_takes_the_best_pair_first(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt.hunter.cfg.max_new_per_round = 1
+    ranked = rt.hunt()
+    assert ranked[0].symbol == "GBPUSD"
+    pos = br.positions(None)
+    assert len(pos) == 1 and pos[0].symbol == "GBPUSD"  # la meilleure, pas la première de la liste
+    t = rt.store.trades(status="open")[0]
+    assert t["timeframe"] == "M15" and "Décision : EXPLOITER" in (t["analysis"] or {}).get("explanation", "")
+    assert t["analysis"]["profile"] == "prudent"
+
+
 def test_hourly_stats_count_unique_opportunities_and_reasons(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
     rt.hunt()
-    assert rt.hunter_hourly(1)[0]["accepted"] == 1  # une entrée par cycle
-    rt.hunt()  # cycle suivant : la 2e paire éligible est prise ; aucune opportunité comptée deux fois
+    rt.hunt()  # réévaluation au cycle suivant : aucune opportunité comptée deux fois
     h = rt.hunter_hourly(1)[0]
     assert h["detected"] == 4 and h["evaluated"] == 4 and h["accepted"] == 2 and h["ignored"] == 2
-    reasons = dict(h["reasons"])
-    assert reasons.get("historique insuffisant (momentum@M15)") == 2  # momentum@M15 sans historique : jamais tradée
-    assert rt.store.get("hunt_hourly")  # persistées en base (survivent au redémarrage)
-    assert rt.hunter.tradable(["M15"]) == ["trend_trail@M15"]
+    assert dict(h["reasons"]).get("confiance insuffisante (profil prudent)") == 2  # momentum : aucun historique
+    assert rt.store.get("hunt_hourly")
+
+
+def test_observation_only_without_validated_model_on_real_account(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True, trading_allowed=False)
+    rt.hunt()
+    assert not br.positions(None)
+    assert any("observation seulement" in r for r, _ in rt.hunter_hourly(1)[0]["reasons"])
 
 
 def test_paused_agent_records_why_nothing_is_opened(tmp_path):
@@ -195,17 +247,15 @@ def test_paused_agent_records_why_nothing_is_opened(tmp_path):
     rt._halt("Limite hebdomadaire atteinte (6.10%)")
     rt.hunt()
     h = rt.hunter_hourly(1)[0]
-    assert h["accepted"] == 0 and h["blocked"]
+    assert h["accepted"] == 0 and h["blocked"] and not br.positions(None)
     assert any("arrêt de sécurité (Limite hebdomadaire" in r for r, _ in h["reasons"])
-    assert not br.positions(None)
 
 
 def test_weekly_limit_reset_also_lifts_the_pause(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
     rt._halt("Limite hebdomadaire atteinte (6.10%)")
-    assert rt.paused and rt.halted
     rs = rt.store.get("risk_state") or {}
-    rt.store.set("risk_state", {**rs, "week": "2000-W01", "day": "2000-01-01"})  # la semaine a changé
+    rt.store.set("risk_state", {**rs, "week": "2000-W01", "day": "2000-01-01"})
     rt._risk_limits(br.account())
     assert not rt.paused and not rt.halted
 
@@ -213,50 +263,48 @@ def test_weekly_limit_reset_also_lifts_the_pause(tmp_path):
 def test_restart_expires_pending_signals_left_in_database(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="manual", auto_trading=False)
     rt.hunt()
-    assert len(rt.pending) == 1 and rt.store.signals(5, status="pending")
-    assert rt.store.expire_pending("redémarrage de l'agent") == 1 and not rt.store.signals(5, status="pending")
+    assert rt.pending and rt.store.signals(5, status="pending")
+    assert rt.store.expire_pending("redémarrage de l'agent") >= 1 and not rt.store.signals(5, status="pending")
 
 
-def test_profile_switch_changes_hunter_and_risk_then_restores(tmp_path):
-    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
-    assert rt.profile == "prudent" and rt.hunter.cfg.require_edge
-    before = rt.risk.cfg.to_dict()
-    msg = rt.set_profile("opportunites", "test")
-    assert "Machine à opportunités" in msg and rt.profile == "opportunites"
-    assert not rt.hunter.cfg.require_edge and rt.hunter.cfg.max_cost_r == 0.10 and rt.hunter.cfg.max_new_per_round == 3
-    assert rt.risk.cfg.risk_per_trade_pct == 0.5 and rt.risk.cfg.max_open_positions == 6
-    assert rt.store.get("runtime")["profile"] == "opportunites"  # survit au redémarrage
-    ranked = rt.hunt()
-    # sans exigence d'historique : momentum@M15 (aucune statistique) devient tradable si les frais restent faibles
-    assert any(o.strategy == "momentum" and o.status in ("exécutée", "en attente de validation") for o in ranked) or \
-        len(br.positions(None)) >= 2
+def test_profiles_adaptive_by_default_prudent_on_demand_and_legacy_names(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, profile="adaptatif", mode="auto", auto_trading=True)
+    assert rt.profile == "adaptatif" and rt.hunter.cfg.mode == "adaptive"
+    assert rt.risk.cfg.max_open_positions == 8 and rt.risk.cfg.sl_limit("EURUSD") == 300.0
     rt.set_profile("prudent", "test")
-    assert rt.risk.cfg.to_dict() == before and rt.hunter.cfg.require_edge
+    assert rt.hunter.cfg.mode == "prudent" and rt.store.get("runtime")["profile"] == "prudent"
+    assert "Adaptatif" in rt.set_profile("opportunites", "test") and rt.profile == "adaptatif"  # ancien nom
 
 
-def test_aggressive_profile_allowed_on_real_account_with_warning(tmp_path):
+def test_first_start_of_the_adaptive_brain_switches_profile_once(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)  # profil prudent choisi
+    rt.store.set("brain_version", None)
+    rt.start(background=False)
+    assert rt.profile == "adaptatif" and rt.store.get("brain_version") == "adaptatif-1"
+    rt.set_profile("prudent", "utilisateur")
+    rt.start(background=False)
+    assert rt.profile == "prudent"  # le choix de l'utilisateur est ensuite respecté
+    rt.stop()
+
+
+def test_profile_allowed_on_real_account_with_warning(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
     rt._is_demo = lambda: False
-    msg = rt.set_profile("opportunites", "test")
-    assert rt.profile == "opportunites" and "compte RÉEL" in msg
-    assert any("compte RÉEL" in e["message"] for e in rt.store.events(5, category="contrôle"))
+    msg = rt.set_profile("adaptatif", "test")
+    assert rt.profile == "adaptatif" and "compte RÉEL" in msg
 
 
-def test_asymmetric_filter_requires_big_target_or_trailing():
-    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(require_edge=False, min_payoff_rr=2.0, min_score=0))
-    small = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1030), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    big = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1060), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    trail = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1030, trail=0.003), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    assert not h.eligible(small)[0] and "gain potentiel" in h.eligible(small)[1]
-    assert h.eligible(big)[0] and h.eligible(trail)[0]
+def test_small_requested_size_uses_min_lot_within_max_risk():
+    eng = RiskEngine(RiskConfig(risk_per_trade_pct=0.5, min_score=0, min_rr=1.0, max_sl_pips={"DEFAULT": 3000.0}))
+    acct, tick = AccountInfo(10_000, 10_000, 10_000), Tick("XAUUSD", 2000.0, 2000.3, NOW)
+    s = Signal("XAUUSD", "H4", "BUY", "trend_trail", 2000.3, 1960.0, 2100.0, 70, 0.5, 3.0, 0.1, "TRANSITION", [], "",
+               created_at=NOW, risk_scale=0.15)  # 0,075 % = 7,5 alors que 0,01 lot risque 40 (0,40 % <= 0,5 %)
+    d = eng.evaluate(s, acct, [], tick, RiskState(10_000, 10_000, 10_000), lambda sp, px: value_per_price_unit(sp, px),
+                     spec=get_spec("XAUUSD"), now=NOW)
+    assert d.approved and d.volume == get_spec("XAUUSD").min_lot and d.risk_pct <= 0.5
 
-
-def test_profile_filters_timeframe_and_cost_share():
-    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(require_edge=False, min_score=0, max_cost_r=0.10,
-                                                                   allowed_tfs=("H1", "M15")))
-    m5 = h.evaluate(opp(tf="M5"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    assert not h.eligible(m5)[0] and "non tradée" in h.eligible(m5)[1]
-    tight = h.evaluate(opp(tf="M15", entry=1.1000, sl=1.0995, tp=1.1015), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    wide = h.evaluate(opp(tf="M15", entry=1.1000, sl=1.0970, tp=1.1090), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
-    assert tight.cost_r_now > 0.10 and not h.eligible(tight)[0] and "frais" in h.eligible(tight)[1]
-    assert wide.cost_r_now < 0.10 and h.eligible(wide)[0]
+    s2 = Signal("XAUUSD", "H4", "BUY", "trend_trail", 2000.3, 1900.0, 2200.0, 70, 0.5, 2.0, 0.1, "TRANSITION", [], "",
+                created_at=NOW, risk_scale=0.15)  # 0,01 lot risquerait 1 % > 0,5 % : refus
+    d2 = eng.evaluate(s2, acct, [], tick, RiskState(10_000, 10_000, 10_000), lambda sp, px: value_per_price_unit(sp, px),
+                      spec=get_spec("XAUUSD"), now=NOW)
+    assert not d2.approved

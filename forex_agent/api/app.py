@@ -121,6 +121,8 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
                                 for p in rt.broker.positions(None)],
                   "recent_trades": rt.store.trades(limit=10),
                   "opportunities": rt.opportunity_board(12), "hunt": rt.hunt_stats, "hunt_hourly": rt.hunter_hourly(8),
+                  "learning": {"arms": rt.hunter.arms(rt.scan_tfs, rt.clock()), "prior_cap_n": rt.hunter.cfg.prior_cap_n,
+                               "half_life_days": rt.hunter.cfg.half_life_days},
                   "pending": [s.to_dict() for s in rt.pending.values()], "signals": rt.store.signals(8),
                   "events": rt.store.events(15), "decisions": list(rt.decisions.values()),
                   "performance": {k: v for k, v in perf.items() if k != "equity_curve"},
@@ -131,6 +133,12 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         return J({"stats": rt.hunt_stats, "enabled": rt.hunter_enabled, "board": rt.opportunity_board(40),
                   "config": vars(rt.hunter.cfg), "hourly": rt.hunter_hourly(24)})
 
+    @app.get("/api/learning/live")
+    def learning_live(u: str = Depends(user)):
+        """Apprentissage en direct : par stratégie@unité de temps, historique, trades réels, confiance."""
+        return J({"mode": rt.hunter.cfg.mode, "half_life_days": rt.hunter.cfg.half_life_days,
+                  "prior_cap_n": rt.hunter.cfg.prior_cap_n, "arms": rt.hunter.arms(rt.scan_tfs, rt.clock())})
+
     @app.get("/api/profiles")
     def profiles_list(u: str = Depends(user)):
         from ..agent import profiles as prof
@@ -139,8 +147,7 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     @app.get("/api/hunter/stats")
     def hunter_stats(hours: int = 48, u: str = Depends(user)):
         """Par heure : opportunités détectées, classées, éligibles, acceptées, ignorées et motifs exacts."""
-        tradable = rt.hunter.tradable(rt.scan_tfs)
-        return J({"hourly": rt.hunter_hourly(hours), "scan_tfs": rt.scan_tfs, "tradable": tradable,
+        return J({"hourly": rt.hunter_hourly(hours), "scan_tfs": rt.scan_tfs, "brain": rt.hunter.cfg.mode,
                   "model": rt.model_info.get("version"), "paused": rt.paused, "halted": rt.halted,
                   "halt_reason": rt.halt_reason, "mode": rt.mode, "auto_trading": rt.auto_trading})
 

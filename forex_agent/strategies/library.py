@@ -448,6 +448,15 @@ def default_strategies() -> list[Strategy]:
     return [cls() for cls in ALL_STRATEGIES]
 
 
+def adaptive_strategies() -> list[Strategy]:
+    """Jeu complet du cerveau adaptatif : toutes les stratégies actives, y compris le suivi de tendance long
+    (le bandit décide en direct lesquelles exploiter, tester ou délaisser)."""
+    out = default_strategies()
+    for st in out:
+        st.enabled = True
+    return out
+
+
 def by_name(name: str) -> type[Strategy]:
     for cls in ALL_STRATEGIES:
         if cls().name == name:

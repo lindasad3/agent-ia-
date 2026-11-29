@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     symbols: list[str] = Field(default_factory=lambda: list(DEFAULT_PAIRS))
     entry_tf: str = "H1"
     hunter_enabled: bool = True                      # Opportunity Hunter : classement global + timing
-    scan_timeframes: list[str] = Field(default_factory=lambda: ["M5", "M15", "H1"])
+    scan_timeframes: list[str] = Field(default_factory=lambda: ["M5", "M15", "H1", "H4"])
     loop_seconds: float = 20.0
 
     # Modes (valeurs initiales ; modifiables à chaud depuis l'app / Telegram)
