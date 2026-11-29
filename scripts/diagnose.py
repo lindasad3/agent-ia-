@@ -78,6 +78,13 @@ def main() -> int:
     if live.get("error"):
         p(f"(i) {live['error']}")
 
+    from forex_agent.symbols import fx_market_open, fx_next_open
+    market_open = fx_market_open(now)
+    if not market_open:
+        p(f"🌙 MARCHÉ FOREX FERMÉ (week-end) : aucune nouvelle bougie, donc aucune opportunité ni aucun ordre possible. "
+          f"Réouverture : {['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][fx_next_open(now).weekday()]} "
+          f"{fx_next_open(now):%d/%m %H:%M} UTC.")
+
     # 1 ---------------------------------------------------------------------------------------------------
     p("\n1) L'agent analyse-t-il le marché en direct ?")
     hb = store.get("heartbeat") or {}
@@ -185,6 +192,8 @@ def main() -> int:
     paused = status.get("paused", rt_kv.get("paused"))
     halted = status.get("halted", rt_kv.get("halted"))
     reason = status.get("halt_reason", rt_kv.get("halt_reason"))
+    if not market_open:
+        p("   ⛔ Motif n°1 : marché fermé (week-end). Rien d'autre à corriger tant qu'il est fermé.")
     p(f"   État : mode {status.get('mode', rt_kv.get('mode'))} · exécution auto {'ON' if status.get('auto_trading', rt_kv.get('auto_trading')) else 'OFF'} · "
       f"pause {paused} · arrêt de sécurité {halted}" + (f" → « {reason} »" if reason else ""))
     if halted and reason and reason.startswith("Drawdown"):
@@ -265,10 +274,14 @@ def main() -> int:
                 c = next((c for c in (sg or {}).get("risk_checks") or [] if c.get("name") == "Volume calculable"), None)
                 detail = c.get("detail", "") if c else ""
             src = t.get("source") or "agent"
+            is_test = src != "agent" and float(t.get("volume") or 0) == 0.01 and not (t.get("sl_initial") or t.get("sl"))
             p(f"   {ts(t['open_time']):%m-%d %H:%M}       {src:<8} {t['symbol']:<7} {t['direction']:<5} {t['volume']:<6} "
               f"{(f'{sl_pips:.1f}' if sl_pips else '-'):>10}  {str(round(t.get('risk_amount') or 0, 2)):>9}  "
               f"{str(round(t.get('risk_pct') or 0, 2)):>7}  {detail}"
-              + ("  ← ordre hors agent (test mt5_check = 0,01 lot fixe, ou ordre manuel)" if src != "agent" else ""))
+              + ("  ← ordre de TEST (mt5_check --test-order : 0,01 lot fixe, sans stop, fermé aussitôt)" if is_test
+                 else "  ← ordre hors agent (manuel)" if src != "agent" else ""))
+        n_agent = sum(1 for t in trades if (t.get("source") or "agent") == "agent")
+        p(f"   Ordres passés par l'agent lui-même sur la période : {n_agent}")
     else:
         p("   Aucun ordre sur la période.")
 

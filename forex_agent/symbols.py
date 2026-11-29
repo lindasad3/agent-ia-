@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 
 @dataclass(frozen=True)
@@ -67,3 +68,18 @@ def value_per_price_unit(spec: SymbolSpec, price: float, account_ccy: str = "USD
 def floor_to_step(volume: float, step: float) -> float:
     n = int(volume / step + 1e-9)
     return round(n * step, 8)
+
+
+def fx_market_open(now: datetime | None = None) -> bool:
+    """Forex au comptant : ouvert du dimanche 22:00 UTC au vendredi 22:00 UTC (à 1 h près selon l'heure d'été)."""
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    wd, h = now.weekday(), now.hour  # lundi = 0 ... dimanche = 6
+    return not ((wd == 4 and h >= 22) or wd == 5 or (wd == 6 and h < 22))
+
+
+def fx_next_open(now: datetime | None = None) -> datetime:
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    if fx_market_open(now):
+        return now
+    days = (6 - now.weekday()) % 7
+    return (now + timedelta(days=days)).replace(hour=22, minute=0, second=0, microsecond=0)

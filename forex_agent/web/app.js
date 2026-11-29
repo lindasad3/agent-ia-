@@ -173,7 +173,7 @@ PAGES.dashboard = async () => {
     <div class="card"><h2>Positions ouvertes</h2>${positionsTable(d.positions, cur, true)}</div>
   </div>
   <div class="card" style="margin-top:14px"><div class="row spread"><h2>Opportunity Hunter — classement en direct</h2>
-    <span class="muted">${d.hunt && d.hunt.at ? `${d.hunt.pairs} paires × ${(d.hunt.scan_tfs || []).join("/")} × ${d.hunt.strategies} stratégies · ${d.hunt.live} opportunité(s) vivante(s) · scan ${esc(time(d.hunt.at))}` : "premier scan en cours"}</span></div>
+    <span class="muted">${d.hunt && d.hunt.market_open === false ? "🌙 Marché Forex fermé (vendredi 22:00 → dimanche 22:00 UTC) : aucune nouvelle bougie · " : ""}${d.hunt && d.hunt.at ? `${d.hunt.pairs} paires × ${(d.hunt.scan_tfs || []).join("/")} × ${d.hunt.strategies} stratégies · ${d.hunt.live} opportunité(s) vivante(s) · scan ${esc(time(d.hunt.at))}` : "premier scan en cours"}</span></div>
     ${hunterBoard(d.opportunities)}</div>
   <div class="card" style="margin-top:14px"><div class="row spread"><h2>Activité du Hunter par heure</h2>
     <span class="muted">${st.hunter && st.hunter.tradable ? `Autorisées à trader : ${esc(st.hunter.tradable.join(", ") || "aucune")}` : ""}</span></div>
@@ -224,7 +224,7 @@ function hunterBoard(rows) {
 function hunterHourly(rows) {
   if (!rows || !rows.length) return `<div class="empty">Pas encore de statistiques (elles s'accumulent à chaque cycle)</div>`;
   return `<div class="table-wrap"><table><tr><th>Heure (UTC)</th><th>Détectées</th><th>Classées</th><th>Éligibles</th><th>Acceptées</th><th>Ignorées</th><th>Motifs principaux</th></tr>
-    ${rows.map((h) => `<tr><td class="mono">${esc(h.hour.slice(5))}${h.blocked ? ' <span class="badge blocked">bloqué</span>' : ""}</td>
+    ${rows.map((h) => `<tr><td class="mono">${esc(h.hour.slice(5))}${h.blocked ? ' <span class="badge blocked">bloqué</span>' : ""}${h.market_open === false ? ' <span class="badge expired">marché fermé</span>' : ""}</td>
       <td>${h.detected}</td><td>${h.ranked}</td><td>${h.eligible}</td><td><b>${h.accepted}</b></td><td>${h.ignored}</td>
       <td class="muted" style="white-space:normal;font-size:12px">${(h.reasons || []).slice(0, 3).map(([r, n]) => `${esc(r)} (${n})`).join(" · ") || "-"}</td></tr>`).join("")}</table></div>`;
 }

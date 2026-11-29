@@ -73,3 +73,15 @@ def test_settings_do_not_depend_on_current_folder(tmp_path, monkeypatch):
     assert st.model_config["env_file"] == str(ROOT / ".env")
     assert st.db_url == "sqlite:///" + (ROOT / "data" / "agent.db").as_posix() or not st.db_url.startswith("sqlite:///data")
     assert Settings(db_url="sqlite:///C:/AgentIAForex/data/agent.db").db_url == "sqlite:///C:/AgentIAForex/data/agent.db"
+
+
+def test_fx_market_hours():
+    from datetime import datetime, timezone
+    from forex_agent.symbols import fx_market_open, fx_next_open
+    u = lambda *a: datetime(*a, tzinfo=timezone.utc)  # noqa: E731
+    assert not fx_market_open(u(2026, 11, 29, 14, 46))       # dimanche après-midi : fermé
+    assert fx_market_open(u(2026, 11, 29, 22, 30))           # dimanche 22:30 : ouvert
+    assert fx_market_open(u(2026, 11, 27, 12, 0))            # vendredi midi : ouvert
+    assert not fx_market_open(u(2026, 11, 27, 22, 30))       # vendredi soir : fermé
+    assert not fx_market_open(u(2026, 11, 28, 12, 0))        # samedi : fermé
+    assert fx_next_open(u(2026, 11, 28, 12, 0)) == u(2026, 11, 29, 22, 0)

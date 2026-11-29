@@ -27,6 +27,7 @@ from ..notify.telegram import TelegramBot
 from ..performance.metrics import compute
 from ..risk.engine import RiskConfig, RiskEngine, RiskState
 from ..storage.db import Store
+from ..symbols import fx_market_open
 from ..strategies.base import FeatureView
 
 log = logging.getLogger("agent")
@@ -559,6 +560,7 @@ class AgentRuntime:
         self.board = {k: o for k, o in self.board.items() if o.status not in FINAL or o.detected_at >= cutoff}
         self._board_view = self._board_snapshot()  # remplacement atomique : l'API ne lit jamais un classement en cours
         self.hunt_stats = {"at": now.isoformat(), "new": new, "live": len(ranked), "scan_tfs": self.scan_tfs,
+                           "market_open": self.simulation or fx_market_open(now),
                            "pairs": len(self.symbols), "strategies": len([s for s in self.hunter.strategies if s.enabled]),
                            "duration_ms": int(1000 * (time.time() - t0)), "acted": acted}
         return ranked
@@ -618,7 +620,8 @@ class AgentRuntime:
             "hour": key, "detected": len(h["detected"]), "evaluated": len(h["evaluated"]), "ranked": len(h["ranked"]),
             "eligible": len(h["eligible"]), "executed": len(h["executed"]), "pending": len(h["pending"]),
             "accepted": len(accepted), "ignored": len(h["evaluated"] - accepted),
-            "reasons": sorted(reasons.items(), key=lambda kv: -kv[1])[:10], "blocked": bool(self.paused or self.halted)}
+            "reasons": sorted(reasons.items(), key=lambda kv: -kv[1])[:10], "blocked": bool(self.paused or self.halted),
+            "market_open": self.simulation or fx_market_open(now)}
         for k in sorted(self.hunt_hourly)[:-72]:
             self.hunt_hourly.pop(k, None)
         self.store.set("hunt_hourly", self.hunt_hourly)
