@@ -54,6 +54,8 @@ class HunterConfig:
     # gros gains. Mesuré par scripts/profile_study.py ; réservé au compte démo.
     require_edge: bool = True
     min_payoff_rr: float = 0.0
+    max_cost_r: float = 0.0           # > 0 : refuse si spread + commission dépassent cette part du risque (ex. 0,10)
+    allowed_tfs: tuple[str, ...] = () # vide = toutes les unités scannées
 
 
 @dataclass
@@ -351,6 +353,10 @@ class OpportunityHunter:
     def eligible(self, o: Opportunity) -> tuple[bool, str]:
         if o.status == "rejetée":
             return False, o.status_reason
+        if self.cfg.allowed_tfs and o.tf not in self.cfg.allowed_tfs:
+            return False, f"unité {o.tf} non tradée dans ce profil ({'/'.join(self.cfg.allowed_tfs)})"
+        if self.cfg.max_cost_r > 0 and o.cost_r_now > self.cfg.max_cost_r:
+            return False, f"frais {100 * o.cost_r_now:.0f} % du risque > {100 * self.cfg.max_cost_r:.0f} %"
         if self.cfg.min_payoff_rr > 0 and o.trail <= 0 and o.rr_now < self.cfg.min_payoff_rr:
             return False, f"gain potentiel {o.rr_now:.1f}R < {self.cfg.min_payoff_rr:.1f}R (profil asymétrique exigé)"
         if not self.cfg.require_edge:

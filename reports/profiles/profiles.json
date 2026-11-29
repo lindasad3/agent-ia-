@@ -30,7 +30,7 @@
     "actuel": {
       "trades": 350,
       "par_jour": 0.9,
-      "jours_avec_ordre_pct": 52.1,
+      "jours_avec_ordre_pct": 51.8,
       "max_par_jour": 4,
       "win_rate_pct": 50.3,
       "gain_moyen_R": 1.17,
@@ -50,7 +50,7 @@
     "opportunités (avantage ≥ 0)": {
       "trades": 461,
       "par_jour": 1.18,
-      "jours_avec_ordre_pct": 56.9,
+      "jours_avec_ordre_pct": 56.4,
       "max_par_jour": 7,
       "win_rate_pct": 47.3,
       "gain_moyen_R": 1.17,
@@ -67,10 +67,10 @@
         }
       }
     },
-    "asymétrique (gain ≥ 2R, sans filtre d'historique)": {
+    "ancienne machine (gain ≥ 2R, sans filtre de frais)": {
       "trades": 5284,
       "par_jour": 13.55,
-      "jours_avec_ordre_pct": 82.1,
+      "jours_avec_ordre_pct": 74.9,
       "max_par_jour": 44,
       "win_rate_pct": 38.5,
       "gain_moyen_R": 1.13,
@@ -98,8 +98,8 @@
     "tout prendre": {
       "trades": 6117,
       "par_jour": 15.68,
-      "jours_avec_ordre_pct": 90.8,
-      "max_par_jour": 50,
+      "jours_avec_ordre_pct": 81.8,
+      "max_par_jour": 54,
       "win_rate_pct": 40.9,
       "gain_moyen_R": 1.11,
       "perte_moyenne_R": -0.96,
@@ -120,6 +120,106 @@
         "M5": {
           "n": 3958,
           "pf": 0.7891
+        }
+      }
+    },
+    "actif (frais ≤ 5 % du risque)": {
+      "trades": 1940,
+      "par_jour": 4.97,
+      "jours_avec_ordre_pct": 95.1,
+      "max_par_jour": 21,
+      "win_rate_pct": 46.2,
+      "gain_moyen_R": 1.11,
+      "perte_moyenne_R": -0.97,
+      "plus_gros_gain_R": 7.9,
+      "pf": 0.9871,
+      "esperance_R": -0.0097,
+      "net_pct": -5.9,
+      "dd_max_pct": 48.1822,
+      "par_tf": {
+        "H1": {
+          "n": 773,
+          "pf": 1.069
+        },
+        "M15": {
+          "n": 689,
+          "pf": 0.9047
+        },
+        "M5": {
+          "n": 478,
+          "pf": 0.9854
+        }
+      }
+    },
+    "machine (frais ≤ 10 % du risque)": {
+      "trades": 4078,
+      "par_jour": 10.46,
+      "jours_avec_ordre_pct": 94.9,
+      "max_par_jour": 31,
+      "win_rate_pct": 43.9,
+      "gain_moyen_R": 1.11,
+      "perte_moyenne_R": -0.95,
+      "plus_gros_gain_R": 8.0,
+      "pf": 0.9142,
+      "esperance_R": -0.046,
+      "net_pct": -80.5,
+      "dd_max_pct": 99.6582,
+      "par_tf": {
+        "H1": {
+          "n": 874,
+          "pf": 0.9504
+        },
+        "M15": {
+          "n": 1485,
+          "pf": 0.9004
+        },
+        "M5": {
+          "n": 1719,
+          "pf": 0.908
+        }
+      }
+    },
+    "H1 toutes stratégies": {
+      "trades": 2046,
+      "par_jour": 5.25,
+      "jours_avec_ordre_pct": 96.7,
+      "max_par_jour": 14,
+      "win_rate_pct": 45.5,
+      "gain_moyen_R": 1.11,
+      "perte_moyenne_R": -0.96,
+      "plus_gros_gain_R": 8.6,
+      "pf": 0.9547,
+      "esperance_R": -0.0224,
+      "net_pct": -22.5,
+      "dd_max_pct": 55.6095,
+      "par_tf": {
+        "H1": {
+          "n": 2046,
+          "pf": 0.9547
+        }
+      }
+    },
+    "H1 + M15, frais ≤ 10 %": {
+      "trades": 3125,
+      "par_jour": 8.01,
+      "jours_avec_ordre_pct": 97.9,
+      "max_par_jour": 24,
+      "win_rate_pct": 43.8,
+      "gain_moyen_R": 1.12,
+      "perte_moyenne_R": -0.96,
+      "plus_gros_gain_R": 7.9,
+      "pf": 0.9041,
+      "esperance_R": -0.0477,
+      "net_pct": -70.9,
+      "dd_max_pct": 96.6604,
+      "par_tf": {
+        "H1": {
+          "n": 1010,
+          "pf": 0.9611
+        },
+        "M15": {
+          "n": 2115,
+          "pf": 0.8782
         }
       }
     }

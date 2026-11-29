@@ -749,8 +749,11 @@ class AgentRuntime:
             self.profile = name
             self.hunter.cfg = replace(self.hunter_base, **p["hunter"])
             self._persist()
-        self._event("contrôle", f"Profil « {p['label']} » activé par {by}", notify=True)
-        return f"Profil « {p['label']} » actif — {p['description']}"
+        real = name != "prudent" and not self._is_demo()
+        self._event("contrôle", f"Profil « {p['label']} » activé par {by}" + (" sur un compte RÉEL" if real else ""),
+                    "warning" if real else "info", notify=True)
+        return (f"Profil « {p['label']} » actif" + (" ⚠ sur un compte RÉEL : les pertes sont réelles" if real else "")
+                + f" — {p['description']}")
 
     def set_auto(self, on: bool, by: str = "user") -> str:
         if on and self.halted:

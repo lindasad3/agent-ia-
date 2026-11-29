@@ -223,21 +223,23 @@ def test_profile_switch_changes_hunter_and_risk_then_restores(tmp_path):
     before = rt.risk.cfg.to_dict()
     msg = rt.set_profile("opportunites", "test")
     assert "Machine à opportunités" in msg and rt.profile == "opportunites"
-    assert not rt.hunter.cfg.require_edge and rt.hunter.cfg.min_payoff_rr == 2.0 and rt.hunter.cfg.max_new_per_round == 3
+    assert not rt.hunter.cfg.require_edge and rt.hunter.cfg.max_cost_r == 0.10 and rt.hunter.cfg.max_new_per_round == 3
     assert rt.risk.cfg.risk_per_trade_pct == 0.5 and rt.risk.cfg.max_open_positions == 6
     assert rt.store.get("runtime")["profile"] == "opportunites"  # survit au redémarrage
     ranked = rt.hunt()
-    # sans exigence d'historique : momentum@M15 (aucune statistique) devient tradable s'il vise >= 2R
+    # sans exigence d'historique : momentum@M15 (aucune statistique) devient tradable si les frais restent faibles
     assert any(o.strategy == "momentum" and o.status in ("exécutée", "en attente de validation") for o in ranked) or \
         len(br.positions(None)) >= 2
     rt.set_profile("prudent", "test")
     assert rt.risk.cfg.to_dict() == before and rt.hunter.cfg.require_edge
 
 
-def test_aggressive_profile_refused_on_real_account(tmp_path):
+def test_aggressive_profile_allowed_on_real_account_with_warning(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
     rt._is_demo = lambda: False
-    assert "réservé au compte démo" in rt.set_profile("opportunites", "test") and rt.profile == "prudent"
+    msg = rt.set_profile("opportunites", "test")
+    assert rt.profile == "opportunites" and "compte RÉEL" in msg
+    assert any("compte RÉEL" in e["message"] for e in rt.store.events(5, category="contrôle"))
 
 
 def test_asymmetric_filter_requires_big_target_or_trailing():
@@ -247,3 +249,14 @@ def test_asymmetric_filter_requires_big_target_or_trailing():
     trail = h.evaluate(opp(entry=1.1000, sl=1.0980, tp=1.1030, trail=0.003), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
     assert not h.eligible(small)[0] and "gain potentiel" in h.eligible(small)[1]
     assert h.eligible(big)[0] and h.eligible(trail)[0]
+
+
+def test_profile_filters_timeframe_and_cost_share():
+    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(require_edge=False, min_score=0, max_cost_r=0.10,
+                                                                   allowed_tfs=("H1", "M15")))
+    m5 = h.evaluate(opp(tf="M5"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    assert not h.eligible(m5)[0] and "non tradée" in h.eligible(m5)[1]
+    tight = h.evaluate(opp(tf="M15", entry=1.1000, sl=1.0995, tp=1.1015), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    wide = h.evaluate(opp(tf="M15", entry=1.1000, sl=1.0970, tp=1.1090), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0)
+    assert tight.cost_r_now > 0.10 and not h.eligible(tight)[0] and "frais" in h.eligible(tight)[1]
+    assert wide.cost_r_now < 0.10 and h.eligible(wide)[0]

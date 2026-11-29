@@ -1,7 +1,8 @@
 """Profils de trading commutables (application, Telegram) : ce que l'agent accepte de trader et avec quel risque.
 
 Les valeurs du profil « opportunités » viennent de scripts/profile_study.py (walk-forward 2023-2025) ; voir
-reports/profiles/REPORT.md. Un profil marqué demo_only est refusé sur un compte réel.
+reports/profiles/REPORT.md. Un profil marqué demo_only est refusé sur un compte réel. Indépendamment des profils,
+main.py refuse tout compte réel tant qu'aucune version du modèle n'est validée (règle du projet).
 """
 from __future__ import annotations
 
@@ -16,16 +17,26 @@ PROFILES: dict[str, dict] = {
         "risk": {},
         "demo_only": False,
     },
+    "actif": {
+        "label": "Actif",
+        "description": ("Toutes les stratégies M5/M15/H1, sans filtre d'historique, mais seulement si spread + commission "
+                        "coûtent au plus 5 % du risque du trade (sinon les frais mangent le gain). Entrée immédiate, "
+                        "risque 0,5 % par ordre, 6 positions max. Étude 2024-2025 : ~5 ordres par jour, 46 % de "
+                        "gagnants, PF 0,99 — à peu près à l'équilibre avant frais imprévus."),
+        "hunter": {"require_edge": False, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False,
+                   "max_cost_r": 0.05},
+        "risk": {"risk_per_trade_pct": 0.5, "max_open_positions": 6, "max_total_risk_pct": 3.0, "min_score": 0.0},
+        "demo_only": False,
+    },
     "opportunites": {
         "label": "Machine à opportunités",
-        "description": ("Prend toute opportunité M5/M15/H1 visant au moins 2 fois son risque (ou à stop suiveur) dès sa "
-                        "détection, sans filtre d'historique : ~14 ordres par jour, risque 0,5 % par ordre, 6 positions "
-                        "max. Étude 2024-2025 : 38 % de gagnants, gain moyen 1,13 R contre perte moyenne 0,94 R, PF 0,75 "
-                        "— perdant. Pour observer la machine en démo, pas pour gagner. Compte démo uniquement."),
-        "hunter": {"require_edge": False, "min_payoff_rr": 2.0, "min_score": 0.0, "max_new_per_round": 3,
-                   "use_timing": False},
+        "description": ("Toutes les stratégies M5/M15/H1, sans filtre d'historique, frais jusqu'à 10 % du risque. Entrée "
+                        "immédiate, risque 0,5 % par ordre, 6 positions max. Étude 2024-2025 : ~10 ordres par jour, "
+                        "44 % de gagnants, PF 0,91 — perdant sur l'historique."),
+        "hunter": {"require_edge": False, "min_score": 0.0, "max_new_per_round": 3, "use_timing": False,
+                   "max_cost_r": 0.10},
         "risk": {"risk_per_trade_pct": 0.5, "max_open_positions": 6, "max_total_risk_pct": 3.0, "min_score": 0.0},
-        "demo_only": True,
+        "demo_only": False,  # choix du propriétaire (29/11/2026) : autorisé aussi sur compte réel
     },
 }
 
