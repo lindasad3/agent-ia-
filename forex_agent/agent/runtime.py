@@ -6,6 +6,7 @@ Cycle : connexion -> état du compte -> limites de risque -> gestion des positio
 from __future__ import annotations
 
 import logging
+from collections import Counter
 import threading
 import time
 import traceback
@@ -103,6 +104,7 @@ class AgentRuntime:
         self.board: dict[str, Opportunity] = {}
         self._board_view: list[dict] = []
         self._hh: dict | None = None
+        self._thought_last: dict[str, tuple] = {}  # dernière décision journalisée par opportunité
         self.hunt_hourly: dict[str, dict] = store.get("hunt_hourly") or {}
         self.tf_features: dict[tuple[str, str], FeatureView] = {}
         self.tf_last_bar: dict[tuple[str, str], Any] = {}
@@ -241,6 +243,7 @@ class AgentRuntime:
                 self._last_equity_snap = time.time()
             if time.time() - self._last_backup > self.backup_every and "sqlite" in str(self.store.engine.url):
                 try:
+                    self.store.prune_events("réflexion", 30)  # journal de réflexion : 30 jours
                     self.store.backup(self.backup_dir / f"agent-{_now():%Y%m%d-%H%M}.db")
                     self._last_backup = time.time()
                 except Exception as e:  # noqa: BLE001
@@ -586,6 +589,7 @@ class AgentRuntime:
                 "Risk Engine : " + " | ".join(res.get("reasons", [])[:2]) if res.get("reasons") else "")
             acted += 1
         self._track_hour(now, new_ids, live, ranked, elig)
+        self._journal(live)
         # conserve 6 h d'historique du tableau pour l'affichage
         cutoff = now - timedelta(hours=6)
         self.board = {k: o for k, o in self.board.items() if o.status not in FINAL or o.detected_at >= cutoff}
@@ -595,6 +599,151 @@ class AgentRuntime:
                            "pairs": len(self.symbols), "strategies": len([s for s in self.hunter.strategies if s.enabled]),
                            "duration_ms": int(1000 * (time.time() - t0)), "acted": acted}
         return ranked
+
+    # ---------- réflexion de l'IA (journal lisible des décisions) ----------
+    def _journal(self, live: list[Opportunity]) -> None:
+        """Une entrée par décision : à la première évaluation d'une opportunité, puis à chaque changement d'issue."""
+        for o in live:
+            state = (o.status, o.decision, self._reason_category(o) if o.status not in FINAL else "")
+            if self._thought_last.get(o.id) == state:
+                continue
+            first = o.id not in self._thought_last
+            self._thought_last[o.id] = state
+            outcome = self._outcome(o)
+            if not first and outcome == "écartée":
+                continue  # une opportunité écartée ne se répète pas tant que rien ne change vraiment
+            self.store.log("réflexion", self._thought_text(o), data={
+                "symbol": o.symbol, "tf": o.tf, "strategy": o.strategy, "direction": o.direction, "regime": o.regime,
+                "decision": o.decision, "outcome": outcome, "confidence": round(o.p_edge, 3), "ev": round(o.ev_now, 3),
+                "hist_ev": round(o.ev_hist, 3), "hist_n": o.n_hist, "live_n": o.n_live, "theta": round(o.theta, 3),
+                "size": round(o.risk_frac, 2), "cost": round(o.cost_r_now, 3), "status": o.status,
+                "reason": o.status_reason, "signals": o.reasons[:4]})
+        alive = {o.id for o in live}
+        self._thought_last = {k: v for k, v in self._thought_last.items() if k in alive or k in self.board}
+
+    @staticmethod
+    def _outcome(o: Opportunity) -> str:
+        if o.status == "exécutée":
+            return "ordre"
+        if o.status == "en attente de validation":
+            return "validation"
+        if o.timing == SKIP or o.decision == "écartée" or (o.status_reason or "").startswith("frais"):
+            return "écartée"
+        if (o.status_reason or "").startswith("Risk Engine"):
+            return "risque"
+        return "bloquée" if o.status_reason else "attente"
+
+    def _thought_text(self, o: Opportunity) -> str:
+        hist = f"historique {o.ev_hist:+.2f} R sur {o.n_hist} trades" if o.n_hist else "aucun historique"
+        live = (f"{o.n_live} trade(s) réel(s) à {o.live_mean_r:+.2f} R" if o.n_live and o.live_mean_r is not None
+                else "aucun trade réel")
+        head = f"{o.symbol} {o.direction} · {o.strategy} {o.tf} · régime {o.regime}"
+        if o.timing == SKIP:
+            return f"{head} — {o.timing_reason} → IGNORÉE"
+        belief = (f"{hist} · {live} → espérance {o.ev_now:+.2f} R, confiance {o.p_edge:.0%}, "
+                  f"frais {o.cost_r_now:.0%} du risque")
+        draw = f" · tirage {o.theta:+.2f} R" if self.hunter.cfg.mode == "adaptive" else ""
+        if o.decision == "écartée" or (o.status_reason or "").startswith("frais"):
+            return f"{head} — {belief}{draw} → ÉCARTÉE : {o.status_reason}"
+        verdict = f"{o.decision.upper()} (taille {o.risk_frac:.0%} du risque max)"
+        if o.status == "exécutée":
+            end = f" → ✅ ordre exécuté {o.status_reason}".rstrip()
+        elif o.status == "en attente de validation":
+            end = " → en attente de ta validation"
+        elif o.status_reason:
+            end = f" → ⛔ {o.status_reason}"
+        else:
+            end = ""
+        return f"{head} — {belief}{draw} → {verdict}{end}"
+
+    def force_best(self, by: str = "user") -> str:
+        """Ordre de test à la demande : la meilleure opportunité vivante, taille minimale, Risk Engine inchangé."""
+        with self.lock:
+            live = [o for o in self.board.values() if o.status not in FINAL and o.timing != SKIP and o.status != "rejetée"
+                    and o.ev_now > -9]
+            if not live:
+                return ("Aucune opportunité vivante en ce moment (marché calme, fermé, ou spreads trop larges) : "
+                        "réessaie dans quelques minutes.")
+            cap = self.hunter.cfg.max_cost_r
+            live.sort(key=lambda o: (not (cap and o.cost_r_now > cap), o.ev_now, o.p_edge), reverse=True)
+            last = ""
+            for o in live[:5]:
+                o.risk_frac = self.hunter.cfg.risk_floor  # taille minimale
+                o.decision = o.decision if o.decision != "écartée" else "tester"
+                sig = self.hunter.to_signal(o, len(live), len(self.symbols), self.scan_tfs, self.clock())
+                sig.explanation = f"Ordre de test demandé par {by} (meilleure opportunité du moment, taille minimale). " + sig.explanation
+                res = self.process_signal(sig)
+                if res.get("status") in ("executed", "pending"):
+                    done = res["status"] == "executed"
+                    o.status = "exécutée" if done else "en attente de validation"
+                    o.status_reason = f"ordre de test demandé par {by}"
+                    self.store.log("réflexion", f"{o.symbol} {o.direction} · {o.strategy} {o.tf} · régime {o.regime} — ordre de TEST "
+                                               f"demandé par {by} : meilleure opportunité du moment (espérance {o.ev_now:+.2f} R, "
+                                               f"confiance {o.p_edge:.0%}), taille minimale → "
+                                               + ("✅ ordre exécuté" if done else "en attente de ta validation"),
+                                   data={"symbol": o.symbol, "tf": o.tf, "strategy": o.strategy, "direction": o.direction,
+                                         "decision": "test manuel", "outcome": "ordre" if done else "validation",
+                                         "confidence": round(o.p_edge, 3), "ev": round(o.ev_now, 3), "size": o.risk_frac})
+                    return (f"{'✅ Ordre de test exécuté' if done else '⏳ Ordre de test en attente de validation'} : "
+                            f"{o.symbol} {o.direction} ({o.strategy} {o.tf}), taille minimale. Suivi sur Telegram.")
+                last = " | ".join(res.get("reasons", [])[:2]) or res.get("message", "")
+            return f"Aucune des meilleures opportunités n'a passé le Risk Engine : {last}"
+
+    def behaviour(self) -> dict[str, Any]:
+        """Comportement de l'agent face à ses limites : l'agent exagère-t-il ?"""
+        c = self.risk.cfg
+        try:
+            acct = self.broker.account()
+            eq = acct.equity
+            positions = self.broker.positions(None)
+            open_risk = sum(self.risk.position_risk(p, self.broker.value_per_price_unit) for p in positions if p.sl)
+        except Exception:  # noqa: BLE001
+            return {"error": "broker indisponible"}
+        rs = self.store.get("risk_state") or {}
+        day = 100 * (rs.get("day_start_equity", eq) - eq) / rs.get("day_start_equity", eq) if rs.get("day_start_equity") else 0.0
+        week = 100 * (rs.get("week_start_equity", eq) - eq) / rs.get("week_start_equity", eq) if rs.get("week_start_equity") else 0.0
+        dd = 100 * (rs.get("peak_equity", eq) - eq) / rs.get("peak_equity", eq) if rs.get("peak_equity") else 0.0
+        today = self.clock().date()
+        trades = [t for t in self.store.trades(limit=1000, source="agent") if t.get("open_time")]
+
+        def dec(t: dict) -> str:
+            return (((t.get("market_conditions") or {}).get("hunter") or {}).get("decision")) or "autre"
+        opened_today = [t for t in trades if datetime.fromisoformat(t["open_time"]).date() == today]
+        week_ago = self.clock() - timedelta(days=7)
+        closed = [t for t in trades if t.get("status") == "closed" and t.get("pnl") is not None
+                  and datetime.fromisoformat(t["close_time"]) >= week_ago]
+        by_dec: dict[str, dict] = {}
+        for t in closed:
+            b = by_dec.setdefault(dec(t), {"n": 0, "net": 0.0, "sum_r": 0.0})
+            b["n"] += 1
+            b["net"] += t["pnl"]
+            b["sum_r"] += t.get("pnl_r") or 0.0
+        for b in by_dec.values():
+            b["net"] = round(b["net"], 2)
+            b["mean_r"] = round(b["sum_r"] / b["n"], 2) if b["n"] else None
+        hourly = self.hunter_hourly(24)
+
+        def gauge(label: str, value: float, limit: float, unit: str = "%", hint: str = "") -> dict:
+            ratio = value / limit if limit else 0.0
+            return {"label": label, "value": round(value, 2), "limit": limit, "unit": unit, "ratio": round(ratio, 3),
+                    "level": "ok" if ratio < 0.5 else "warn" if ratio < 0.8 else "alert", "hint": hint}
+        gauges = [
+            gauge("Perte du jour", max(day, 0.0), c.max_daily_loss_pct, hint="pause automatique jusqu'au lendemain"),
+            gauge("Perte de la semaine", max(week, 0.0), c.max_weekly_loss_pct, hint="pause jusqu'à la semaine suivante"),
+            gauge("Baisse depuis le plus haut", max(dd, 0.0), c.max_drawdown_pct, hint="arrêt, réinitialisation manuelle"),
+            gauge("Risque ouvert", 100 * open_risk / eq if eq else 0.0, c.max_total_risk_pct, hint="somme des stops"),
+            gauge("Positions ouvertes", float(len(positions)), float(c.max_open_positions), unit=""),
+        ]
+        worst = max((g["ratio"] for g in gauges), default=0.0)
+        verdict = ("bloqué par sécurité" if self.halted else "en pause" if self.paused
+                   else "à surveiller" if worst >= 0.8 else "soutenu" if worst >= 0.5 else "normal")
+        sizes = [t.get("risk_pct") or 0.0 for t in opened_today]
+        return {"verdict": verdict, "gauges": gauges,
+                "today": {"orders": len(opened_today), "by_decision": dict(Counter(dec(t) for t in opened_today)),
+                          "avg_risk_pct": round(sum(sizes) / len(sizes), 3) if sizes else None,
+                          "orders_last_hour": hourly[0]["accepted"] if hourly else 0,
+                          "orders_24h": sum(h["accepted"] for h in hourly)},
+                "week_by_decision": by_dec, "profile": self.profile, "mode": self.hunter.cfg.mode}
 
     def _reason_category(self, o: Opportunity) -> str:
         """Motif normalisé (agrégeable) pour lequel une opportunité n'a pas donné d'ordre."""
@@ -881,7 +1030,7 @@ class AgentRuntime:
         cur = lambda: (self.broker.account().currency if self.broker.is_connected() else "")  # noqa: E731
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
-            "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /profil /apprentissage /stop /close",
+            "/help": lambda a: "Agent IA Forex — " + "/status /positions /performance /signals /pause /resume /mode /auto /profil /apprentissage /go /stop /close",
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
@@ -894,6 +1043,7 @@ class AgentRuntime:
                 f"Profil actif : {prof.PROFILES[self.profile]['label']}\n"
                 + "\n".join(f"• /profil {k} — {v['label']}" for k, v in prof.PROFILES.items())),
             "/apprentissage": lambda a: fmt.learning_msg(self.hunter.arms(self.scan_tfs, self.clock())),
+            "/go": lambda a: self.force_best("telegram"),
             "/stop": lambda a: self.emergency_stop(True, "telegram"),
             "/close": lambda a: self.close_position(int(a[0]), "telegram") if a else "Usage : /close <ticket>",
         }

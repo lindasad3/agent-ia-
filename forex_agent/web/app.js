@@ -2,11 +2,11 @@
 "use strict";
 
 const NAV = [
-  ["dashboard", "Dashboard", "▦"], ["market", "Market Analysis", "◔"], ["live", "Live Trading", "⚡"],
+  ["dashboard", "Dashboard", "▦"], ["brain", "Réflexion IA", "◉"], ["market", "Market Analysis", "◔"], ["live", "Live Trading", "⚡"],
   ["history", "Trade History", "☰"], ["performance", "Performance Analytics", "↗"], ["learning", "AI Learning", "✦"],
   ["strategies", "Strategies", "♟"], ["risk", "Risk Management", "⛨"], ["settings", "Settings", "⚙"],
 ];
-const MOBILE = [["dashboard", "Accueil", "▦"], ["market", "Marché", "◔"], ["live", "Trading", "⚡"], ["performance", "Perf", "↗"], ["more", "Plus", "☰"]];
+const MOBILE = [["dashboard", "Accueil", "▦"], ["brain", "IA", "◉"], ["live", "Trading", "⚡"], ["performance", "Perf", "↗"], ["more", "Plus", "☰"]];
 const S = { token: null, status: null, symbol: null, timer: null, histFilter: {}, learning: null };
 
 const store = {
@@ -154,6 +154,10 @@ PAGES.dashboard = async () => {
     ${kpi("Win rate · PF", `${pct(p.win_rate, 0)} · ${p.profit_factor ?? "-"}`, "trades réellement enregistrés")}
   </div>
   <div class="grid g2" style="margin-top:14px">
+    <div class="card"><div class="row spread"><h2>L'agent exagère-t-il ?</h2><a href="#/brain">Détails →</a></div>${behaviourCard(d.behaviour)}</div>
+    <div class="card"><div class="row spread"><h2>Réflexion de l'IA (en direct)</h2><a href="#/brain">Tout le journal →</a></div>${thoughtList(d.thoughts)}</div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
     <div class="card"><div class="row spread"><h2>Contrôle</h2><span class="muted">${esc(st.symbols.length)} paires · ${esc(st.entry_tf)}</span></div>
       <div class="row" style="gap:18px;margin:6px 0 10px">
         <div><h3>Mode</h3><div class="seg"><button data-act="control" data-a="mode_manual" class="${st.mode === "manual" ? "on" : ""}">Manuel</button><button data-act="control" data-a="mode_auto" class="${st.mode === "auto" ? "on" : ""}">Automatique</button></div></div>
@@ -162,6 +166,7 @@ PAGES.dashboard = async () => {
         <div><h3>Profil</h3><div class="seg">${[["adaptatif", "Adaptatif"], ["prudent", "Prudent"]].map(([k, l]) => `<button data-act="profile" data-id="${k}" class="${st.profile?.name === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
       </div>
       ${st.profile ? `<p class="muted" style="margin:0 0 10px">${esc(st.profile.description)}</p>` : ""}
+      <div class="row" style="margin:0 0 12px"><button class="btn ok sm" data-act="forcebest">⚡ Ordre de test (meilleure opportunité, taille mini)</button></div>
       <h3>Connexions</h3>
       <div class="kv">
         <div><b>Broker</b>${esc(st.broker.name)} ${st.broker.connected ? "🟢" : "🔴"}</div>
@@ -213,6 +218,45 @@ function positionsTable(pos, cur, compact) {
       <td class="mono">${px(p.symbol, p.price_current)}</td><td>${signed(p.profit)} ${esc(cur || "")}</td>${compact ? "" : `<td>${esc(p.strategy || "-")}</td>`}
       <td><button class="btn sm" data-act="close" data-id="${p.ticket}">Clôturer</button></td></tr>`).join("")}</table></div>`;
 }
+
+function behaviourCard(b) {
+  if (!b || b.error) return `<div class="empty">${esc((b && b.error) || "en attente du premier cycle")}</div>`;
+  const col = { ok: "var(--up)", warn: "var(--pending)", alert: "var(--down)" };
+  const vcol = { normal: "up", soutenu: "warn", "à surveiller": "down", "en pause": "warn", "bloqué par sécurité": "down" }[b.verdict] || "";
+  const gauges = b.gauges.map((g) => `<div><div class="row spread" style="font-size:13px"><span>${esc(g.label)}</span>
+      <b>${num(g.value, g.unit ? 2 : 0)}${g.unit ? " %" : ""} / ${num(g.limit, g.unit ? 1 : 0)}${g.unit ? " %" : ""}</b></div>
+      <div class="gbar"><i style="width:${Math.min(100, 100 * g.ratio)}%;background:${col[g.level]}"></i></div>
+      ${g.hint ? `<div class="muted" style="font-size:11px">${esc(g.hint)}</div>` : ""}</div>`).join("");
+  const t = b.today || {}, w = b.week_by_decision || {};
+  const decs = Object.entries(t.by_decision || {}).map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "aucun";
+  const cost = ["exploiter", "tester"].map((k) => w[k] ? `${k} : ${w[k].n} trade(s), ${signed(w[k].net)} (${signed(w[k].mean_r)} R/trade)` : `${k} : aucun trade clôturé`).join("<br>");
+  return `<div class="row spread"><span>Verdict : <b class="${vcol}">${esc(b.verdict.toUpperCase())}</b></span><span class="muted">profil ${esc(b.profile)} · cerveau ${b.mode === "adaptive" ? "adaptatif" : "prudent"}</span></div>
+    <div class="grid g3" style="margin-top:10px;gap:12px">${gauges}</div>
+    <div class="kv" style="margin-top:12px"><div><b>Ordres aujourd'hui</b>${t.orders ?? 0} (${decs})</div><div><b>Dernière heure · 24 h</b>${t.orders_last_hour ?? 0} · ${t.orders_24h ?? 0}</div>
+      <div><b>Risque moyen par ordre</b>${t.avg_risk_pct == null ? "-" : num(t.avg_risk_pct, 2) + " % du capital"}</div><div><b>7 jours : exploitation / tests</b>${cost}</div></div>`;
+}
+
+function thoughtList(rows, big) {
+  if (!rows || !rows.length) return `<div class="empty">Aucune décision pour l'instant (marché fermé ou premier scan en cours)</div>`;
+  const oc = { ordre: ["executed", "ORDRE"], validation: ["pending", "VALIDATION"], risque: ["blocked", "RISK ENGINE"], bloquée: ["pending", "BLOQUÉE"], attente: ["pending", "ATTENTE"], "écartée": ["expired", "ÉCARTÉE"] };
+  return `<div class="feed"${big ? ' style="max-height:none"' : ""}>${rows.map((r) => {
+    const d = r.data || {}; const [cls, lab] = oc[d.outcome] || ["", esc(d.outcome || "")];
+    const dec = d.decision && d.decision !== "écartée" ? ` <span class="badge ${d.decision === "exploiter" ? "active" : "pending"}">${esc(d.decision)}</span>` : "";
+    return `<div><time>${esc(time(r.ts))}</time><span class="badge ${cls}">${lab}</span>${dec} ${esc(r.message)}</div>`;
+  }).join("")}</div>`;
+}
+
+PAGES.brain = async () => {
+  const f = S.brainFilter || "";
+  const d = await api(`/api/thoughts?limit=300${f ? `&outcome=${encodeURIComponent(f)}` : ""}`);
+  const chips = [["", "Tout"], ["ordre,validation", "Ordres"], ["risque,bloquée,attente", "Bloquées"], ["écartée", "Écartées"]];
+  return `<h1>Réflexion de l'IA</h1>
+  <div class="card"><h2>L'agent exagère-t-il ?</h2>${behaviourCard(d.behaviour)}</div>
+  <div class="card" style="margin-top:14px"><div class="row spread"><h2>Journal des décisions</h2>
+    <div class="seg">${chips.map(([k, l]) => `<button data-act="brainf" data-id="${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <p class="muted">Chaque ligne : ce que l'agent a vu (paire, stratégie, régime), ce qu'il en pense (historique + trades réels → espérance, confiance, frais), son tirage, sa décision et ce qu'il en est advenu (ordre, Risk Engine, écartée).</p>
+    ${thoughtList(d.thoughts, true)}</div>`;
+};
 
 function hunterBoard(rows) {
   if (!rows || !rows.length) return `<div class="empty">Aucune opportunité détectée pour l'instant (le Hunter rescane à chaque clôture M5/M15/H1/H4)</div>`;
@@ -477,6 +521,8 @@ async function act(el) {
     else if (a === "close") { if (!confirm(`Clôturer la position #${id} ?`)) return; const r = await api("/api/control/close", { method: "POST", body: { ticket: Number(id) } }); toast(r.message); }
     else if (a === "control") { const r = await api(`/api/control/${el.dataset.a}`, { method: "POST", body: {} }); toast(r.message); }
     else if (a === "profile") { if (S.status?.account?.is_demo === false && !confirm("Compte RÉEL : les pertes seront réelles. Changer de profil ?")) return; const r = await api("/api/control/profile", { method: "POST", body: { name: id } }); toast(r.message); }
+    else if (a === "brainf") { S.brainFilter = id; show(); }
+    else if (a === "forcebest") { if (!confirm("Passer maintenant la meilleure opportunité du moment, en taille minimale (Risk Engine inchangé) ?")) return; const r = await api("/api/control/force_best", { method: "POST", body: {} }); toast(r.message); }
     else if (a === "auto") { const r = await api(`/api/control/${el.checked ? "auto_on" : "auto_off"}`, { method: "POST", body: {} }); toast(r.message); }
     else if (a === "kill") { if (!confirm("ARRÊT D'URGENCE : désactiver l'exécution auto, bloquer les entrées et clôturer toutes les positions de l'agent ?")) return; const r = await api("/api/control/emergency_stop", { method: "POST", body: { close_all: true } }); toast(r.message); }
     else if (a === "sym") { S.symbol = id; if (route() !== "market") { location.hash = "#/market"; return; } }

@@ -129,3 +129,5 @@ label input, label select { margin-top: 4px; }
   h1 { font-size: 18px; }
   .kpi .value { font-size: 18px; }
 }
+.gbar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 4px 0 2px; }
+.gbar i { display: block; height: 100%; border-radius: 4px; }

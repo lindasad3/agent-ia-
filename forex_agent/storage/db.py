@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import (Column, DateTime, Float, Integer, MetaData, String, Table, Text, create_engine, event, insert,
+from sqlalchemy import (Column, delete, DateTime, Float, Integer, MetaData, String, Table, Text, create_engine, event, insert,
                         select, update)
 
 meta = MetaData()
@@ -116,6 +116,11 @@ class Store:
         with self.lock, self.engine.begin() as c:
             c.execute(insert(events).values(ts=_now(), level=level, category=category, message=message,
                                             data=_j(data) if data is not None else None))
+
+    def prune_events(self, category: str, days: int) -> int:
+        cutoff = _now() - timedelta(days=days)
+        with self.lock, self.engine.begin() as c:
+            return c.execute(delete(events).where((events.c.category == category) & (events.c.ts < cutoff))).rowcount or 0
 
     def events(self, limit: int = 100, category: str | None = None) -> list[dict]:
         q = select(events).order_by(events.c.id.desc()).limit(limit)

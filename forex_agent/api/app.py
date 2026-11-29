@@ -124,7 +124,9 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
                   "learning": {"arms": rt.hunter.arms(rt.scan_tfs, rt.clock()), "prior_cap_n": rt.hunter.cfg.prior_cap_n,
                                "half_life_days": rt.hunter.cfg.half_life_days},
                   "pending": [s.to_dict() for s in rt.pending.values()], "signals": rt.store.signals(8),
-                  "events": rt.store.events(15), "decisions": list(rt.decisions.values()),
+                  "events": [e for e in rt.store.events(60) if e["category"] != "réflexion"][:15],
+                  "decisions": list(rt.decisions.values()),
+                  "thoughts": rt.store.events(12, category="réflexion"), "behaviour": rt.behaviour(),
                   "performance": {k: v for k, v in perf.items() if k != "equity_curve"},
                   "equity": rt.store.equity_curve(500)})
 
@@ -132,6 +134,14 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     def opportunities(u: str = Depends(user)):
         return J({"stats": rt.hunt_stats, "enabled": rt.hunter_enabled, "board": rt.opportunity_board(40),
                   "config": vars(rt.hunter.cfg), "hourly": rt.hunter_hourly(24)})
+
+    @app.get("/api/thoughts")
+    def thoughts(limit: int = 200, outcome: str | None = None, u: str = Depends(user)):
+        """Réflexion de l'IA : une ligne par décision (croyance, tirage, verdict, issue)."""
+        rows = rt.store.events(min(limit, 1000) if not outcome else 2000, category="réflexion")
+        if outcome:
+            rows = [r for r in rows if (r.get("data") or {}).get("outcome") in outcome.split(",")][:limit]
+        return J({"thoughts": rows, "behaviour": rt.behaviour()})
 
     @app.get("/api/learning/live")
     def learning_live(u: str = Depends(user)):
@@ -303,6 +313,7 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
                 "pause": lambda: rt.pause(by), "resume": lambda: rt.resume(by),
                 "mode_manual": lambda: rt.set_mode("manual", by), "mode_auto": lambda: rt.set_mode("auto", by),
                 "profile": lambda: rt.set_profile(str(body.get("name", "")), by),
+                "force_best": lambda: rt.force_best(by),
                 "emergency_stop": lambda: rt.emergency_stop(bool(body.get("close_all", True)), by),
                 "reset_safety": lambda: rt.reset_safety(by),
                 "close": lambda: rt.close_position(int(body["ticket"]), by),

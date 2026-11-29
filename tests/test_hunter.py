@@ -308,3 +308,45 @@ def test_small_requested_size_uses_min_lot_within_max_risk():
     d2 = eng.evaluate(s2, acct, [], tick, RiskState(10_000, 10_000, 10_000), lambda sp, px: value_per_price_unit(sp, px),
                       spec=get_spec("XAUUSD"), now=NOW)
     assert not d2.approved
+
+
+def test_thought_journal_explains_each_decision_once(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt.hunt()
+    rt.hunt()  # même situation : rien de nouveau à journaliser
+    th = rt.store.events(50, category="réflexion")
+    assert len(th) == 4  # 2 paires × 2 stratégies, une ligne chacune
+    orders = [t for t in th if t["data"]["outcome"] == "ordre"]
+    assert len(orders) == 2 and all("✅ ordre exécuté" in t["message"] and "historique" in t["message"] for t in orders)
+    out = [t for t in th if t["data"]["outcome"] == "écartée"]
+    assert out and all("ÉCARTÉE" in t["message"] and "aucun historique" in t["message"] for t in out)
+    assert {"confidence", "ev", "theta", "size", "live_n"} <= set(orders[0]["data"])
+
+
+def test_behaviour_gauges_tell_if_the_agent_overdoes_it(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    rt.hunt()
+    b = rt.behaviour()
+    assert b["verdict"] in ("normal", "soutenu", "à surveiller") and b["today"]["orders"] == 2
+    labels = {g["label"]: g for g in b["gauges"]}
+    assert labels["Positions ouvertes"]["value"] == 2 and labels["Positions ouvertes"]["limit"] == 8
+    assert 0 < labels["Risque ouvert"]["value"] <= rt.risk.cfg.max_total_risk_pct
+    rt._halt("Limite journalière atteinte (3.10%)")
+    assert rt.behaviour()["verdict"] == "bloqué par sécurité"
+
+
+def test_on_demand_test_order_takes_best_opportunity_at_minimum_size(tmp_path):
+    rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)
+    assert "Aucune opportunité" in rt.force_best("test")  # rien encore détecté
+    rt.paused = True
+    rt.hunt()  # détection et évaluation, mais entrées bloquées
+    assert not br.positions(None)
+    rt.paused = False
+    msg = rt.force_best("test")
+    pos = br.positions(None)
+    assert "Ordre de test exécuté" in msg and len(pos) == 1 and pos[0].symbol == "GBPUSD"
+    t = rt.store.trades(status="open")[0]
+    assert t["risk_pct"] <= rt.risk.cfg.risk_per_trade_pct * rt.hunter.cfg.risk_floor * 1.5 + 1e-9  # taille minimale
+    assert any("ordre de TEST" in e["message"] for e in rt.store.events(10, category="réflexion"))
+    rt._halt("Arrêt d'urgence test")
+    assert "Risk Engine" in rt.force_best("test") or "Aucune" in rt.force_best("test")  # la sécurité s'applique toujours

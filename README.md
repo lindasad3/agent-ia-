@@ -102,7 +102,7 @@ L'agent n'applique pas des règles figées tirées de l'historique : il **appren
 
 Le nombre d'ordres n'est fixé nulle part : il dépend du marché et de ce que l'agent apprend. Tableau de bord :
 « Opportunity Hunter » (décision, confiance, taille de chaque opportunité), « Activité par heure » (motifs exacts),
-« Apprentissage en direct » (confiance de chaque stratégie). Telegram : `/profil adaptatif|prudent`, `/apprentissage`.
+« Apprentissage en direct » (confiance de chaque stratégie), page « Réflexion IA » (une ligne par décision : ce que l'agent a vu, ce qu'il en pense, son tirage, sa décision, l'issue ; jauges « l'agent exagère-t-il ? »). Bouton « ⚡ Ordre de test » / Telegram `/go` : meilleure opportunité du moment en taille minimale, Risk Engine inchangé. Telegram : `/profil adaptatif|prudent`, `/apprentissage`.
 Compte réel : observation seulement tant qu'aucune version n'est validée (règle du projet).
 
 Socle historique : `python scripts/build_prior.py`. Étude du cerveau (walk-forward avec apprentissage en ligne) :
@@ -188,5 +188,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 96 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 99 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```
