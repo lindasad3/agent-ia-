@@ -151,11 +151,11 @@ class AgentRuntime:
             except Exception as e:  # noqa: BLE001
                 self._event("synchro", f"Synchronisation initiale impossible : {e}", "warning")
         bv = self.store.get("brain_version")
-        if bv != "adaptatif-2":
+        if bv != "adaptatif-3":
             # première mise en route du cerveau adaptatif : profil adaptatif ; ensuite, le profil choisi est conservé
             # et seule sa géométrie de risque est réappliquée (nouvelles limites : indices)
             self.set_profile(prof.DEFAULT if bv is None else self.profile, "mise à jour (cerveau adaptatif)")
-            self.store.set("brain_version", "adaptatif-2")
+            self.store.set("brain_version", "adaptatif-3")
         missing = list(getattr(self.broker, "missing_symbols", []) or [])
         if missing:
             self.symbols = [x for x in self.symbols if x not in missing]
@@ -783,11 +783,16 @@ class AgentRuntime:
         """Motif normalisé (agrégeable) pour lequel une opportunité n'a pas donné d'ordre."""
         r = o.status_reason or ""
         if o.timing == SKIP:
-            return "prix trop près du stop (ou au-delà de l'objectif)"
+            tr = o.timing_reason or ""
+            return ("signal qui échoue (le prix va vers le stop)" if "vers le stop" in tr else
+                    "trop tard (le prix est parti vers l'objectif)" if "trop tard" in tr else
+                    "signal périmé" if "périmé" in tr else "prix trop près du stop (ou au-delà de l'objectif)")
         if r.startswith("entrées bloquées"):
             return r[:120]
         if r.startswith("frais"):
             return "frais trop lourds pour ce stop (> 10 % du risque)"
+        if "observée seulement" in r:
+            return "unité de temps observée seulement (M5)"
         if r.startswith("non retenue à ce tirage"):
             return "non retenue au tirage (stratégie peu sûre pour l'instant)"
         if r.startswith("confiance"):

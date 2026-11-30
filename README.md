@@ -98,7 +98,17 @@ L'agent n'applique pas des règles figées tirées de l'historique : il **appren
    plafonne, contrôle l'exposition (8 positions, 3 % de risque total, 2,5 % par devise) et coupe à −3 % jour / −6 %
    semaine (reprise automatique) ou −10 % depuis le plus haut (réinitialisation manuelle).
 5. **Garde-fous du présent** — frais (spread + commission) ≤ 10 % du risque, spread anormal, prix trop près du stop,
-   sens opposés sur une même paire.
+   sens opposés sur une même paire ; **entrée seulement près du niveau du signal (±0,25 R) et pendant la bougie qui
+   suit** ; M5 analysé mais pas tradé.
+
+**Leçon du 30/11/2026 (pertes en démo).** Réévaluées toutes les 20 s, les opportunités dont le prix filait vers le stop
+paraissaient meilleures (R/R « amélioré », jusqu'à +0,3 R d'espérance ajoutée, et un spread bas « récompensé » par un
+stop plus proche) : l'agent les prenait au pire moment, en grande taille. Corrigé : jamais de bonus d'espérance quand
+le prix s'éloigne du signal, fenêtre d'entrée stricte. Test d'inversion sur ~120 000 trades historiques : en M5/M15
+les trades perdent **dans les deux sens** (−0,21 R normal / −0,19 R inversé en M5) — inverser ne sert à rien, ce
+sont les frais sans avantage qui coûtent ; en H1/H4 le sens normal est meilleur que l'inverse. Autopsie des trades
+réels : `python scripts/post_mortem.py` (par unité de temps, instrument, stratégie, décision, session ; rejoue chaque
+trade et son inverse sur les M1 du broker).
 
 Le nombre d'ordres n'est fixé nulle part : il dépend du marché et de ce que l'agent apprend.
 
@@ -145,10 +155,10 @@ max 0,5 % par ordre (données déjà consultées : indicatif) :
 
 | Profil | Ordres/jour | Gagnants | Gain moyen | Perte moyenne | PF | Espérance | Résultat | DD max |
 |---|---|---|---|---|---|---|---|---|
-| Adaptatif (par défaut) | 7,8 | 43 % | +1,17 R | −0,93 R | 0,94 | −0,03 R | −24 % | 36 % |
-| Prudent | 1,2 | 45 % | +1,17 R | −0,92 R | 1,01 | +0,02 R | +1,4 % | 10 % |
+| Adaptatif (par défaut, sans M5) | 6,5 | 44 % | +1,19 R | −0,93 R | 0,99 | +0,01 R | −3,3 % | 29 % |
+| Prudent | 1,3 | 46 % | +1,15 R | −0,92 R | 1,04 | +0,03 R | +4,7 % | 9 % |
 
-L'apprentissage en ligne divise par deux la perte par trade de l'adaptatif (−0,05 R sans apprentissage). L'adaptatif
+Avant la leçon du 30/11 (M5 tradé, bonus d'espérance) : adaptatif 7,8 ordres/jour, PF 0,94, −24 %. L'apprentissage en ligne divise par deux la perte par trade de l'adaptatif (−0,05 R sans apprentissage). L'adaptatif
 paie des tests pour apprendre ; il se resserre automatiquement sur ce qui gagne en direct. Juge final : test forward
 `python scripts/forward_test.py --version v10-adaptatif` (mars → novembre 2026, une seule fois) et le compte démo.
 
@@ -190,5 +200,5 @@ Par conception, l'agent **ne trade pas un compte réel** tant qu'aucune version 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 106 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
+.venv/bin/python -m pytest -q        # 109 tests : analyse, anti-look-ahead, risque, backtest, Hunter, forward, MT5 simulé, Telegram, API, flux complet
 ```

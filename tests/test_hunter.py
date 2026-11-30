@@ -32,8 +32,9 @@ PERF = {  # trend_trail en M15 : très bon sur GBPUSD, moyen sur EURUSD ; moment
 
 
 def opp(symbol="EURUSD", tf="M15", strategy="trend_trail", direction="BUY", entry=1.1000, sl=1.0980, tp=1.1060, trail=0.0):
+    from forex_agent.analysis.features import TF_MINUTES
     return Opportunity(symbol, tf, strategy, direction, entry, sl, tp, trail, 70.0, ["test"], "TRANSITION",
-                       NOW - timedelta(minutes=15), NOW, NOW + timedelta(hours=1))
+                       NOW - timedelta(minutes=TF_MINUTES[tf]), NOW, NOW + timedelta(hours=1))
 
 
 def hunter(**kw):
@@ -147,11 +148,36 @@ def test_timing_rules_when_enabled():
     assert ev(opp(), 1.1000, ctx=ctx2).timing == WAIT_CONFIRM
 
 
-def test_default_enters_immediately():
+def test_default_enters_immediately_only_close_to_the_signal():
     h = hunter(use_timing=False)
-    o = ev(opp(), 1.1020, h=h)
+    o = ev(opp(), 1.1003, h=h)  # +0,15 R : encore près du signal
     assert o.timing == ENTER and o.limit_price is None
+    late = ev(opp(), 1.1020, h=h)  # +1 R vers l'objectif : trop tard
+    assert late.timing == SKIP and "trop tard" in late.timing_reason and late.decision == "écartée"
     assert ev(opp(), 1.0983, h=h).timing == SKIP  # la protection « trop près du stop » reste active
+
+
+def test_falling_knife_is_never_rewarded():
+    """Leçon du 30/11/2026 : un prix qui file vers le stop après le signal ne rend pas l'opportunité meilleure."""
+    h = hunter(use_timing=False)
+    at_signal = ev(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2700, h=h)
+    knife = ev(opp("GBPUSD", entry=1.2700, sl=1.2680, tp=1.2760), 1.2692, h=h)  # −0,4 R depuis le signal
+    assert knife.rr_now > at_signal.rr_now  # le R/R « paraît » meilleur…
+    assert knife.ev_now <= at_signal.ev_now + 1e-9  # …mais l'espérance n'est jamais gonflée
+    assert knife.timing == SKIP and "vers le stop" in knife.timing_reason and knife.decision == "écartée"
+
+
+def test_stale_signal_is_not_traded():
+    h = hunter(use_timing=False)
+    o = h.evaluate(opp(), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW + timedelta(minutes=40))
+    assert o.timing == SKIP and "périmé" in o.timing_reason
+
+
+def test_m5_is_observed_not_traded_in_the_profiles():
+    h = OpportunityHunter(default_strategies(), PERF, HunterConfig(mode="adaptive", trade_tfs=("M15", "H1", "H4")))
+    o = h.evaluate(opp(tf="M5", strategy="smc_sweep"), 1.1000, 1.10008, get_spec("EURUSD"), 100_000.0, 100.0, now=NOW)
+    ok, why = h.eligible(o)
+    assert not ok and "observée seulement" in why
 
 
 def test_conflicting_directions_on_same_pair():
@@ -280,7 +306,7 @@ def test_first_start_of_the_adaptive_brain_switches_profile_once(tmp_path):
     rt, br = _rt_two_pairs(tmp_path, mode="auto", auto_trading=True)  # profil prudent choisi
     rt.store.set("brain_version", None)
     rt.start(background=False)
-    assert rt.profile == "adaptatif" and rt.store.get("brain_version") == "adaptatif-2"
+    assert rt.profile == "adaptatif" and rt.store.get("brain_version") == "adaptatif-3"
     rt.set_profile("prudent", "utilisateur")
     rt.start(background=False)
     assert rt.profile == "prudent"  # le choix de l'utilisateur est ensuite respecté

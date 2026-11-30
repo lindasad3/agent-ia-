@@ -23,11 +23,12 @@ ADAPTIVE_RISK = {
 PROFILES: dict[str, dict] = {
     "adaptatif": {
         "label": "Adaptatif",
-        "description": ("Toutes les stratégies, M5 à H4. L'historique sert de point de départ ; chaque trade réel met "
+        "description": ("Toutes les stratégies ; trade en M15, H1 et H4 (M5 observé seulement : frais trop lourds). "
+                        "L'historique sert de point de départ ; chaque trade réel met "
                         "à jour la confiance de sa stratégie. L'agent exploite ce qui marche, teste ce qui est "
                         "incertain (petite taille) et délaisse ce qui perd. Risque 0,075 % à 0,5 % par ordre selon la confiance, "
                         "8 positions max, frais ≤ 10 % du risque."),
-        "hunter": {"mode": "adaptive"},
+        "hunter": {"mode": "adaptive", "trade_tfs": ("M15", "H1", "H4")},
         "risk": ADAPTIVE_RISK,
         "demo_only": False,
     },
@@ -35,7 +36,7 @@ PROFILES: dict[str, dict] = {
         "label": "Prudent",
         "description": ("N'exploite que les stratégies gagnantes toutes paires (historique + résultats réels) et les "
                         "opportunités dont la confiance dépasse 60 %, sans test. Moins d'ordres."),
-        "hunter": {"mode": "prudent"},
+        "hunter": {"mode": "prudent", "trade_tfs": ("M15", "H1", "H4")},
         "risk": ADAPTIVE_RISK,
         "demo_only": False,
     },

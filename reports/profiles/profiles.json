@@ -28,58 +28,54 @@
   "days": 390,
   "profiles": {
     "adaptatif (apprentissage en ligne)": {
-      "trades": 3029,
-      "par_jour": 7.77,
-      "jours_avec_ordre_pct": 98.7,
-      "max_par_jour": 23,
-      "win_rate_pct": 42.7,
-      "gain_moyen_R": 1.17,
+      "trades": 2525,
+      "par_jour": 6.47,
+      "jours_avec_ordre_pct": 97.9,
+      "max_par_jour": 18,
+      "win_rate_pct": 44.0,
+      "gain_moyen_R": 1.19,
       "perte_moyenne_R": -0.93,
-      "plus_gros_gain_R": 8.3,
-      "pf": 0.9395,
-      "esperance_R": -0.0303,
-      "net_pct": -24.0,
-      "dd_max_pct": 35.5819,
+      "plus_gros_gain_R": 8.0,
+      "pf": 0.9912,
+      "esperance_R": 0.0064,
+      "net_pct": -3.3,
+      "dd_max_pct": 28.5839,
       "par_tf": {
         "H1": {
           "n": 830,
-          "pf": 0.9637
+          "pf": 1.0044
         },
         "H4": {
-          "n": 256,
-          "pf": 0.8988
+          "n": 250,
+          "pf": 0.9204
         },
         "M15": {
-          "n": 1173,
-          "pf": 0.9508
-        },
-        "M5": {
-          "n": 770,
-          "pf": 0.9
+          "n": 1445,
+          "pf": 0.9965
         }
       }
     },
     "prudent (stratégie gagnante + confiance ≥ 60 %)": {
-      "trades": 485,
-      "par_jour": 1.24,
-      "jours_avec_ordre_pct": 60.8,
+      "trades": 492,
+      "par_jour": 1.26,
+      "jours_avec_ordre_pct": 61.5,
       "max_par_jour": 7,
-      "win_rate_pct": 44.9,
-      "gain_moyen_R": 1.17,
+      "win_rate_pct": 46.1,
+      "gain_moyen_R": 1.15,
       "perte_moyenne_R": -0.92,
       "plus_gros_gain_R": 5.4,
-      "pf": 1.0128,
-      "esperance_R": 0.0177,
-      "net_pct": 1.4,
-      "dd_max_pct": 10.2027,
+      "pf": 1.044,
+      "esperance_R": 0.0338,
+      "net_pct": 4.7,
+      "dd_max_pct": 9.3295,
       "par_tf": {
         "H1": {
-          "n": 315,
-          "pf": 1.1502
+          "n": 324,
+          "pf": 1.1963
         },
         "H4": {
-          "n": 170,
-          "pf": 0.7837
+          "n": 168,
+          "pf": 0.7881
         }
       }
     }

@@ -55,6 +55,12 @@ class HunterConfig:
     priority_symbols: tuple[str, ...] = ()
     secondary_min_confidence: float = 0.5
     expiry_bars: dict[str, int] = field(default_factory=lambda: {"M5": 6, "M15": 4, "M30": 3, "H1": 3, "H4": 2, "D1": 1})
+    # entrée immédiate : seulement près du niveau du signal et pendant la bougie qui suit (comme les backtests).
+    # Leçon du 30/11/2026 : réévaluées toutes les 20 s, les opportunités dont le prix filait vers le stop
+    # paraissaient « meilleures » (R/R amélioré) et étaient prises au pire moment.
+    max_entry_drift_r: float = 0.25   # écart maximal au prix du signal, en R (vers le stop comme vers l'objectif)
+    entry_window_bars: int = 1        # au-delà, le signal est périmé
+    trade_tfs: tuple[str, ...] = ()   # unités tradées (vide = toutes les scannées) ; les autres sont observées
     # timing (désactivé : l'attente d'un repli ou d'une confirmation dégradait les résultats mesurés)
     use_timing: bool = False
     chase_frac: float = 0.25
@@ -290,7 +296,9 @@ class OpportunityHunter:
         typ_spread = spec.typical_spread_pips * spec.pip_size
         o.cost_r_now = (spread + comm_price) / risk_now
         o.cost_r_typ = (typ_spread + comm_price) / risk_now
-        ev = o.mu_post - (o.cost_r_now - o.cost_r_typ)  # espérance a posteriori, corrigée du coût du moment
+        # espérance a posteriori, pénalisée si le spread du moment est plus cher que d'habitude (jamais de bonus :
+        # rapporté à un stop plus proche, un « bonus » favoriserait encore les prix qui filent vers le stop)
+        ev = o.mu_post - max(0.0, o.cost_r_now - o.cost_r_typ)
         if o.trail == 0:  # cibles fixes : le déplacement du prix depuis le signal modifie le R/R réel
             # Référence = exécution typique de l'apprentissage (signal + spread typique à l'achat), pour ne pas
             # compter deux fois le spread (déjà dans le coût).
@@ -301,7 +309,8 @@ class OpportunityHunter:
             cur_rr = (o.tp - cur_fill) * o.sgn / ((cur_fill - o.sl) * o.sgn)
             spread_shift = (spread - typ_spread) if o.sgn > 0 else 0.0  # déjà compté dans le coût
             adj_rr = (o.tp - (cur_fill - spread_shift)) * o.sgn / ((cur_fill - spread_shift - o.sl) * o.sgn)
-            ev += float(np.clip(o.p * (adj_rr - rr_fill), -0.5, 0.3)) if cur_rr > 0 else 0.0
+            # jamais de bonus : un prix qui file vers le stop n'améliore pas l'opportunité (signal qui échoue)
+            ev += float(np.clip(o.p * (adj_rr - rr_fill), -0.5, 0.0)) if cur_rr > 0 else 0.0
         o.ev_now = ev
         o.p_edge = p_positive(ev, o.sd_post)
         o.theta = ev + draw_z(o.id) * o.sd_post  # tirage fixe par opportunité : pas de « clignotement »
@@ -328,8 +337,20 @@ class OpportunityHunter:
                 score += 6
         o.score = min(score, 99.0)
         o.timing, o.timing_reason, o.limit_price = self.timing(o, price, spread, spec, ctx)
-        if not self.cfg.use_timing and o.timing in (WAIT_PULLBACK, WAIT_CONFIRM):
-            o.timing, o.timing_reason, o.limit_price = ENTER, "entrée immédiate", None
+        if not self.cfg.use_timing and o.timing != SKIP:
+            risk_ref = abs(o.entry_ref - o.sl)
+            drift = (price - o.entry_ref) * o.sgn / risk_ref if risk_ref > 0 else 0.0
+            age = (now - (pd.Timestamp(o.bar_time).to_pydatetime() + timedelta(minutes=TF_MINUTES[o.tf]))).total_seconds()
+            if drift < -c.max_entry_drift_r:
+                o.timing, o.timing_reason = SKIP, f"le prix va déjà vers le stop ({drift:+.2f} R depuis le signal) : signal qui échoue"
+            elif drift > c.max_entry_drift_r:
+                o.timing, o.timing_reason = SKIP, f"le prix est déjà parti vers l'objectif ({drift:+.2f} R) : trop tard"
+            elif age > c.entry_window_bars * TF_MINUTES[o.tf] * 60:
+                o.timing, o.timing_reason = SKIP, "signal périmé (plus d'une bougie depuis sa clôture)"
+            elif o.timing in (WAIT_PULLBACK, WAIT_CONFIRM):
+                o.timing, o.timing_reason, o.limit_price = ENTER, "entrée immédiate", None
+            if o.timing == SKIP:
+                o.decision, o.risk_frac = "écartée", 0.0
         return o
 
     def timing(self, o: Opportunity, price: float, spread: float, spec: SymbolSpec,
@@ -406,6 +427,8 @@ class OpportunityHunter:
         if o.status == "rejetée":
             return False, o.status_reason
         c = self.cfg
+        if c.trade_tfs and o.tf not in c.trade_tfs:
+            return False, f"{o.tf} observée seulement (frais trop lourds pour un avantage nul, dans les deux sens)"
         if c.max_cost_r > 0 and o.cost_r_now > c.max_cost_r:
             return False, f"frais {100 * o.cost_r_now:.0f} % du risque > {100 * c.max_cost_r:.0f} % (stop trop serré pour le spread)"
         if o.decision == "écartée":

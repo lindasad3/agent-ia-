@@ -14,6 +14,7 @@
 - Socle historique du cerveau adaptatif : `.venv/bin/python scripts/build_prior.py` (models/prior)
 - Étude du cerveau (walk-forward, apprentissage en ligne) : `.venv/bin/python scripts/profile_study.py`
 - Diagnostic en direct (VPS : pourquoi l'agent passe ou non des ordres) : `.venv/bin/python scripts/diagnose.py`
+- Autopsie des trades réels (+ rejeu inversé sur MT5) : `.venv/bin/python scripts/post_mortem.py`
 
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture

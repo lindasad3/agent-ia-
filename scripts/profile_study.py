@@ -37,10 +37,12 @@ from forex_agent.strategies.library import adaptive_strategies  # noqa: E402
 from forex_agent.agent.profiles import ADAPTIVE_RISK  # noqa: E402
 
 # (réglages du Hunter, réglages de risque, apprentissage en ligne)
+from forex_agent.agent.profiles import PROFILES as _P  # noqa: E402
+
+# (réglages du Hunter, réglages de risque, apprentissage en ligne) — identiques aux profils de l'agent
 PROFILES = {
-    "adaptatif (apprentissage en ligne)": ({"mode": "adaptive"}, ADAPTIVE_RISK, True),
-    "adaptatif sans apprentissage (historique seul)": ({"mode": "adaptive"}, ADAPTIVE_RISK, False),
-    "prudent (stratégie gagnante + confiance ≥ 60 %)": ({"mode": "prudent"}, ADAPTIVE_RISK, True),
+    "adaptatif (apprentissage en ligne)": (_P["adaptatif"]["hunter"], ADAPTIVE_RISK, True),
+    "prudent (stratégie gagnante + confiance ≥ 60 %)": (_P["prudent"]["hunter"], ADAPTIVE_RISK, True),
 }
 ONLY = [a for a in sys.argv[1:] if not a.startswith("-")]
 TFS = ("M5", "M15", "H1", "H4")
