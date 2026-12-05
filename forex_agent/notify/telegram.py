@@ -4,7 +4,7 @@ Sécurité :
   * Propriétaires : les chat_id de FXA_TELEGRAM_CHAT_IDS. Membres : comptes que le propriétaire a autorisés depuis
     Telegram (bouton ✅ sur la demande d'accès), accès complet, conservés en base. Tout autre compte est refusé,
     signalé comme alerte de sécurité, et sa demande est transmise au propriétaire.
-  * Commandes sensibles (/pause, /resume, /mode, /auto, /stop, /close, validation de trade) : chat autorisé +
+  * Commandes sensibles (/pause, /resume, /auto, /go, /stop, /close) : chat autorisé +
     code PIN si FXA_TELEGRAM_PIN est défini (ex. « /resume 1234 »).
 """
 from __future__ import annotations
@@ -21,9 +21,9 @@ from ..logging_setup import redact
 
 log = logging.getLogger("telegram")
 
-SENSITIVE = {"/pause", "/resume", "/mode", "/auto", "/profil", "/go", "/stop", "/close"}
-HELP = ("Commandes : /status · /positions · /performance · /signals · /pause · /resume · /mode [manual|auto] · "
-        "/auto [on|off] · /profil [adaptatif|prudent] · /apprentissage · /go (ordre de test) · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · "
+SENSITIVE = {"/pause", "/resume", "/auto", "/go", "/stop", "/close"}
+HELP = ("Commandes : /status · /positions · /performance · /pause · /resume · "
+        "/auto [on|off] · /go (ordre de test) · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · "
         "/utilisateurs · /retirer &lt;chat_id&gt; (propriétaire) · /help")
 
 

@@ -37,18 +37,18 @@ def checks(rd):
 def test_sizing_eurusd():
     rd = RiskEngine().evaluate(sig(), acct(), [], tick(), state(), vfn, now=NOW)
     assert rd.approved, rd.rejections
-    # 1 % de 10 000 = 100 $ ; SL ~20.8 pips depuis l'ask -> ~0.48 lot
-    assert 0.45 <= rd.volume <= 0.50
-    assert rd.risk_amount <= 100.0 + 1e-6
+    # 0,5 % de 10 000 = 50 $ maximum ; SL ~20.8 pips depuis l'ask -> ~0.24 lot
+    assert 0.22 <= rd.volume <= 0.26
+    assert rd.risk_amount <= 50.0 + 1e-6
 
 
 def test_sizing_usdjpy_and_gold():
     s = sig("USDJPY", entry=150.00, sl=149.70, tp=150.60)
     rd = RiskEngine().evaluate(s, acct(), [], Tick("USDJPY", 150.00, 150.01, NOW), state(), vfn, now=NOW)
-    assert rd.approved and rd.risk_amount <= 100 + 1e-6 and rd.volume > 0.3
+    assert rd.approved and rd.risk_amount <= 50 + 1e-6 and rd.volume > 0.15
     g = sig("XAUUSD", entry=2900.0, sl=2885.0, tp=2930.0)
     rd = RiskEngine().evaluate(g, acct(), [], Tick("XAUUSD", 2900.0, 2900.25, NOW), state(), vfn, now=NOW)
-    assert rd.approved and rd.risk_amount <= 100 + 1e-6 and rd.volume == pytest.approx(0.06, abs=0.01)
+    assert rd.approved and rd.risk_amount <= 50 + 1e-6 and rd.volume == pytest.approx(0.03, abs=0.01)
 
 
 def test_reject_low_rr():
@@ -70,7 +70,8 @@ def test_reject_daily_loss_and_drawdown():
 
 def test_reject_max_positions_duplicates_exposure():
     pos = [Position(1, "EURUSD", "BUY", 0.5, 1.09, 1.088, 1.095, NOW), Position(2, "GBPUSD", "BUY", 0.3, 1.27, 1.268, 1.275, NOW),
-           Position(3, "AUDUSD", "BUY", 0.3, 0.65, 0.648, 0.655, NOW)]
+           Position(3, "AUDUSD", "BUY", 0.3, 0.65, 0.648, 0.655, NOW), Position(4, "USDCAD", "SELL", 0.3, 1.36, 1.362, 1.355, NOW),
+           Position(5, "USDCHF", "SELL", 0.3, 0.88, 0.882, 0.875, NOW)]
     rd = RiskEngine().evaluate(sig(), acct(), pos, tick(), state(), vfn, now=NOW)
     c = checks(rd)
     assert not c["Positions simultanées"] and not c["Protection doublons"] and not c["Exposition par devise"]

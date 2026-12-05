@@ -1,31 +1,44 @@
-# Agent IA Forex — guide pour Claude Code
+# Agent IA Forex (épuré) — guide pour Claude Code
+
+## L'agent en une phrase
+Il analyse le **présent** (technique + fondamental simple), ouvre seul des positions avec SL/TP dans
+3 familles d'intention (petit 1 R, moyen 2 R, gros 3 R + stop suiveur), puis le **gardien** adapte le SL/TP
+en plein trade pour protéger les gains ; la **discipline** apprend du dernier trade ; le **Risk Engine**,
+indépendant, peut tout refuser. Aucun apprentissage historique.
 
 ## Commandes
 - Tests : `.venv/bin/python -m pytest -q`
-- Données réelles : `.venv/bin/python scripts/download_data.py` (data/fx/*.parquet, non versionné)
-- Apprentissage offline : `.venv/bin/python scripts/train.py [--trials 15] [--version vX]`
-- Opportunity Hunter (M5/M15/H1, classement global + timing) : `.venv/bin/python scripts/train_hunter.py --version vX-hunter`
-- Recherche tendance H4/D1 (VPS, 14 ans MT5, protocole pré-enregistré) : `.venv/bin/python scripts/research_trend.py`
-- Forward test (VPS, MT5) : `.venv/bin/python scripts/forward_test.py --version vX`
 - Agent + API + PWA : `.venv/bin/python scripts/run_agent.py` (config via `.env`, voir `.env.example`)
-- Simulation : `FXA_BROKER=paper FXA_ALLOW_UNVALIDATED_MODEL=true ...`
-- Research Lab : `.venv/bin/python research_lab/lab.py all` puis `research_lab/test_components.py`
-- Preuve de démo : `.venv/bin/python scripts/demo_report.py [--verify-mt5]`
-- Socle historique du cerveau adaptatif : `.venv/bin/python scripts/build_prior.py` (models/prior)
-- Étude du cerveau (walk-forward, apprentissage en ligne) : `.venv/bin/python scripts/profile_study.py`
-- Diagnostic en direct (VPS : pourquoi l'agent passe ou non des ordres) : `.venv/bin/python scripts/diagnose.py`
-- Autopsie des trades réels (+ rejeu inversé sur MT5) : `.venv/bin/python scripts/post_mortem.py`
+- Simulation : `FXA_BROKER=paper .venv/bin/python scripts/run_agent.py` (données `scripts/download_data.py`)
+- Diagnostic en direct (VPS : pourquoi il passe ou non des ordres) : `.venv/bin/python scripts/diagnose.py`
+- Autopsie des trades réels : `.venv/bin/python scripts/post_mortem.py`
+- Vérification MT5 : `.venv/bin/python scripts/mt5_check.py`
+
+## Architecture (fichiers clés)
+- `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
+  NASDAQ ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
+  1 position par instrument, max 2 paris sur une même devise.
+- `forex_agent/brain/guardian.py` — SL/TP adaptatifs : plus de perte possible à +0,5 R ; garde ≥ 50 % du
+  sommet ; encaisse si le gain s'essouffle ; repousse le TP si le mouvement est fort (famille grand) ;
+  petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end.
+- `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
+  2 pertes de suite d'une stratégie → stop jusqu'au lendemain ; clôture manuelle → pause 2 h ;
+  journée à ±1,5 % → tailles ÷2.
+- `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.
+- `forex_agent/strategies/library.py` — 5 recettes : trend_pullback, momentum, trend_trail,
+  trend_breakout, session_breakout (petits gains).
+- `forex_agent/agent/runtime.py` — boucle 20 s ; `forex_agent/risk/engine.py` — gardien du risque.
+- Instruments : XAUUSD, NAS100, EURUSD, EURJPY, USDCHF (`forex_agent/config.py`).
 
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture
   (`tests/test_analysis.py::test_no_lookahead` doit rester vert).
 - Le Risk Engine (`forex_agent/risk/engine.py`) reste indépendant du cerveau et peut refuser tout ordre.
-- Jamais d'optimisation ni de choix de seuils sur la période OOS ; une version n'est activée que via
-  `learning/registry.gate` (PF OOS ≥ 1.1, espérance > 0, ≥ 30 trades, DD ≤ 15 %).
-- Un modèle non validé ne doit jamais trader un compte réel (`main.py` le refuse).
+- Pas d'apprentissage historique : le cerveau ne décide qu'avec le présent ; le compte démo est le juge
+  (période d'essai avant tout changement de réglages).
+- Un compte réel n'est jamais tradé sans `FXA_ALLOW_LIVE_ACCOUNT=true` (refus dans le broker MT5).
 - Toute exécution est vérifiée auprès du broker avant d'être enregistrée ; la simulation est toujours étiquetée.
 - Les statistiques affichées proviennent uniquement des trades enregistrés.
-
-## Skills du projet
-`.claude/skills/` : strategy-workflow (validation, walk-forward, Optuna), ml-pipeline (anti-leakage,
-méta-labeling), research-documentation (documentation, recherche).
+- Les positions externes (ordres manuels MT5) sont suivies mais jamais modifiées par l'agent.
+- SL/TP réalistes : TP 1-3 R selon la famille ; stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points,
+  devises ≤ 100-200 pips) ; distances affichées comme dans MT5 ($ pour or/indices, pips pour devises).

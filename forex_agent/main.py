@@ -1,11 +1,8 @@
-"""Assemblage de l'application : broker, stockage, cerveau, risque, Telegram, Quantower, API."""
+"""Assemblage de l'application épurée : broker, stockage, cerveau « présent », risque, Telegram, API."""
 from __future__ import annotations
 
-import json
 import logging
 import secrets
-import sys
-from pathlib import Path
 
 import pandas as pd
 
@@ -13,45 +10,20 @@ from .agent.runtime import AgentRuntime
 from .analysis.orderflow import OrderFlowStore
 from .api.app import create_app
 from .api.auth import Auth, hash_password
-from .brain.factory import load_engine
-from .brain.hunter import HunterConfig
+from .brain.present import PresentBrain, PresentConfig
 from . import logging_setup
 from .config import Settings
 from .data.calendar import EconomicCalendar
 from .notify.telegram import TelegramBot
 from .risk.engine import RiskConfig, RiskEngine
 from .storage.db import Store
-from .strategies.library import adaptive_strategies
+from .strategies.library import default_strategies
 
-ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("main")
 
 
 def _secret(s) -> str | None:
     return s.get_secret_value() if s is not None else None
-
-
-def load_prior() -> dict:
-    """Statistiques historiques de toutes les stratégies × unités de temps (scripts/build_prior.py)."""
-    f = ROOT / "models" / "prior" / "perf_matrix.json"
-    try:
-        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-    except (OSError, ValueError) as e:
-        log.warning("Socle historique illisible (%s) : le cerveau part de zéro", e)
-        return {}
-
-
-def version_risk_config(store: Store, info: dict) -> RiskConfig:
-    """Réglages de risque enregistrés, complétés une seule fois par ceux qu'exige la version chargée
-    (ex. stops larges en D1, risque 0,5 %). Les changements faits ensuite dans l'application sont conservés."""
-    cfg = RiskConfig(**(store.get("risk_config") or {}))
-    ov = info.get("risk_overrides") or {}
-    if ov and store.get("risk_overrides_applied") != info.get("version"):
-        cfg = RiskConfig(**{**cfg.to_dict(), **ov})
-        store.set("risk_config", cfg.to_dict())
-        store.set("risk_overrides_applied", info.get("version"))
-        store.log("risque", f"Paramètres de risque de la version {info.get('version')} appliqués : {ov}")
-    return cfg
 
 
 def effective_symbols(st: Settings) -> list[str]:
@@ -105,27 +77,20 @@ def build(st: Settings | None = None):
 
     st.symbols = effective_symbols(st)
     broker = build_broker(st)
-    allow_unval = st.allow_unvalidated_model
-    if allow_unval and st.broker == "mt5" and st.allow_live_account:
-        raise SystemExit("Refus : un modèle non validé ne peut pas trader un compte réel "
-                         "(FXA_ALLOW_UNVALIDATED_MODEL et FXA_ALLOW_LIVE_ACCOUNT sont incompatibles).")
-    engine, info = load_engine(st.model_version, allow_unval, store.get("strategy_overrides"))
-    if info.get("entry_tf") and info["entry_tf"] != st.entry_tf:
-        log.warning("Timeframe du modèle (%s) différent de la config (%s) : utilisation du modèle", info["entry_tf"], st.entry_tf)
-        st.entry_tf = info["entry_tf"]
-    risk_cfg = version_risk_config(store, info)
-    # Cerveau adaptatif : toutes les stratégies, point de départ historique commun (models/prior), unités de .env
-    prior = load_prior()
-    trading_allowed = bool(info.get("validated")) or allow_unval or st.broker != "mt5"
+    # Garde-fou : le broker MT5 refuse lui-même de se connecter à un compte réel sans FXA_ALLOW_LIVE_ACCOUNT.
+    trading_allowed = True
+    brain = PresentBrain(default_strategies(),
+                         PresentConfig(priority_symbols=tuple(x.upper() for x in st.priority_symbols
+                                                              if x.upper() in st.symbols),
+                                       trade_tfs=tuple(t for t in st.scan_timeframes if t in ("M15", "H1", "H4"))
+                                       or ("M15", "H1", "H4")))
     tg = TelegramBot(_secret(st.telegram_token), st.telegram_chat_ids, _secret(st.telegram_pin))
     cal = EconomicCalendar(st.calendar_url if st.calendar_enabled else None, st.news_block_minutes)
-    rt = AgentRuntime(broker, store, engine, info, RiskEngine(risk_cfg), tg, OrderFlowStore(), cal, st.symbols,
-                      st.entry_tf, st.loop_seconds, st.mode, st.auto_trading, st.magic, st.be_trigger_r, st.be_lock_r,
-                      st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0, st.backup_dir, st.backup_every_hours,
-                      hunter_enabled=st.hunter_enabled, scan_tfs=st.scan_timeframes,
-                      hunter_config=HunterConfig(priority_symbols=tuple(x for x in (p.upper() for p in st.priority_symbols)
-                                                                        if x in st.symbols)),
-                      hunter_strategies=adaptive_strategies(), hunter_perf=prior if prior else None,
+    risk = RiskEngine(RiskConfig(**(store.get("risk_config") or {})))
+    rt = AgentRuntime(broker, store, brain, risk, tg, OrderFlowStore(), cal, st.symbols,
+                      scan_tfs=st.scan_timeframes, loop_seconds=st.loop_seconds, auto_trading=st.auto_trading,
+                      magic=st.magic, sim_minutes_per_cycle=st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0,
+                      backup_dir=st.backup_dir, backup_every_hours=st.backup_every_hours,
                       trading_allowed=trading_allowed)
     rt.quantower_map = st.quantower_symbol_map
     app = create_app(rt, auth, _secret(st.quantower_token))

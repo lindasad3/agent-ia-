@@ -6,9 +6,10 @@ from pathlib import Path
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .data.hf_dataset import DEFAULT_PAIRS
-
 ROOT = Path(__file__).resolve().parents[1]
+
+# Les 5 instruments de l'agent épuré : or et NASDAQ en priorité, puis les 3 devises qui ont rapporté
+INSTRUMENTS = ["XAUUSD", "NAS100", "EURUSD", "EURJPY", "USDCHF"]
 
 
 class Settings(BaseSettings):
@@ -29,22 +30,13 @@ class Settings(BaseSettings):
     magic: int = 770077
 
     # Marchés
-    symbols: list[str] = Field(default_factory=lambda: list(DEFAULT_PAIRS))
-    # Instruments prioritaires : toujours scannés (ajoutés à FXA_SYMBOLS s'ils n'y sont pas), classés en premier,
-    # exploités ET testés par le cerveau adaptatif. Les autres (devises) : seulement les opportunités claires.
+    symbols: list[str] = Field(default_factory=lambda: list(INSTRUMENTS))
     priority_symbols: list[str] = Field(default_factory=lambda: ["XAUUSD", "NAS100"])
-    entry_tf: str = "H1"
-    hunter_enabled: bool = True                      # Opportunity Hunter : classement global + timing
-    scan_timeframes: list[str] = Field(default_factory=lambda: ["M5", "M15", "H1", "H4"])
+    scan_timeframes: list[str] = Field(default_factory=lambda: ["M15", "H1", "H4"])
     loop_seconds: float = 20.0
 
-    # Modes (valeurs initiales ; modifiables à chaud depuis l'app / Telegram)
-    mode: str = "manual"  # manual | auto
-    auto_trading: bool = False
-
-    # Modèle
-    model_version: str | None = None
-    allow_unvalidated_model: bool = False  # démo/paper uniquement : utilise la dernière version même rejetée
+    # Exécution automatique (modifiable à chaud : /auto on|off)
+    auto_trading: bool = True
 
     # Telegram
     telegram_token: SecretStr | None = None
@@ -59,19 +51,15 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     db_url: str = "sqlite:///data/agent.db"
 
-    # Quantower
+    # Quantower (order flow CME, optionnel)
     quantower_token: SecretStr | None = None
     quantower_symbol_map: dict[str, str] = Field(default_factory=lambda: {
-        "EURUSD": "6E", "GBPUSD": "6B", "USDJPY": "6J", "AUDUSD": "6A", "USDCAD": "6C", "USDCHF": "6S", "XAUUSD": "GC"})
+        "EURUSD": "6E", "USDCHF": "6S", "XAUUSD": "GC", "NAS100": "NQ"})
 
     # Calendrier économique
     calendar_enabled: bool = True
     calendar_url: str = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
     news_block_minutes: int = 30
-
-    # Gestion de position
-    be_trigger_r: float = 1.0
-    be_lock_r: float = 0.1
 
     # Paper / replay
     paper_start: str = "2025-03-03T07:00:00Z"

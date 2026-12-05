@@ -3,8 +3,7 @@
     .venv\\Scripts\\python scripts\\post_mortem.py              # depuis le début
     .venv\\Scripts\\python scripts\\post_mortem.py --days 3
 
-Lit les trades enregistrés (source « agent ») ; si MT5 est accessible, rejoue chaque trade et son inverse
-(même entrée, sens opposé, stop et objectif en miroir, même stop suiveur) sur les bougies M1 réelles.
+Lit les trades enregistrés (source « agent ») et chiffre où et pourquoi l'agent a perdu.
 Rapport aussi écrit dans reports/post_mortem_<date>.txt. N'affiche aucun secret.
 """
 import argparse
@@ -57,54 +56,9 @@ def session(h: int) -> str:
             if h < 12 else "12-16h Londres+NY" if h < 16 else "16-21h New York")
 
 
-def replay(trades: pd.DataFrame, st: Settings) -> pd.DataFrame | None:
-    """Rejoue chaque trade et son inverse sur les M1 du broker (mêmes règles de sortie qu'en direct)."""
-    try:
-        from forex_agent.execution.mt5_broker import MT5Broker
-        from forex_agent.learning.backtest import FALLBACK_RATES, ExecParams, PricePath
-        from forex_agent.symbols import get_spec, value_per_price_unit
-        b = MT5Broker(st.mt5_login, st.mt5_password.get_secret_value() if st.mt5_password else None, st.mt5_server,
-                      st.mt5_path, symbol_suffix=st.mt5_symbol_suffix, symbol_map=st.mt5_symbol_map,
-                      server_utc_offset=st.mt5_server_utc_offset, symbols=sorted(set(trades["symbol"])))
-        if not b.connect():
-            p(f"(rejeu impossible : MT5 non connecté — {b.last_error})")
-            return None
-    except Exception as e:  # noqa: BLE001
-        p(f"(rejeu impossible : {e})")
-        return None
-    ex, rows, now = ExecParams(), [], datetime.now(timezone.utc)
-    for sym, grp in trades.groupby("symbol"):
-        start = pd.to_datetime(grp["open_time"], utc=True).min() - timedelta(minutes=5)
-        try:
-            m1 = b.history_bars(sym, "M1", start.to_pydatetime(), now, chunk_days=10)
-        except Exception as e:  # noqa: BLE001
-            p(f"   {sym} : historique M1 indisponible ({e})")
-            continue
-        path, spec = PricePath(m1), get_spec(sym)
-        spread = spec.typical_spread_pips * spec.pip_size
-        for _, t in grp.iterrows():
-            e, sl0, tp0 = float(t["entry_price"]), float(t["sl_initial"] or 0), float(t["tp_initial"] or 0)
-            if not sl0 or not tp0:
-                continue
-            k = path.start_index(pd.Timestamp(t["open_time"]))
-            trail = float(t.get("trail") or 0)
-            out = {}
-            for kind, d, sl, tp in (("rejoué", t["direction"], sl0, tp0),
-                                    ("inverse", "SELL" if t["direction"] == "BUY" else "BUY", 2 * e - sl0, 2 * e - tp0)):
-                res = path.simulate(k, d, sl, tp, spread, ex, trail)
-                if res is None:
-                    break
-                vpu = value_per_price_unit(spec, res["fill"], "USD", {**FALLBACK_RATES, spec.name: res["fill"]})
-                out[kind] = res["r"] - spec.commission_per_lot / (res["risk"] * vpu)
-            if len(out) == 2:
-                rows.append({"ticket": t["ticket"], "symbol": sym, "arm": t["arm"], "réel": t["pnl_r"], **out})
-    return pd.DataFrame(rows)
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=float, default=3650)
-    ap.add_argument("--no-replay", action="store_true")
     a = ap.parse_args()
     st = Settings()
     store = Store(st.db_url)
@@ -165,17 +119,6 @@ def main() -> int:
         dec = closed.groupby("decision")["pnl"].sum()
         if "tester" in dec:
             p(f"   • trades de test (exploration) : {dec['tester']:+.2f} · exploitation : {dec.get('exploiter', 0):+.2f}")
-    if len(closed) and not a.no_replay:
-        p("\n— Et si on avait fait l'inverse ? (rejeu sur les M1 du broker, frais inclus)")
-        rp = replay(closed, st)
-        if rp is not None and len(rp):
-            p(f"   {len(rp)} trades rejoués : réel {rp['réel'].sum():+.1f} R · rejoué {rp['rejoué'].sum():+.1f} R · "
-              f"INVERSE {rp['inverse'].sum():+.1f} R")
-            for arm, g in sorted(rp.groupby("arm"), key=lambda kv: kv[1]["inverse"].sum() - kv[1]["rejoué"].sum(), reverse=True)[:8]:
-                p(f"   {arm:<26} {len(g):>3} trades · normal {g['rejoué'].sum():+6.1f} R · inverse {g['inverse'].sum():+6.1f} R")
-            better = rp["inverse"].sum() > rp["rejoué"].sum()
-            p("   → l'inverse aurait fait mieux sur ces trades" if better else "   → l'inverse n'aurait pas fait mieux")
-            p("   (peu de trades = beaucoup de hasard : une conclusion demande plusieurs dizaines de trades par stratégie)")
     out = ROOT / "reports" / f"post_mortem_{datetime.now(timezone.utc):%Y%m%d-%H%M}.txt"
     out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(OUT), encoding="utf-8")

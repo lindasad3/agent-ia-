@@ -15,23 +15,24 @@ from ..symbols import SymbolSpec, floor_to_step, get_spec
 
 @dataclass
 class RiskConfig:
-    risk_per_trade_pct: float = 1.0
+    risk_per_trade_pct: float = 0.5     # MAXIMUM par trade ; la taille réelle suit la famille et la discipline
     max_daily_loss_pct: float = 3.0
     max_weekly_loss_pct: float = 6.0
     max_drawdown_pct: float = 10.0
-    max_open_positions: int = 3
-    max_total_risk_pct: float = 3.0
-    max_currency_exposure_pct: float = 2.0
-    min_rr: float = 1.5
+    max_open_positions: int = 5         # au plus une par instrument (5 instruments)
+    max_total_risk_pct: float = 2.5
+    max_currency_exposure_pct: float = 1.5
+    min_rr: float = 0.8                 # la famille « petit gain » vise 1 R ; en dessous de 0,8 c'est refusé
     max_spread_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 2.5, "XAUUSD": 5.0, "GBPJPY": 4.0,
                                                                        "EURJPY": 3.0, "NAS100": 6.0})
     max_spread_sl_ratio: float = 0.15
     max_slippage_pips: float = 1.5
     duplicate_window_min: int = 60
     min_sl_pips: float = 5.0
-    max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 150.0, "XAUUSD": 600.0, "GBPJPY": 250.0,
-                                                                    "EURJPY": 200.0, "NAS100": 600.0})
-    min_score: float = 60.0
+    # Stops resserrés (fini les stops à 300 $ sur l'or) : or <= 40 $, NASDAQ <= 400 points, devises <= 100 pips
+    max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 100.0, "XAUUSD": 400.0, "GBPJPY": 200.0,
+                                                                    "EURJPY": 150.0, "USDJPY": 150.0, "NAS100": 400.0})
+    min_score: float = 50.0
 
     def sl_limit(self, symbol: str) -> float:
         if isinstance(self.max_sl_pips, (int, float)):

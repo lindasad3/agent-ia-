@@ -3,11 +3,10 @@
     .venv\\Scripts\\python scripts\\diagnose.py            # 7 derniers jours
     .venv\\Scripts\\python scripts\\diagnose.py --days 14
 
-Lit la base de l'agent, le registre des versions et, si FXA_API_PASSWORD est défini, l'état en direct via l'API
-locale. N'affiche aucun secret. Le rapport est aussi écrit dans reports/diagnostic_<date>.txt.
+Lit la base de l'agent (heartbeat, décisions, refus, trades, état de risque). N'affiche aucun secret.
+Le rapport est aussi écrit dans reports/diagnostic_<date>.txt.
 """
 import argparse
-import json
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -32,259 +31,79 @@ def p(line: str = "") -> None:
     OUT.append(line)
 
 
-def ts(x) -> datetime | None:
-    if x is None:
-        return None
-    if isinstance(x, datetime):
-        return x if x.tzinfo else x.replace(tzinfo=timezone.utc)
-    try:
-        d = datetime.fromisoformat(str(x).replace("Z", "+00:00"))
-        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
-    except ValueError:
-        return None
-
-
-def api_state(st: Settings) -> dict:
-    """État en direct via l'API locale (nécessite FXA_API_PASSWORD dans .env)."""
-    if st.api_password is None:
-        return {"error": "FXA_API_PASSWORD absent de .env : état lu dans la base uniquement"}
-    import httpx
-    base = f"http://127.0.0.1:{st.api_port}"
-    try:
-        tok = httpx.post(f"{base}/api/auth/login", json={"username": st.api_user, "password": st.api_password.get_secret_value()},
-                         timeout=10).json()["token"]
-        h = {"Authorization": f"Bearer {tok}"}
-        out = {"status": httpx.get(f"{base}/api/status", headers=h, timeout=20).json()}
-        r = httpx.get(f"{base}/api/hunter/stats", headers=h, timeout=20)
-        out["hunter"] = r.json() if r.status_code == 200 else None
-        r = httpx.get(f"{base}/api/learning/live", headers=h, timeout=20)
-        out["learning"] = r.json() if r.status_code == 200 else None
-        out["opps"] = httpx.get(f"{base}/api/opportunities", headers=h, timeout=20).json()
-        return out
-    except Exception as e:  # noqa: BLE001
-        return {"error": f"API locale injoignable ({e}) : l'agent tourne-t-il ?"}
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--days", type=int, default=7)
+    ap.add_argument("--days", type=float, default=7)
     a = ap.parse_args()
     st = Settings()
     store = Store(st.db_url)
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=a.days)
-    live = api_state(st)
-    status = live.get("status") or {}
-    rt_kv = store.get("runtime") or {}
-    p(f"=== Diagnostic de l'agent — {now:%Y-%m-%d %H:%M} UTC — {a.days} derniers jours ===")
-    if live.get("error"):
-        p(f"(i) {live['error']}")
+    p(f"=== Diagnostic agent épuré — {now:%Y-%m-%d %H:%M} UTC (base : {st.db_url.split('/')[-1]}) ===")
 
-    from forex_agent.symbols import fx_market_open, fx_next_open
-    market_open = fx_market_open(now)
-    if not market_open:
-        p(f"🌙 MARCHÉ FOREX FERMÉ (week-end) : aucune nouvelle bougie, donc aucune opportunité ni aucun ordre possible. "
-          f"Réouverture : {['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][fx_next_open(now).weekday()]} "
-          f"{fx_next_open(now):%d/%m %H:%M} UTC.")
-
-    # 1 ---------------------------------------------------------------------------------------------------
-    p("\n1) L'agent analyse-t-il le marché en direct ?")
     hb = store.get("heartbeat") or {}
-    last = ts(hb.get("ts"))
-    if last:
-        age = (now - last).total_seconds()
-        p(f"   Dernier cycle : {last:%Y-%m-%d %H:%M:%S} UTC (il y a {age:.0f} s) → "
-          f"{'OUI, boucle active' if age < 180 else 'NON : aucune boucle depuis plus de 3 min (agent arrêté ou bloqué)'}")
+    ts = hb.get("ts")
+    if ts:
+        age = (now - datetime.fromisoformat(ts)).total_seconds()
+        p(f"\n1) L'agent tourne-t-il ? Dernier cycle il y a {age:.0f} s "
+          + ("✅" if age < 120 else "⚠ PLUS DE 2 MIN : agent arrêté ou bloqué"))
     else:
-        p("   Aucun cycle enregistré dans la base.")
-    if status:
-        p(f"   Broker : {status.get('broker', {}).get('name')} connecté = {status.get('broker', {}).get('connected')} · "
-          f"cycle toutes les {st.loop_seconds:.0f} s")
-    errs = [e for e in store.events(2000) if ts(e["ts"]) and ts(e["ts"]) >= now - timedelta(hours=24)
-            and e["level"] in ("warning", "error") and e["category"] in ("analyse", "hunter", "connexion", "erreur")]
-    p(f"   Alertes d'analyse/connexion sur 24 h : {len(errs)}" + (f" — dernière : {errs[0]['message'][:120]}" if errs else ""))
-
-    # 2 ---------------------------------------------------------------------------------------------------
-    p("\n2) L'Opportunity Hunter est-il chargé ?")
-    hun = (status.get("hunter") or {}) if status else {}
-    if status:
-        p(f"   Hunter activé : {hun.get('enabled')} · unités scannées : {', '.join(hun.get('scan_tfs') or [])} · "
-          f"{hun.get('pairs')} paires × {hun.get('strategies')} stratégies actives · dernier scan {hun.get('at')} "
-          f"({hun.get('live')} opportunité(s) vivante(s), {hun.get('duration_ms')} ms)")
-    else:
-        p(f"   (réglage .env) FXA_HUNTER_ENABLED = {st.hunter_enabled} ; unités par défaut {st.scan_timeframes} "
-          "(remplacées par celles du modèle s'il en définit)")
-    starts = [e for e in store.events(3000, category="system") if "Agent démarré" in e["message"]]
-    if starts:
-        p(f"   Dernier démarrage : {starts[0]['ts']} — {starts[0]['message']}")
-
-    # 3 ---------------------------------------------------------------------------------------------------
-    p("\n3) Quelle version du modèle est utilisée ?")
-    model = status.get("model") or {}
-    if model:
-        p(f"   Version chargée : {model.get('version')} · statut {model.get('status')} · validée = {model.get('validated')}")
-        if model.get("warning"):
-            p(f"   Avertissement : {model['warning']}")
-    from forex_agent.brain.factory import best_unvalidated
-    from forex_agent.learning import registry
-    reg = registry.load()
-    p(f"   .env : FXA_MODEL_VERSION = {st.model_version or '(vide : choix automatique)'} · "
-      f"FXA_ALLOW_UNVALIDATED_MODEL = {st.allow_unvalidated_model}")
-    bu = best_unvalidated(reg)
-    p(f"   Version active du registre : {reg.get('active') or 'aucune'} · choix automatique sans version validée : "
-      f"{bu['version'] if bu else 'aucune'}")
-    for v in reg["versions"]:
-        fw = (v.get("forward_tests") or [])
-        fwm = (fw[-1].get("metrics") or {}) if fw else {}
-        p(f"     - {v['version']:<12} {v.get('status', '?'):<10} " + (f"forward : PF {fwm.get('profit_factor')} sur {fwm.get('n_trades')} trades"
-                                                                       if fw else (v.get('gate') or [''])[0][:90]))
-
-    # 4 ---------------------------------------------------------------------------------------------------
-    p("\n4) Une version rejetée bloque-t-elle les opportunités ?")
-    hs = (status.get("hunter") or {})
-    if hs.get("trading_allowed") is False:
-        p("   OUI : compte réel sans version validée → le cerveau observe seulement (règle du projet).")
-    else:
-        p("   Non : le cerveau adaptatif part de l'historique (models/prior) et apprend de chaque trade réel ; "
-          "aucune stratégie n'est bloquée définitivement.")
-
-    # 5 ---------------------------------------------------------------------------------------------------
-    p("\n5) Stratégies : confiance actuelle (historique + trades réels)")
-    p(f"   Cerveau : {'adaptatif (exploite + teste)' if hs.get('mode') == 'adaptive' else 'prudent (exploite seulement)' if hs.get('mode') else '?'}"
-      f" · profil {(status.get('profile') or {}).get('label', '?')}")
-    arms = (live.get("learning") or {}).get("arms") or []
-    for a in arms[:15]:
-        p(f"   {a['arm']:<26} confiance {a['confidence']:>5.0%} · réels {a['live_trades']:>3} · {a['status']}")
-    if not arms:
-        p("   (nécessite l'API en direct)")
-    cfg = (live.get("opps") or {}).get("config") or {}
-    if cfg:
-        p(f"   Garde-fous : frais ≤ {100 * (cfg.get('max_cost_r') or 0):.0f} % du risque · {cfg.get('max_new_per_round')} entrée(s) "
-          f"par cycle · timing {'actif' if cfg.get('use_timing') else 'désactivé'}")
-
-    # 6 ---------------------------------------------------------------------------------------------------
-    p("\n6) Opportunités par heure (uniques, compteurs du Hunter)")
-    hourly = store.get("hunt_hourly") or {}
-    keys = sorted(hourly, reverse=True)[:24]
-    if keys:
-        p("   Heure (UTC)       Détectées Classées Éligibles Acceptées Ignorées  Motif principal")
-        for k in keys:
-            h = hourly[k]
-            top = h["reasons"][0] if h.get("reasons") else ("-", 0)
-            p(f"   {k}  {h['detected']:>9} {h['ranked']:>8} {h['eligible']:>9} {h['accepted']:>9} {h['ignored']:>8}  "
-              f"{top[0][:60]} ({top[1]}){' [BLOQUÉ]' if h.get('blocked') else ''}")
-        tot = {f: sum(hourly[k][f] for k in keys) for f in ("detected", "ranked", "eligible", "accepted", "ignored")}
-        p(f"   Total {len(keys)} h : {tot}")
-    else:
-        p("   Aucun compteur horaire (fonction ajoutée le 29/11 : ils apparaissent après mise à jour et redémarrage).")
-    sigs = [s for s in store.signals(5000) if ts(s["created_at"]) and ts(s["created_at"]) >= since]
-    by_day: dict[str, Counter] = {}
-    for s in sigs:
-        by_day.setdefault(f"{ts(s['created_at']):%Y-%m-%d}", Counter())[s["status"]] += 1
-    p(f"   Signaux transmis au Risk Engine sur {a.days} j (par jour) :")
-    for d in sorted(by_day, reverse=True):
-        p(f"     {d} : {dict(by_day[d])}")
-    if not by_day:
-        p("     aucun")
-
-    # 7 ---------------------------------------------------------------------------------------------------
-    p("\n7) Motifs exacts empêchant l'ouverture d'ordres")
-    paused = status.get("paused", rt_kv.get("paused"))
-    halted = status.get("halted", rt_kv.get("halted"))
-    reason = status.get("halt_reason", rt_kv.get("halt_reason"))
-    if not market_open:
-        p("   ⛔ Motif n°1 : marché fermé (week-end). Rien d'autre à corriger tant qu'il est fermé.")
-    p(f"   État : mode {status.get('mode', rt_kv.get('mode'))} · exécution auto {'ON' if status.get('auto_trading', rt_kv.get('auto_trading')) else 'OFF'} · "
-      f"pause {paused} · arrêt de sécurité {halted}" + (f" → « {reason} »" if reason else ""))
-    if halted and reason and reason.startswith("Drawdown"):
-        p("   ⛔ BLOCAGE TOTAL : drawdown maximal atteint. Les entrées restent bloquées jusqu'à la « réinitialisation de "
-          "sécurité » (application → Risk Management). C'est voulu : intervention humaine requise.")
-    elif paused or halted:
-        p("   ⛔ Les nouvelles entrées sont bloquées tant que l'agent est en pause / arrêté (voir motif).")
+        p("\n1) L'agent tourne-t-il ? ⚠ aucun heartbeat : l'agent n'a jamais tourné sur cette base")
+    rt = store.get("runtime") or {}
+    p(f"   auto {'ON' if rt.get('auto_trading', True) else 'OFF'} · pause {rt.get('paused', False)} · "
+      f"blocage {rt.get('halted', False)} {rt.get('halt_reason', '')}")
     rs = store.get("risk_state") or {}
-    eq = (status.get("account") or {}).get("equity")
-    if rs and eq:
-        dd = 100 * (rs.get("peak_equity", eq) - eq) / rs.get("peak_equity", eq)
-        wk = 100 * (rs.get("week_start_equity", eq) - eq) / rs.get("week_start_equity", eq)
-        dy = 100 * (rs.get("day_start_equity", eq) - eq) / rs.get("day_start_equity", eq)
-        rc = store.get("risk_config") or {}
-        p(f"   Pertes mesurées : jour {dy:.2f} % (max {rc.get('max_daily_loss_pct', 3.0)}) · semaine {wk:.2f} % "
-          f"(max {rc.get('max_weekly_loss_pct', 6.0)}) · depuis le plus haut {dd:.2f} % (max {rc.get('max_drawdown_pct', 10.0)})"
-          f" — plus haut retenu {rs.get('peak_equity')}")
-    agg: Counter = Counter()
-    for k in keys:
-        for r, n in hourly[k].get("reasons") or []:
-            agg[r] += n
-    if agg:
-        p("   Motifs du Hunter (24 dernières heures, opportunités uniques) :")
-        for r, n in agg.most_common(10):
-            p(f"     {n:>5} × {r}")
-    fails: Counter = Counter()
+    p(f"   équité début de jour {rs.get('day_start_equity')} · semaine {rs.get('week_start_equity')} · "
+      f"plus haut {rs.get('peak_equity')}")
+
+    evs = [e for e in store.events(2000) if e["ts"] and datetime.fromisoformat(e["ts"]) >= since]
+    p(f"\n2) Journal des décisions ({a.days:.0f} j) :")
+    dec = [e for e in evs if e["category"] == "décision"]
+    kinds = Counter()
+    for e in dec:
+        m = e["message"]
+        kinds["ordres exécutés"] += "✅ ordre exécuté" in m
+        kinds["écartées"] += "écartée :" in m
+        kinds["en attente"] += "en attente :" in m
+        kinds["idées détectées"] += "idée détectée" in m
+    for k, v in kinds.items():
+        p(f"   {k} : {v}")
+    reasons = Counter()
+    for e in dec:
+        m = e["message"]
+        for sep in ("écartée : ", "en attente : "):
+            if sep in m:
+                reasons[m.split(sep, 1)[1][:70]] += 1
+    if reasons:
+        p("   motifs les plus fréquents :")
+        for r, n in reasons.most_common(10):
+            p(f"     {n:>3} × {r}")
+
+    warn = [e for e in evs if e["level"] in ("warning", "error") and e["category"] in ("analyse", "connexion", "erreur", "gestion")]
+    p(f"\n3) Avertissements/erreurs ({len(warn)}) :")
+    for e in warn[:10]:
+        p(f"   {e['ts'][:16]} [{e['category']}] {e['message'][:110]}")
+
+    trades = [t for t in store.trades(limit=1000, source="agent") if t.get("open_time")
+              and datetime.fromisoformat(str(t["open_time"])).replace(tzinfo=timezone.utc) >= since.replace(tzinfo=timezone.utc)]
+    closed = [t for t in trades if t.get("status") == "closed" and t.get("pnl") is not None]
+    p(f"\n4) Trades de l'agent ({a.days:.0f} j) : {len(trades)} ouverts, {len(closed)} clôturés, "
+      f"net {sum(t['pnl'] for t in closed):+.2f}")
+    fam = Counter((t.get("analysis") or {}).get("family", "?") for t in closed if isinstance(t.get("analysis"), dict))
+    if fam:
+        p(f"   par famille : {dict(fam)}")
+    guard = sum(1 for t in closed if isinstance(t.get("analysis"), dict) and t["analysis"].get("closed_by") == "gardien")
+    p(f"   clôturés par le gardien : {guard}")
+
+    sigs = [s for s in store.signals(200) if s["status"] == "blocked"]
+    p(f"\n5) Derniers refus du Risk Engine : {len(sigs)}")
+    rc = Counter()
     for s in sigs:
-        if s["status"] == "blocked":
-            for c in s.get("risk_checks") or []:
-                if not c.get("ok"):
-                    fails[c.get("name")] += 1
-    if fails:
-        p(f"   Refus du Risk Engine sur {a.days} j (contrôle en échec) :")
-        for r, n in fails.most_common(10):
-            p(f"     {n:>5} × {r}")
-    sec = [e for e in store.events(3000) if e["category"] in ("sécurité", "risque", "contrôle") and ts(e["ts"]) and ts(e["ts"]) >= since]
-    if sec:
-        p("   Derniers événements sécurité / risque / contrôle :")
-        for e in sec[:10]:
-            p(f"     {e['ts']} [{e['category']}] {e['message'][:140]}")
-
-    # 8 ---------------------------------------------------------------------------------------------------
-    p("\n8) Validation humaine (mode manuel)")
-    tg = status.get("telegram") or {}
-    p(f"   Telegram : configuré = {st.telegram_token is not None} · connecté = {tg.get('connected')} · "
-      f"{len(st.telegram_chat_ids)} chat(s) autorisé(s)" + (f" · erreur : {tg.get('error')}" if tg.get("error") else ""))
-    st_counts = Counter(s["status"] for s in sigs)
-    p(f"   Signaux sur {a.days} j : {dict(st_counts)}")
-    deciders = Counter((s.get("decided_by") or "?").split(":")[0] for s in sigs if s["status"] in ("approved", "executed", "rejected", "expired"))
-    if deciders:
-        p(f"   Décidés par : {dict(deciders)}")
-    restarted = sum(1 for s in sigs if (s.get("decided_by") or "").startswith("redémarrage"))
-    if restarted:
-        p(f"   ⚠ {restarted} signal(s) perdu(s) car l'agent a redémarré pendant l'attente de validation.")
-    p("   En mode manuel, chaque signal expire 30 min après son émission s'il n'est pas validé (✅ Telegram ou application) ; "
-      "le risque est recontrôlé au prix du moment de la validation.")
-
-    # 9 ---------------------------------------------------------------------------------------------------
-    p("\n9) Taille des ordres (lots)")
-    acct = status.get("account") or {}
-    rc = store.get("risk_config") or {}
-    risk_pct = rc.get("risk_per_trade_pct", 1.0)
-    if acct.get("equity") is not None:
-        p(f"   Compte : solde {acct.get('balance')} {acct.get('currency')} · equity {acct.get('equity')} · risque par trade {risk_pct} % "
-          f"= {acct['equity'] * risk_pct / 100:.2f} {acct.get('currency')} par trade")
-    p("   Règle : lot = (equity × risque %) ÷ (distance au stop × valeur d'un point par lot), arrondi AU-DESSOUS au pas du broker. "
-      "L'agent ne fixe jamais 0,1 lot : un stop deux fois plus large donne un lot deux fois plus petit, pour le même risque.")
-    trades = [t for t in store.trades(limit=200) if ts(t["open_time"]) and ts(t["open_time"]) >= since]
-    if trades:
-        p("   Ouverture (UTC)   Origine  Paire   Sens  Lot    Stop(pips)  Risque     Risque %  Détail du Risk Engine")
-        from forex_agent.symbols import get_spec
-        for t in trades[:20]:
-            spec = get_spec(t["symbol"])
-            sl_pips = spec.pips(abs((t.get("entry_price") or 0) - (t.get("sl_initial") or t.get("sl") or 0))) if t.get("sl_initial") or t.get("sl") else None
-            detail = ""
-            if t.get("signal_id"):
-                sg = store.signal(t["signal_id"])
-                c = next((c for c in (sg or {}).get("risk_checks") or [] if c.get("name") == "Volume calculable"), None)
-                detail = c.get("detail", "") if c else ""
-            src = t.get("source") or "agent"
-            origin = ((t.get("analysis") or {}).get("origin") or "") if src != "agent" else ""
-            is_test = src != "agent" and ("test" in origin or (not origin and float(t.get("volume") or 0) == 0.01))
-            p(f"   {ts(t['open_time']):%m-%d %H:%M}       {src:<8} {t['symbol']:<7} {t['direction']:<5} {t['volume']:<6} "
-              f"{(f'{sl_pips:.1f}' if sl_pips else '-'):>10}  {str(round(t.get('risk_amount') or 0, 2)):>9}  "
-              f"{str(round(t.get('risk_pct') or 0, 2)):>7}  {detail}"
-              + (f"  ← {origin}" if origin else "  ← ordre de TEST probable (mt5_check : lot minimum 0,01, fermé aussitôt)"
-                 if is_test else "  ← ordre hors agent" if src != "agent" else ""))
-        n_agent = sum(1 for t in trades if (t.get("source") or "agent") == "agent")
-        p(f"   Ordres passés par l'agent lui-même sur la période : {n_agent}")
-    else:
-        p("   Aucun ordre sur la période.")
+        for c in (s.get("risk_checks") or []):
+            if not c.get("ok"):
+                rc[c["name"]] += 1
+    for k, v in rc.most_common(8):
+        p(f"   {v:>3} × {k}")
 
     out = ROOT / "reports" / f"diagnostic_{now:%Y%m%d-%H%M}.txt"
     out.parent.mkdir(exist_ok=True)
