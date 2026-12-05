@@ -18,9 +18,14 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
 - `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
   NASDAQ ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
   1 position par instrument, max 2 paris sur une même devise.
-- `forex_agent/brain/guardian.py` — SL/TP adaptatifs : plus de perte possible à +0,5 R ; garde ≥ 50 % du
-  sommet ; encaisse si le gain s'essouffle ; repousse le TP si le mouvement est fort (famille grand) ;
-  petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end.
+- `forex_agent/brain/guardian.py` — SL/TP adaptatifs en plein trade, pilotés par le marché ET le gain :
+  sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
+  escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
+  TP repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle ; stagnation → risque ÷2 puis
+  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte ; garde ≥ 50 % du sommet ;
+  petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
+- `forex_agent/brain/market_read.py` — lecture du marché pour une position (bougies clôturées uniquement) :
+  pivots confirmés, cassure franche/timide, grosse bougie, volatilité vs entrée, momentum, obstacles S/R.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
   2 pertes de suite d'une stratégie → stop jusqu'au lendemain ; clôture manuelle → pause 2 h ;
   journée à ±1,5 % → tailles ÷2.
@@ -40,5 +45,7 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
 - Toute exécution est vérifiée auprès du broker avant d'être enregistrée ; la simulation est toujours étiquetée.
 - Les statistiques affichées proviennent uniquement des trades enregistrés.
 - Les positions externes (ordres manuels MT5) sont suivies mais jamais modifiées par l'agent.
+- Le gardien n'élargit jamais un stop et ne le fait jamais redescendre ; il ne lit que des bougies clôturées
+  (`tests/test_guardian_market.py::test_market_read_uses_only_closed_bars`).
 - SL/TP réalistes : TP 1-3 R selon la famille ; stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points,
   devises ≤ 100-200 pips) ; distances affichées comme dans MT5 ($ pour or/indices, pips pour devises).

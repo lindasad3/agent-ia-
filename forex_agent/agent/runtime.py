@@ -222,7 +222,8 @@ class AgentRuntime:
                 if t["ticket"] not in positions:
                     self._record_close(t)
             open_trades = [t for t in open_trades if t["ticket"] in positions]
-            self.guardian.manage(open_trades, positions, self.clock())
+            self.guardian.manage(open_trades, positions, self.clock(), macro=self.macro,
+                                 opposite=self._opposites(self.clock()))
             self.sync_broker()
             self.calendar.refresh()
             self._watch_quantower()
@@ -240,6 +241,15 @@ class AgentRuntime:
                     self._event("sauvegarde", f"Sauvegarde impossible : {e}", "warning")
             self.last_cycle = _now()
             self.store.set("heartbeat", {"ts": self.last_cycle.isoformat(), "sim_time": self.clock().isoformat()})
+
+    def _opposites(self, now: datetime) -> dict[str, list[dict]]:
+        """Idées fraîches du cerveau, par instrument : le gardien y repère les signaux inverses à ses positions."""
+        out: dict[str, list[dict]] = {}
+        for o in self.board.values():
+            if o.status in ("nouvelle", "prête", "bloquée") and o.expires_at >= now:
+                out.setdefault(o.symbol, []).append({"id": o.id, "direction": o.direction, "tf": o.tf,
+                                                     "strategy": o.strategy, "score": o.score})
+        return out
 
     def _risk_limits(self, acct) -> None:
         now = self.clock()
@@ -653,6 +663,7 @@ class AgentRuntime:
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
                 "macro": {"usd": self.macro.usd, "risk": self.macro.risk, "text": self.macro.text},
+                "guardian": self.guardian.snapshot(),
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,
                 "clock": self.clock().isoformat(), "started_at": self.started_at.isoformat(),
                 "cycle_errors": self.cycle_errors}

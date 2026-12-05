@@ -26,12 +26,32 @@ Pas d'apprentissage historique : le compte démo est le juge. Suivi via Telegram
 
 ## Une fois la position ouverte : le gardien
 
-* à **+0,5 R** : stop au prix d'entrée → le trade ne peut plus perdre ;
-* ensuite le stop suit et garde **au moins 50 % du meilleur gain atteint** (il ne redescend jamais) ;
-* si le gain **s'essouffle**, l'agent encaisse ; si le mouvement est **fort** près de l'objectif
-  (gros gains), l'objectif est repoussé d'1 R ;
-* petits gains clôturés en fin de session ; petits et moyens jamais gardés le week-end ;
-* grosse annonce imminente : petits gains encaissés, stop resserré sur le reste.
+Le gardien pilote chaque position comme un trader devant son écran : il relit le marché à chaque bougie
+clôturée et adapte le stop (SL) et l'objectif (TP) en plein trade.
+
+**Ce que fait le marché :**
+
+* le dernier creux (achat) / sommet (vente) est **cassé par une bougie franche** → le scénario est mort : sortie
+  immédiate, sans attendre le stop ;
+* **grosse bougie contraire**, ou mèche sous le creux → stop resserré juste derrière la bougie ;
+* **nouveau creux plus haut** confirmé depuis l'entrée → le stop monte sous ce creux (l'escalier) ;
+* marché **nerveux** → on laisse respirer (protection à +0,7 R, garde 40 % du sommet) ; **calme** → protection
+  dès +0,4 R, garde 60 % ;
+* le mouvement **accélère** près de l'objectif → objectif repoussé d'1 R (gros et moyens gains) ;
+* le mouvement **faiblit** → objectif rapproché ; **obstacle** solide (niveau touché 2 fois) avant l'objectif →
+  objectif placé juste devant (petits et moyens gains) ;
+* le trade **n'avance pas** → risque réduit de moitié, puis sortie ;
+* le **fondamental** (dollar, humeur) se retourne contre la position → protection dès +0,3 R ;
+* le cerveau détecte un **signal inverse** → gain encaissé, ou risque restant divisé par deux.
+
+**Ce que fait le gain :** à +0,5 R le trade ne peut plus perdre ; ensuite le stop garde au moins 50 % du meilleur
+gain ; si le gain s'essouffle, l'agent encaisse.
+
+**L'horloge :** petits gains clôturés en fin de session ; petits et moyens jamais gardés le week-end ; grosse
+annonce imminente : petits gains encaissés, stop resserré sur le reste.
+
+Règles absolues : le stop n'est **jamais élargi ni redescendu** ; seules des bougies clôturées sont lues ; les
+positions manuelles ne sont jamais touchées. Sur l'accueil, chaque position affiche ce que le gardien voit.
 
 ## La discipline (leçon du dernier trade)
 
@@ -62,7 +82,7 @@ Le pont Quantower (`quantower_bridge/AgentBridgeStrategy.cs`) peut envoyer l'ord
 
 | Rôle | Dossier |
 |---|---|
-| Cerveau présent, gardien, discipline | `forex_agent/brain/` |
+| Cerveau présent, gardien (+ lecture du marché), discipline | `forex_agent/brain/` |
 | Fondamental simple (dollar, humeur) | `forex_agent/analysis/macro.py` |
 | Recettes (5) | `forex_agent/strategies/` |
 | Risk Engine indépendant | `forex_agent/risk/` |
@@ -70,7 +90,7 @@ Le pont Quantower (`quantower_bridge/AgentBridgeStrategy.cs`) peut envoyer l'ord
 | Boucle de l'agent | `forex_agent/agent/runtime.py` |
 | API + PWA | `forex_agent/api/`, `forex_agent/web/` |
 | Telegram | `forex_agent/notify/` |
-| Tests (75) | `tests/` |
+| Tests (89) | `tests/` |
 
 ## Règles non négociables
 

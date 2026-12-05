@@ -115,13 +115,16 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         perf = rt.performance()
         src = {t["ticket"]: t for t in rt.store.trades(status="open", limit=500)}
         positions = []
+        seen = rt.guardian.snapshot()
         for p in rt.broker.positions(None):
             t = src.get(p.ticket, {})
             an = t.get("analysis") or {}
+            evs = t.get("events") or []
             positions.append({**vars(p), "source": t.get("source") or ("agent" if p.magic == rt.magic else "externe"),
                               "family": an.get("family") if isinstance(an, dict) else None,
                               "sl_initial": t.get("sl_initial"), "risk_amount": t.get("risk_amount"),
-                              "events": t.get("events")})
+                              "events": evs, "guardian": seen.get(str(p.ticket)),
+                              "guardian_last": evs[-1]["event"] if evs and isinstance(evs[-1], dict) else None})
         return J({"status": rt.status(), "positions": positions,
                   "recent_trades": rt.store.trades(limit=12),
                   "watch": rt.opportunity_board(15),

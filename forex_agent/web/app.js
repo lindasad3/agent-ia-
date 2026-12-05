@@ -52,13 +52,27 @@ function lineChart(points, { h = 180, color = "var(--accent)", fmtY = (v) => num
 }
 
 /* ---------------- pages ---------------- */
+function guardRow(p) {
+  // ce que le gardien voit et a fait sur cette position (positions de l'agent seulement)
+  const g = p.guardian;
+  if (p.source !== "agent" || (!g && !p.guardian_last)) return "";
+  const bits = [];
+  if (g) {
+    bits.push(`marché ${esc(g.vol)} (volatilité ×${num(g.vol_ratio, 2)})`);
+    bits.push(`mouvement ${g.momentum >= 0 ? "pour nous" : "contre nous"} (${signed(g.momentum, 1)} ATR)`);
+    if (g.last_pivot != null) bits.push(`dernier ${p.direction === "BUY" ? "creux" : "sommet"} ${px(p.symbol, g.last_pivot)}`);
+  }
+  if (p.guardian_last) bits.push(`dernière action : ${esc(p.guardian_last)}`);
+  return `<tr><td colspan="10" class="muted" style="font-size:12px">🛡 Gardien : ${bits.join(" · ")}</td></tr>`;
+}
+
 function pageHome(d) {
   const st = d.status, a = st.account || {};
   const pos = d.positions || [];
   const posRows = pos.map((p) => `<tr><td>${esc(p.symbol)}</td><td>${dirBadge(p.direction)}</td><td>${famBadge(p.family)}</td>
     <td>${num(p.volume)}</td><td class="mono">${px(p.symbol, p.entry_price)}</td><td class="mono">${px(p.symbol, p.sl)}</td>
     <td class="mono">${px(p.symbol, p.tp)}</td><td>${signed(p.profit)}</td><td>${srcBadge(p.source)}</td>
-    <td><button class="btn sm danger" onclick="closePos(${p.ticket})">Fermer</button></td></tr>`).join("");
+    <td><button class="btn sm danger" onclick="closePos(${p.ticket})">Fermer</button></td></tr>${guardRow(p)}`).join("");
   const trades = (d.recent_trades || []).filter((t) => t.status === "closed").slice(0, 8);
   const trRows = trades.map((t) => `<tr><td>${time(t.close_time)}</td><td>${esc(t.symbol)}</td><td>${dirBadge(t.direction)}</td>
     <td>${famBadge((t.analysis || {}).family)}</td><td>${signed(t.pnl)}</td><td>${signed(t.pnl_r, 2)} R</td></tr>`).join("");
