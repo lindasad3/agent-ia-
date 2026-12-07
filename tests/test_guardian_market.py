@@ -241,3 +241,23 @@ def test_market_read_uses_only_closed_bars():
     r2 = read_market(frame(rows + [(1.1008, 1.1009, 1.0980, 1.0981)]).iloc[:-1], "BUY", OPEN, "M15")
     assert (r1.last_pivot, r1.broke, r1.momentum) == (r2.last_pivot, r2.broke, r2.momentum)
     assert r1.last_pivot == pytest.approx(1.0991)
+
+
+# ---------- sécurité ----------
+def test_market_read_error_never_disables_protection(tmp_path, monkeypatch):
+    """Une erreur dans la lecture du marché ne coupe pas la gestion : les protections par le gain restent actives."""
+    import forex_agent.brain.guardian as guardian_mod
+
+    def boom(*a, **k):
+        raise ValueError("bougies corrompues")
+
+    monkeypatch.setattr(guardian_mod, "read_market", boom)
+    monkeypatch.setattr(guardian_mod, "obstacles", boom)
+    rows = PRE + ENTRY + UP + [(1.1008, 1.1013, 1.1007, 1.1012)]                        # +0,6 R
+    g, b, store, events = setup(tmp_path, 1.1012, rows)
+    run(g, store, b, after(rows))
+    run(g, store, b, after(rows) + timedelta(seconds=20))
+    assert b.modified and b.modified[-1][1] == pytest.approx(1.1001, abs=1e-5), "stop à l'entrée malgré l'erreur"
+    warnings = [m for m, _ in events if "lecture du marché impossible" in m]
+    assert len(warnings) == 1, "l'erreur est signalée une seule fois"
+    assert not [m for m, _ in events if "gardien en erreur" in m]

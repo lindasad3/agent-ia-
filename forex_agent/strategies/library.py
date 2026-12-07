@@ -14,6 +14,13 @@ from ..models import Candidate
 from .base import FeatureView, Strategy, ok
 
 
+def chased(c: float, level: float, sgn: int, a: float, max_atr: float) -> bool:
+    """Prix déjà parti : la bougie de cassure clôture à plus de `max_atr` volatilités au-delà du niveau cassé.
+    Acheter là, c'est acheter le sommet d'une bougie géante : le stop se retrouve au niveau cassé ou presque,
+    et un simple retour vers le niveau suffit à le toucher. On n'entre pas."""
+    return max_atr > 0 and (c - level) * sgn > max_atr * a
+
+
 @dataclass
 class TrendPullback(Strategy):
     name: str = "trend_pullback"
@@ -109,7 +116,8 @@ class TrendBreakoutTrail(Strategy):
     hypothesis: str = ("Les rendements de change présentent du momentum : une cassure de canal 55 barres "
                        "suivie au stop suiveur capte les tendances qui durent.")
     regimes: tuple[str, ...] = (TREND_UP, TREND_DOWN, TRANSITION)
-    params: dict = field(default_factory=lambda: {"sl_atr": 2.0, "trail_atr": 3.0, "cap_rr": 3.0})
+    params: dict = field(default_factory=lambda: {"sl_atr": 2.0, "trail_atr": 3.0, "cap_rr": 3.0,
+                                                  "max_chase_atr": 1.0})
 
     def evaluate(self, F: FeatureView, i: int) -> Candidate | None:
         p = self.params
@@ -123,6 +131,8 @@ class TrendBreakoutTrail(Strategy):
             broke = c > hi if sgn > 0 else c < lo
             fresh = (F["close"][i - 1] <= hi) if sgn > 0 else (F["close"][i - 1] >= lo)
             if not (broke and fresh) or F["htf2_trend"][i] != sgn:
+                continue
+            if chased(c, hi if sgn > 0 else lo, sgn, a, p.get("max_chase_atr", 1.0)):
                 continue
             sl = c - p["sl_atr"] * a if sgn > 0 else c + p["sl_atr"] * a
             lv = self._levels(d, c, sl, p["cap_rr"])
@@ -150,7 +160,7 @@ class TrendBreakoutN(Strategy):
                        "spread et commission pèsent peu par rapport au stop.")
     regimes: tuple[str, ...] = (TREND_UP, TREND_DOWN, TRANSITION)
     params: dict = field(default_factory=lambda: {"n": 55.0, "sl_atr": 2.0, "trail_atr": 3.0, "cap_rr": 3.0,
-                                                  "htf_filter": 1.0})
+                                                  "htf_filter": 1.0, "max_chase_atr": 1.0})
 
     def evaluate(self, F: FeatureView, i: int) -> Candidate | None:
         p = self.params
@@ -169,6 +179,8 @@ class TrendBreakoutN(Strategy):
             if not (broke and fresh):
                 continue
             if p.get("htf_filter", 1.0) and F["htf2_trend"][i] != sgn:
+                continue
+            if chased(c, hi if sgn > 0 else lo, sgn, a, p.get("max_chase_atr", 1.0)):
                 continue
             sl = c - p["sl_atr"] * a if sgn > 0 else c + p["sl_atr"] * a
             lv = self._levels(d, c, sl, p["cap_rr"])
@@ -192,7 +204,7 @@ class SessionOpenBreakout(Strategy):
                        "mouvement assez pour 1 R avant la fin de la session.")
     regimes: tuple[str, ...] = ()
     params: dict = field(default_factory=lambda: {"bars": 8.0, "rr": 1.0, "min_sl_atr": 0.8, "max_sl_atr": 2.5,
-                                                  "vol_z": 0.0})
+                                                  "vol_z": 0.0, "max_chase_atr": 1.0})
 
     def evaluate(self, F: FeatureView, i: int) -> Candidate | None:
         p = self.params
@@ -207,6 +219,8 @@ class SessionOpenBreakout(Strategy):
         for d, sgn in (("BUY", 1), ("SELL", -1)):
             broke = (c > hi and F["close"][i - 1] <= hi) if sgn > 0 else (c < lo and F["close"][i - 1] >= lo)
             if not broke or F["htf1_trend"][i] == -sgn:
+                continue
+            if chased(c, hi if sgn > 0 else lo, sgn, a, p.get("max_chase_atr", 1.0)):
                 continue
             sl = max(lo, c - p["max_sl_atr"] * a) if sgn > 0 else min(hi, c + p["max_sl_atr"] * a)
             if abs(c - sl) < p["min_sl_atr"] * a:

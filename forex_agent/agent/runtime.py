@@ -33,6 +33,7 @@ from ..risk.engine import RiskConfig, RiskEngine, RiskState
 from ..storage.db import Store
 from ..strategies.base import FeatureView
 from ..symbols import fx_market_open
+from ..version import code_version
 
 log = logging.getLogger("agent")
 
@@ -150,7 +151,8 @@ class AgentRuntime:
                                      "Watch → clic droit → Symbols), cherche le nom exact puis ajoute dans .env : "
                                      'FXA_MT5_SYMBOL_MAP={"NAS100":"<nom chez le broker>"}', "warning", notify=True)
         state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
-        self._event("system", f"Agent démarré (broker {self.broker.name} {'connecté ✅' if ok else 'NON connecté ❌'}, "
+        self._event("system", f"Agent démarré, version {code_version()} (broker {self.broker.name} "
+                              f"{'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"auto {'ON' if self.auto_trading else 'OFF'}, présent {'/'.join(self.scan_tfs)}, "
                               f"instruments {', '.join(self.symbols)}{state})", notify=True)
         if background:
@@ -240,7 +242,8 @@ class AgentRuntime:
                 except Exception as e:  # noqa: BLE001
                     self._event("sauvegarde", f"Sauvegarde impossible : {e}", "warning")
             self.last_cycle = _now()
-            self.store.set("heartbeat", {"ts": self.last_cycle.isoformat(), "sim_time": self.clock().isoformat()})
+            self.store.set("heartbeat", {"ts": self.last_cycle.isoformat(), "sim_time": self.clock().isoformat(),
+                                         "version": code_version()})
 
     def _opposites(self, now: datetime) -> dict[str, list[dict]]:
         """Idées fraîches du cerveau, par instrument : le gardien y repère les signaux inverses à ses positions."""
@@ -663,7 +666,7 @@ class AgentRuntime:
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
                 "macro": {"usd": self.macro.usd, "risk": self.macro.risk, "text": self.macro.text},
-                "guardian": self.guardian.snapshot(),
+                "guardian": self.guardian.snapshot(), "version": code_version(),
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,
                 "clock": self.clock().isoformat(), "started_at": self.started_at.isoformat(),
                 "cycle_errors": self.cycle_errors}

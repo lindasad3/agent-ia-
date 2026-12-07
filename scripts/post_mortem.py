@@ -2,6 +2,10 @@
 
     .venv\\Scripts\\python scripts\\post_mortem.py              # depuis le début
     .venv\\Scripts\\python scripts\\post_mortem.py --days 3
+    .venv\\Scripts\\python scripts\\post_mortem.py --all     # détail aussi pour l'ancienne version
+
+Les trades de l'agent épuré (ceux qui portent une famille : petit / moyen / grand) sont séparés de ceux de
+l'ancienne version : on ne juge pas le nouvel agent sur les pertes de l'ancien.
 
 Lit les trades enregistrés (source « agent ») et chiffre où et pourquoi l'agent a perdu.
 Rapport aussi écrit dans reports/post_mortem_<date>.txt. N'affiche aucun secret.
@@ -59,6 +63,7 @@ def session(h: int) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=float, default=3650)
+    ap.add_argument("--all", action="store_true", help="détailler aussi les trades de l'ancienne version")
     a = ap.parse_args()
     st = Settings()
     store = Store(st.db_url)
@@ -70,27 +75,40 @@ def main() -> int:
         return 0
     tr["open_time"] = pd.to_datetime(tr["open_time"], utc=True)
     tr = tr[tr["open_time"] >= since]
-    closed = tr[(tr["status"] == "closed") & tr["pnl"].notna()].copy()
+    tr["family"] = tr["analysis"].map(lambda x: x.get("family") if isinstance(x, dict) else None)
+    tr["version"] = tr["family"].map(lambda f: "agent épuré" if isinstance(f, str) and f else "ancienne version")
+    closed_all = tr[(tr["status"] == "closed") & tr["pnl"].notna()].copy()
     opened = tr[tr["status"] == "open"]
-    mc = closed["market_conditions"].map(lambda m: (m or {}).get("hunter") or {} if isinstance(m, dict) else {})
-    closed["decision"] = mc.map(lambda h: h.get("decision") or "?")
-    closed["confidence"] = mc.map(lambda h: h.get("confidence"))
-    closed["cost_r"] = mc.map(lambda h: h.get("cost_r_now"))
+    p(f"Période : {tr['open_time'].min():%d/%m %H:%M} → maintenant · {len(closed_all)} trades clôturés, {len(opened)} ouverts")
+    p("\nBILAN PAR VERSION :")
+    for v, g in closed_all.groupby("version"):
+        p(f"   {v:<17} {summary(g)}   (du {g['open_time'].min():%d/%m} au {g['open_time'].max():%d/%m})")
+    closed = closed_all if a.all else closed_all[closed_all["version"] == "agent épuré"].copy()
+    if not a.all:
+        tr = tr[tr["version"] == "agent épuré"]
+        p("\nDÉTAIL : agent épuré uniquement (--all pour inclure l'ancienne version)")
+    mc = closed["market_conditions"].map(lambda m: m if isinstance(m, dict) else {})
+    closed["cost_r"] = mc.map(lambda m: (m.get("hunter") or {}).get("cost_r_now") if isinstance(m.get("hunter"), dict)
+                              else m.get("cost_r"))
     closed["arm"] = closed["strategy"] + "@" + closed["timeframe"].astype(str)
     closed["hour"] = closed["open_time"].dt.hour
     closed["session"] = closed["hour"].map(session)
     closed["dur_h"] = (pd.to_datetime(closed["close_time"], utc=True) - closed["open_time"]).dt.total_seconds() / 3600
-    p(f"Période : {tr['open_time'].min():%d/%m %H:%M} → maintenant · {len(closed)} trades clôturés, {len(opened)} ouverts")
+    closed["sortie"] = [("gardien : " + str(an.get("close_note") or "")[:40]) if isinstance(an, dict)
+                        and an.get("closed_by") == "gardien" else str(r or "?")
+                        for an, r in zip(closed["analysis"], closed["close_reason"])]
     p(f"\nBILAN : {summary(closed)}")
     if len(closed):
+        cost = closed["cost_r"].dropna()
         p(f"   frais : commissions {closed['commission'].fillna(0).sum():+.2f} · swaps {closed['swap'].fillna(0).sum():+.2f}"
-          f" · coût moyen à l'entrée {closed['cost_r'].dropna().mean() if closed['cost_r'].notna().any() else float('nan'):.0%} du risque")
+          + (f" · coût moyen à l'entrée {cost.mean():.0%} du risque" if len(cost) else ""))
+        if not a.all:
+            table(closed, "family", "Par famille (petit 1 R · moyen 2 R · grand 3 R + suiveur)")
         table(closed, "timeframe", "Par unité de temps")
         table(closed, "symbol", "Par instrument")
         table(closed, "arm", "Par stratégie@unité de temps (les plus perdantes d'abord)")
-        table(closed, "decision", "Par décision du cerveau (exploiter = confiance ≥ 50 %, tester = exploration)")
         table(closed, "session", "Par moment d'ouverture (UTC)")
-        table(closed, "close_reason", "Par motif de sortie")
+        table(closed, "sortie", "Par motif de sortie")
         big = closed[closed["pnl_r"] < -1.2]
         p(f"\n— Pertes plus grandes que le risque prévu (< −1,2 R) : {len(big)}")
         for _, t in big.sort_values("pnl_r").head(8).iterrows():
@@ -116,9 +134,6 @@ def main() -> int:
                 p(f"   • {tf} : {g['pnl'].sum():+.2f} sur {len(g)} trades ({100 * -g['pnl'].sum() / tot_loss if tot_loss else 0:.0f} % des pertes)")
         for arm, v in worst.items():
             p(f"   • stratégie la plus coûteuse : {arm} ({v:+.2f})")
-        dec = closed.groupby("decision")["pnl"].sum()
-        if "tester" in dec:
-            p(f"   • trades de test (exploration) : {dec['tester']:+.2f} · exploitation : {dec.get('exploiter', 0):+.2f}")
     out = ROOT / "reports" / f"post_mortem_{datetime.now(timezone.utc):%Y%m%d-%H%M}.txt"
     out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(OUT), encoding="utf-8")

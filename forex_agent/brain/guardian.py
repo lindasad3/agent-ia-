@@ -86,6 +86,7 @@ class Guardian:
         self.state: dict[str, dict] = store.get("guardian") or {}
         self.reads: dict[int, MarketRead] = {}      # dernière lecture par ticket (tableau de bord)
         self._fail_at: dict[int, float] = {}
+        self._warned: set[tuple[str, str]] = set()  # lectures ratées déjà signalées
 
     def _save(self) -> None:
         self.store.set("guardian", self.state)
@@ -124,9 +125,10 @@ class Guardian:
         wtf = WATCH_TF.get(t.get("timeframe") or "H1", "M15")
         try:
             bars = self.broker.bars(p.symbol, wtf, 150)
-        except Exception:  # noqa: BLE001 - sans bougies, le gardien garde ses protections par le gain
+            r = read_market(bars, p.direction, t.get("open_time") or p.open_time, wtf, st.get("atr0"), self.read_cfg)
+        except Exception as e:  # noqa: BLE001 - lecture impossible : le gardien garde ses protections par le gain
+            self._read_failed(t, f"lecture du marché impossible ({e})")
             return None
-        r = read_market(bars, p.direction, t.get("open_time") or p.open_time, wtf, st.get("atr0"), self.read_cfg)
         if r is not None:
             st.setdefault("atr0", r.atr0)
         return r
@@ -134,9 +136,17 @@ class Guardian:
     def _obstacles(self, t: dict, p, price: float) -> tuple[list[float], float] | None:
         try:
             bars = self.broker.bars(p.symbol, t.get("timeframe") or "H1", 300)
-        except Exception:  # noqa: BLE001
+            return obstacles(bars, p.direction, price, p.tp, self.read_cfg)
+        except Exception as e:  # noqa: BLE001 - sans obstacles lisibles, l'objectif reste où il est
+            self._read_failed(t, f"obstacles illisibles ({e})")
             return None
-        return obstacles(bars, p.direction, price, p.tp, self.read_cfg)
+
+    def _read_failed(self, t: dict, why: str) -> None:
+        """Une lecture ratée ne coupe jamais la gestion : on le signale (une fois par trade et par raison)."""
+        key = (str(t["ticket"]), why.split(" (")[0])
+        if key not in self._warned:
+            self._warned.add(key)
+            self.event("gestion", f"{t['symbol']} #{t['ticket']} {why} : protections par le gain seulement", "warning")
 
     def _opposite(self, t: dict, p, opposite: dict, st: dict) -> dict | None:
         rank = TF_RANK.get(t.get("timeframe") or "H1", 3)

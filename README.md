@@ -16,7 +16,8 @@ Pas d'apprentissage historique : le compte démo est le juge. Suivi via Telegram
    * **Petit gain** (objectif 1 R) — or pendant Londres+New York, NASDAQ à l'ouverture américaine ;
    * **Gain moyen** (objectif 2 R) — tendance et momentum en H1/H4 ;
    * **Gros gain** (objectif 3 R puis stop suiveur) — cassures de tendance.
-4. Le **présent tranche** : frais ≤ 10 % du risque, spread normal, prix pas déjà parti, pas d'entrée
+4. Le **présent tranche** : frais ≤ 10 % du risque, spread normal, prix pas déjà parti (jamais d'achat au
+   sommet d'une bougie géante : une cassure qui clôture à plus d'1 ATR au-delà du niveau cassé est refusée), pas d'entrée
    22-23 h UTC (rollover) ni autour d'une grosse annonce, fondamental (dollar fort/faible, humeur
    risque/refuge) pas à contre-courant.
 5. **Organisation** : 1 position par instrument, au plus 2 paris sur une même devise, quotas par famille
@@ -71,7 +72,10 @@ cp .env.example .env           # remplir (ou : python scripts/setup.py all)
 * **Application Web** : http://127.0.0.1:8000 (Accueil, Décisions, Historique, Risque, Réglages).
 * **Telegram** : /status /positions /performance /pause /resume /auto /go (ordre de test) /stop /close /utilisateurs.
 * **Simulation** : `FXA_BROKER=paper` après `scripts/download_data.py` (data/fx/*.parquet, non versionné).
-* **Diagnostic (VPS)** : `scripts/diagnose.py` · **Autopsie des trades** : `scripts/post_mortem.py`.
+* **Diagnostic (VPS)** : `scripts/diagnose.py` (dont la version qui tourne) · **Autopsie des trades** :
+  `scripts/post_mortem.py` (agent épuré séparé de l'ancienne version).
+* **Mise à jour (VPS)** : `deploy\windows\update.ps1` affiche la version avant/après ; le message Telegram
+  « Agent démarré » donne aussi la version.
 
 ## Order flow (optionnel)
 
@@ -90,7 +94,7 @@ Le pont Quantower (`quantower_bridge/AgentBridgeStrategy.cs`) peut envoyer l'ord
 | Boucle de l'agent | `forex_agent/agent/runtime.py` |
 | API + PWA | `forex_agent/api/`, `forex_agent/web/` |
 | Telegram | `forex_agent/notify/` |
-| Tests (89) | `tests/` |
+| Tests (95) | `tests/` |
 
 ## Règles non négociables
 

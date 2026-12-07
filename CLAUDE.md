@@ -13,6 +13,9 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
 - Diagnostic en direct (VPS : pourquoi il passe ou non des ordres) : `.venv/bin/python scripts/diagnose.py`
 - Autopsie des trades réels : `.venv/bin/python scripts/post_mortem.py`
 - Vérification MT5 : `.venv/bin/python scripts/mt5_check.py`
+- Version qui tourne : message Telegram « Agent démarré, version … », `diagnose.py` (installée vs en marche),
+  `deploy\windows\update.ps1` (avant → après). Toujours vérifier que le VPS a bien la dernière version avant
+  de juger un réglage.
 
 ## Architecture (fichiers clés)
 - `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
@@ -31,7 +34,8 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
   journée à ±1,5 % → tailles ÷2.
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.
 - `forex_agent/strategies/library.py` — 5 recettes : trend_pullback, momentum, trend_trail,
-  trend_breakout, session_breakout (petits gains).
+  trend_breakout, session_breakout (petits gains). Les 3 cassures refusent une entrée à plus d'1 ATR au-delà du
+  niveau cassé (`chased`, pas d'achat au sommet d'une bougie géante — `tests/test_entry_rules.py`, vraies bougies or du 7/12).
 - `forex_agent/agent/runtime.py` — boucle 20 s ; `forex_agent/risk/engine.py` — gardien du risque.
 - Instruments : XAUUSD, NAS100, EURUSD, EURJPY, USDCHF (`forex_agent/config.py`).
 
