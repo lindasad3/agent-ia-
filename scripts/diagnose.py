@@ -63,7 +63,8 @@ def main() -> int:
 
     evs = [e for e in store.events(2000) if e["ts"] and datetime.fromisoformat(e["ts"]) >= since]
     p(f"\n2) Journal des décisions ({a.days:.0f} j) :")
-    dec = [e for e in evs if e["category"] == "décision"]
+    # lues par catégorie : un flot d'avertissements (ex. sauvegarde toutes les 20 s) ne doit pas les masquer
+    dec = [e for e in store.events(5000, category="décision") if datetime.fromisoformat(e["ts"]) >= since]
     ideas, kinds, reasons = set(), Counter(), Counter()
     for e in dec:
         m = e["message"]
@@ -109,7 +110,7 @@ def main() -> int:
         p(f"     {f_:<6} {strat:<17} {sym:<7} {len(v):>3} trades · gagnants {sum(x > 0 for x in v)} · net {sum(v):+.2f}")
     guard = sum(1 for t in new_ if t["analysis"].get("closed_by") == "gardien")
     p(f"   clôturés par le gardien : {guard}")
-    gev = [e for e in evs if e["category"] == "gestion"]
+    gev = [e for e in store.events(2000, category="gestion") if datetime.fromisoformat(e["ts"]) >= since]
     p(f"   actions du gardien (journal) : {len(gev)}")
     for e in gev[:8]:
         p(f"     {e['ts'][:16]} {e['message'][:110]}")
