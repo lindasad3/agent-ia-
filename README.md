@@ -6,7 +6,7 @@ Pas d'apprentissage historique : le compte démo est le juge. Suivi via Telegram
 
 > ⚠️ Le trading comporte un risque de perte en capital. Utilisez d'abord un compte **démo**.
 
-**Philosophie : l'adaptabilité.** Souple sur la manière (lecture du marché, choix des trades, SL/TP ajustés en
+**Philosophie : dynamique et réactif.** L'agent réagit à chaque bougie et à chaque mouvement de prix. Souple sur la manière (lecture du marché, choix des trades, SL/TP ajustés en
 plein trade), rigide sur le risque (risque max, stop toujours posé et jamais élargi). L'agent s'adapte au marché
 présent, pas à ses derniers résultats ; chaque adaptation est mesurée avant d'être activée.
 

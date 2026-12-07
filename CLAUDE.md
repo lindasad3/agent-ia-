@@ -7,7 +7,8 @@ en plein trade pour protéger les gains ; la **discipline** apprend du dernier t
 indépendant, peut tout refuser. Aucun apprentissage historique.
 
 ## Philosophie (règle d'or voulue par l'utilisateur)
-**L'adaptabilité, pas la rigidité : c'est ce qui fait un agent et non un robot.** Concrètement :
+**Dynamique et réactif, pas rigide : c'est ce qui fait un agent et non un robot.** Il réagit à chaque bougie
+clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en plein trade. Concrètement :
 - **Souple sur la manière, rigide sur le risque.** L'agent s'adapte en permanence (choix de la recette et de la
   famille, refus quand c'est trop cher / trop tard / bougie géante, SL/TP qui suivent le marché en plein trade,
   volatilité, fondamental, leçon du dernier trade). Ne bougent jamais : risque max par trade, stop toujours posé,
@@ -16,6 +17,10 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
   jamais « se venger » ni changer de règle après une perte isolée.
 - **Toute adaptation se mesure** avant d'être activée (test chiffré, conditions fixées à l'avance), puis le compte
   démo juge. Une règle qui ne rapporte pas est retirée : la garder par principe serait de la rigidité.
+  Mesuré (2023-2025, or M15) : le gardien réactif fait gagner plus souvent les petits gains (46 % → 54 %) sans
+  changer leur moyenne (−0,05 R) ; attendre le retour au niveau cassé fait pire (−0,10 R). La réactivité gère le
+  trade, elle ne crée pas l'avantage : celui-ci vient de la recette d'entrée. Petits gains gardés sur décision
+  de l'utilisateur ; le compte démo juge.
 
 ## Commandes
 - Tests : `.venv/bin/python -m pytest -q`
