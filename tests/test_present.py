@@ -127,3 +127,14 @@ def test_signal_size_follows_family_and_discipline():
     sig = b.to_signal(o, 0.01, MacroView(), TUE_10)  # jamais sous le plancher
     assert sig.risk_scale == 0.15
     assert (sig.analysis or {}).get("family") == "petit"
+
+
+def test_old_env_symbol_list_is_narrowed_to_the_five_instruments():
+    """Un ancien FXA_SYMBOLS (10 paires de l'ancienne version) ne réélargit pas l'agent épuré."""
+    from forex_agent.config import INSTRUMENTS, Settings
+    from forex_agent.main import effective_symbols
+    old = ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "EURJPY", "GBPJPY", "XAUUSD", "NAS100"]
+    st = Settings(_env_file=None, symbols=old, priority_symbols=["XAUUSD", "NAS100"])
+    kept, ignored = effective_symbols(st)
+    assert kept == ["XAUUSD", "NAS100", "EURUSD", "USDCHF", "EURJPY"] and set(kept) == set(INSTRUMENTS)
+    assert ignored == ["GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "GBPJPY"]

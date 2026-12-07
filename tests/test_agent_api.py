@@ -117,3 +117,42 @@ def test_api_auth_and_endpoints(rt):
     assert st["connected"] and st["feeds"]["EURUSD"]["delta"] == 120
     assert c.post("/api/control/emergency_stop", headers=h, json={"close_all": True}).json()["ok"]
     assert c.get("/").status_code == 200 and c.get("/manifest.webmanifest").status_code == 200
+
+
+def test_symbol_refused_by_broker_is_no_longer_traded(rt):
+    """Code MT5 10017 (trading désactivé) : l'instrument reste lu pour le fondamental mais ne reçoit plus d'idées."""
+    from forex_agent.models import OrderResult
+    rt.broker.place_market = lambda req: OrderResult(False, retcode=10017,
+                                                     message="order_check : Trading désactivé sur ce compte/symbole")
+    rt.cycle()
+    assert not rt.broker.positions(rt.magic) and rt.no_trade == {"EURUSD"}
+    msgs = [e["message"] for e in rt.store.events(50, category="connexion")]
+    assert any("trading désactivé par le broker" in m for m in msgs)
+    n = len(rt.board)
+    rt.broker.market.advance(60)
+    rt.cycle()
+    assert len(rt.board) == n, "plus aucune nouvelle idée sur cet instrument"
+    assert "EURUSD" in rt.symbols and rt.status()["no_trade"] == ["EURUSD"]
+
+
+def test_backup_copies_database_and_keeps_recent(tmp_path):
+    import sqlite3
+    store = Store(f"sqlite:///{tmp_path}/a.db")
+    store.set("heartbeat", {"ts": "x"})
+    dest = store.backup(tmp_path / "backups" / "agent-1.db", keep=2)
+    with sqlite3.connect(dest) as c:
+        assert c.execute("select count(*) from kv").fetchone()[0] >= 1
+    for k in (2, 3):
+        store.backup(tmp_path / "backups" / f"agent-{k}.db", keep=2)
+    assert sorted(f.name for f in (tmp_path / "backups").glob("agent-*.db")) == ["agent-2.db", "agent-3.db"]
+
+
+def test_backup_failure_is_retried_hourly_not_every_cycle(rt, tmp_path):
+    rt.backup_dir = tmp_path / "x"
+    rt.store.backup = lambda dest, keep=14: (_ for _ in ()).throw(OSError("unable to open database file"))
+    rt._last_backup = 0
+    rt.cycle()
+    rt.broker.market.advance(60)
+    rt.cycle()
+    msgs = [e["message"] for e in rt.store.events(100, category="sauvegarde")]
+    assert len(msgs) == 1 and "nouvel essai dans 1 h" in msgs[0]

@@ -9,7 +9,9 @@ Pas d'apprentissage historique : le compte démo est le juge. Suivi via Telegram
 ## Comment il décide
 
 1. **Surveille** 5 instruments — or (XAUUSD), NASDAQ (NAS100), EURUSD, EURJPY, USDCHF — en M15/H1/H4,
-   à chaque bougie clôturée (boucle de 20 s).
+   à chaque bougie clôturée (boucle de 20 s). Un ancien `FXA_SYMBOLS` plus large dans `.env` est ignoré (signalé au
+   démarrage). Un instrument fermé au trading par le broker (MT5 « Trade : Disabled », code 10017) est lu pour le
+   fondamental mais jamais tradé.
 2. **5 recettes** proposent des idées complètes (sens, entrée, SL, TP) : repli de tendance, momentum,
    cassure + stop suiveur, tendance longue, cassure de session.
 3. Chaque idée entre dans une **famille d'intention** :
@@ -94,7 +96,7 @@ Le pont Quantower (`quantower_bridge/AgentBridgeStrategy.cs`) peut envoyer l'ord
 | Boucle de l'agent | `forex_agent/agent/runtime.py` |
 | API + PWA | `forex_agent/api/`, `forex_agent/web/` |
 | Telegram | `forex_agent/notify/` |
-| Tests (95) | `tests/` |
+| Tests (100) | `tests/` |
 
 ## Règles non négociables
 

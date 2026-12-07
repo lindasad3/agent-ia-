@@ -12,7 +12,7 @@ from .api.app import create_app
 from .api.auth import Auth, hash_password
 from .brain.present import PresentBrain, PresentConfig
 from . import logging_setup
-from .config import Settings
+from .config import INSTRUMENTS, Settings
 from .data.calendar import EconomicCalendar
 from .notify.telegram import TelegramBot
 from .risk.engine import RiskConfig, RiskEngine
@@ -26,10 +26,15 @@ def _secret(s) -> str | None:
     return s.get_secret_value() if s is not None else None
 
 
-def effective_symbols(st: Settings) -> list[str]:
-    """Instruments prioritaires d'abord (ajoutés s'ils manquent dans FXA_SYMBOLS), puis les autres."""
-    prio = [x.upper() for x in st.priority_symbols]
-    return prio + [x for x in st.symbols if x.upper() not in prio]
+def effective_symbols(st: Settings) -> tuple[list[str], list[str]]:
+    """Instruments prioritaires d'abord (ajoutés s'ils manquent dans FXA_SYMBOLS), puis les autres.
+
+    Seuls les 5 instruments de l'agent épuré sont gardés : un ancien FXA_SYMBOLS du .env (10 paires de l'ancienne
+    version) ne doit pas les élargir en silence. Renvoie (gardés, ignorés)."""
+    prio = [x.upper() for x in st.priority_symbols if x.upper() in INSTRUMENTS]
+    wanted = prio + [x.upper() for x in st.symbols if x.upper() not in prio]
+    kept = [x for x in dict.fromkeys(wanted) if x in INSTRUMENTS]
+    return kept, [x for x in dict.fromkeys(wanted) if x not in INSTRUMENTS]
 
 
 def build_broker(st: Settings):
@@ -75,7 +80,7 @@ def build(st: Settings | None = None):
         store.set("jwt_secret", jwt_secret)
     auth = Auth(st.api_user, pw_hash, jwt_secret)
 
-    st.symbols = effective_symbols(st)
+    st.symbols, ignored = effective_symbols(st)
     broker = build_broker(st)
     # Garde-fou : le broker MT5 refuse lui-même de se connecter à un compte réel sans FXA_ALLOW_LIVE_ACCOUNT.
     trading_allowed = True
@@ -93,6 +98,7 @@ def build(st: Settings | None = None):
                       backup_dir=st.backup_dir, backup_every_hours=st.backup_every_hours,
                       trading_allowed=trading_allowed)
     rt.quantower_map = st.quantower_symbol_map
+    rt.ignored_symbols = ignored
     app = create_app(rt, auth, _secret(st.quantower_token))
 
     @app.on_event("startup")

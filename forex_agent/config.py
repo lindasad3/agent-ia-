@@ -70,6 +70,12 @@ class Settings(BaseSettings):
     backup_dir: str = "backups"
     backup_every_hours: float = 24.0
 
+    @field_validator("backup_dir")
+    @classmethod
+    def _backup_relative_to_project(cls, v: str) -> str:
+        """Dossier des sauvegardes relatif au projet, pas au dossier courant."""
+        return v if Path(v).is_absolute() else str(ROOT / v)
+
     @field_validator("db_url")
     @classmethod
     def _sqlite_relative_to_project(cls, v: str) -> str:

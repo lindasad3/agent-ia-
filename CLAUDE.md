@@ -37,7 +37,9 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
   trend_breakout, session_breakout (petits gains). Les 3 cassures refusent une entrée à plus d'1 ATR au-delà du
   niveau cassé (`chased`, pas d'achat au sommet d'une bougie géante — `tests/test_entry_rules.py`, vraies bougies or du 7/12).
 - `forex_agent/agent/runtime.py` — boucle 20 s ; `forex_agent/risk/engine.py` — gardien du risque.
-- Instruments : XAUUSD, NAS100, EURUSD, EURJPY, USDCHF (`forex_agent/config.py`).
+- Instruments : XAUUSD, NAS100, EURUSD, EURJPY, USDCHF (`forex_agent/config.py`, imposés par
+  `main.effective_symbols` même si un ancien `.env` en liste plus). Instrument fermé au trading par le broker →
+  `runtime.no_trade` (lu pour le fondamental, plus aucune idée).
 
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture

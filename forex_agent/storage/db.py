@@ -240,13 +240,27 @@ class Store:
             rows = c.execute(select(equity).order_by(equity.c.id.desc()).limit(limit)).fetchall()
         return [{"t": _aware(r.ts).isoformat(), "balance": r.balance, "equity": r.equity} for r in reversed(rows)]
 
-    def backup(self, dest: Path) -> Path:
-        """Copie à chaud de la base (API backup SQLite)."""
+    def backup(self, dest: Path, keep: int = 14) -> Path:
+        """Copie à chaud de la base (API backup SQLite), par la connexion déjà ouverte : aucun chemin à reconstruire.
+        Garde les `keep` sauvegardes les plus récentes du dossier."""
         import sqlite3
+        dest = Path(dest).resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
-        src = sqlite3.connect(str(self.engine.url).replace("sqlite:///", ""))
-        dst = sqlite3.connect(str(dest))
-        with dst:
-            src.backup(dst)
-        src.close(); dst.close()
+        try:
+            dst = sqlite3.connect(str(dest))
+        except sqlite3.Error as e:
+            raise OSError(f"{e} (fichier de sauvegarde : {dest})") from e
+        raw = self.engine.raw_connection()
+        try:
+            with self.lock:
+                raw.driver_connection.backup(dst)
+        finally:
+            raw.close()
+            dst.close()
+        old = sorted(dest.parent.glob("agent-*.db"))   # nom agent-AAAAMMJJ-HHMM : ordre alphabétique = chronologique
+        for f in old[:-keep] if keep > 0 else []:
+            try:
+                f.unlink()
+            except OSError:
+                pass
         return dest

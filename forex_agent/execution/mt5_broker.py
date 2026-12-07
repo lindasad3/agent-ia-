@@ -58,6 +58,7 @@ class MT5Broker(Broker):
         self.offset_source = "défaut (0)"
         self.last_error = ""
         self.missing_symbols: list[str] = []
+        self.disabled_symbols: list[str] = []   # présents chez le broker mais trading désactivé sur ce compte
 
     # ---------- connexion ----------
     @property
@@ -144,29 +145,39 @@ class MT5Broker(Broker):
         names = {s.name for s in infos}
         if not names:
             return self.symbol_map
+        # symbole présent mais fermé au trading sur ce compte (Spécification MT5 : « Trade : Disabled / Close only »)
+        closed_modes = {getattr(self.mt5, "SYMBOL_TRADE_MODE_DISABLED", 0), getattr(self.mt5, "SYMBOL_TRADE_MODE_CLOSEONLY", 3)}
+        tradable_infos = [i for i in infos if getattr(i, "trade_mode", None) not in closed_modes]
+        tradable = {i.name for i in tradable_infos}
         suffix = "" if self.suffix == "auto" else self.suffix
-        self.missing_symbols = []
-        for sym in wanted:
-            if sym in self.symbol_map and self.symbol_map[sym] in names:
-                continue
-            found = None
+        self.missing_symbols, self.disabled_symbols = [], []
+
+        def find(sym: str, pool: set[str], pool_infos: list) -> str | None:
             for base in ALIASES.get(sym, [sym]):
-                if base + suffix in names:
-                    found = base + suffix
-                    break
-                cands = sorted((n for n in names if n.upper().startswith(base) and len(n) <= len(base) + 6), key=len)
+                if base + suffix in pool:
+                    return base + suffix
+                cands = sorted((n for n in pool if n.upper().startswith(base) and len(n) <= len(base) + 6), key=len)
                 if cands:
-                    found = cands[0]
-                    break
-            if not found and sym in KEYWORDS:
-                for kw in KEYWORDS[sym]:
-                    cands = sorted((i.name for i in infos if kw in f"{i.name} {getattr(i, 'description', '')}".lower()
-                                    and "100" in f"{i.name} {getattr(i, 'description', '')}"), key=len)
-                    if cands:
-                        found = cands[0]
-                        break
+                    return cands[0]
+            for kw in KEYWORDS.get(sym, []):
+                cands = sorted((i.name for i in pool_infos if kw in f"{i.name} {getattr(i, 'description', '')}".lower()
+                                and "100" in f"{i.name} {getattr(i, 'description', '')}"), key=len)
+                if cands:
+                    return cands[0]
+            return None
+
+        for sym in wanted:
+            mapped = self.symbol_map.get(sym)
+            if mapped in tradable:
+                continue
+            found = find(sym, tradable, tradable_infos)       # d'abord un nom ouvert au trading
             if found:
                 self.symbol_map[sym] = found
+                continue
+            closed = mapped if mapped in names else find(sym, names, infos)
+            if closed:
+                self.symbol_map[sym] = closed
+                self.disabled_symbols.append(sym)
             else:
                 self.missing_symbols.append(sym)
         return self.symbol_map
@@ -233,7 +244,8 @@ class MT5Broker(Broker):
         """État du terminal et du compte : utile pour comprendre un refus d'ordre."""
         out: dict[str, Any] = {"connected": self.is_connected(), "server_offset_h": self.server_offset.total_seconds() / 3600,
                                "offset_source": self.offset_source, "symbol_map": self.symbol_map,
-                               "missing_symbols": self.missing_symbols}
+                               "missing_symbols": self.missing_symbols,
+                               "disabled_symbols": self.disabled_symbols}
         try:
             ti = self.mt5.terminal_info()
             out["terminal"] = {"name": getattr(ti, "name", ""), "build": getattr(ti, "build", ""),

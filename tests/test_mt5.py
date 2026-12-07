@@ -221,3 +221,18 @@ def test_index_spec_uses_points_and_no_commission():
     n = get_spec("NAS100")
     assert n.asset == "index" and n.pip_size == 1.0 and n.commission_per_lot == 0.0 and n.pips(25.0) == 25.0
     assert get_spec("EURUSD").asset == "fx" and get_spec("XAUUSD").asset == "metal"
+
+
+def test_symbol_closed_to_trading_is_flagged_or_replaced():
+    """MetaQuotes-Demo : NAS100 visible mais « Trade : Disabled » → un autre nom ouvert au trading est préféré,
+    sinon l'instrument est signalé comme fermé (lu, jamais tradé)."""
+    b = broker(symbols=["NAS100"], names=["EURUSD"])
+    b.mt5.symbols_get = lambda: [NS(name="EURUSD", trade_mode=4), NS(name="NAS100", trade_mode=0),
+                                 NS(name="USTEC", trade_mode=4)]
+    b.resolve_symbols(["NAS100"])
+    assert b.symbol_map["NAS100"] == "USTEC" and not b.disabled_symbols
+    b2 = broker(symbols=["NAS100"], names=["EURUSD"])
+    b2.symbol_map = {"NAS100": "NAS100"}                      # carte écrite autrefois dans .env
+    b2.mt5.symbols_get = lambda: [NS(name="EURUSD", trade_mode=4), NS(name="NAS100", trade_mode=0)]
+    b2.resolve_symbols(["NAS100", "EURUSD"])
+    assert b2.disabled_symbols == ["NAS100"] and not b2.missing_symbols and b2.symbol_map["NAS100"] == "NAS100"

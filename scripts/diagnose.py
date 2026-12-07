@@ -7,6 +7,7 @@ Lit la base de l'agent (heartbeat, décisions, refus, trades, état de risque). 
 Le rapport est aussi écrit dans reports/diagnostic_<date>.txt.
 """
 import argparse
+import shutil
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -80,7 +81,8 @@ def main() -> int:
         for r, n in reasons.most_common(12):
             p(f"     {n:>3} × {r}")
 
-    warn = [e for e in evs if e["level"] in ("warning", "error") and e["category"] in ("analyse", "connexion", "erreur", "gestion")]
+    warn = [e for e in evs if e["level"] in ("warning", "error")
+            and e["category"] in ("analyse", "connexion", "erreur", "gestion", "exécution", "system")]
     p(f"\n3) Avertissements/erreurs ({len(warn)}) :")
     for e in warn[:10]:
         p(f"   {e['ts'][:16]} [{e['category']}] {e['message'][:110]}")
@@ -114,7 +116,10 @@ def main() -> int:
 
     sigs = [x for x in store.signals(1000, status="blocked")
             if x.get("created_at") and datetime.fromisoformat(x["created_at"]) >= since]
-    p(f"\n5) Refus du Risk Engine ({a.days:.0f} j) : {len(sigs)}")
+    old_sigs = [x for x in sigs if not (x.get("analysis") or {}).get("family")]
+    sigs = [x for x in sigs if (x.get("analysis") or {}).get("family")]
+    p(f"\n5) Refus du Risk Engine ({a.days:.0f} j) : {len(sigs)} pour l'agent épuré"
+      + (f" (+ {len(old_sigs)} de l'ancienne version, ignorés)" if old_sigs else ""))
     rc = Counter()
     for x in sigs:
         for c in (x.get("risk_checks") or []):
@@ -122,6 +127,30 @@ def main() -> int:
                 rc[f"{x.get('symbol')} · {c['name']}"] += 1
     for k, v in rc.most_common(8):
         p(f"   {v:>3} × {k}")
+
+    p("\n6) Sauvegarde et disque :")
+    try:
+        free = shutil.disk_usage(ROOT).free / 1e9
+        p(f"   disque libre : {free:.1f} Go" + ("  ⚠ PRESQUE PLEIN" if free < 2 else ""))
+    except OSError as e:
+        p(f"   disque : illisible ({e})")
+    bdir = Path(st.backup_dir)
+    olds = sorted(bdir.glob("agent-*.db")) if bdir.exists() else []
+    p(f"   dossier : {bdir} · {len(olds)} sauvegarde(s)" + (f", dernière : {olds[-1].name}" if olds else ""))
+    nb = sum(1 for e in evs if e["category"] == "sauvegarde")
+    if nb:
+        p(f"   échecs de sauvegarde au journal ({a.days:.0f} j) : {nb}")
+    test = bdir / "test-diagnostic.db"
+    try:
+        store.backup(test, keep=0)
+        p("   test d'écriture d'une sauvegarde : ✅ OK")
+    except Exception as e:  # noqa: BLE001
+        p(f"   test d'écriture d'une sauvegarde : ❌ {type(e).__name__} : {e}")
+    finally:
+        try:
+            test.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     out = ROOT / "reports" / f"diagnostic_{now:%Y%m%d-%H%M}.txt"
     out.parent.mkdir(exist_ok=True)

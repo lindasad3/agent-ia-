@@ -36,6 +36,7 @@ from ..symbols import fx_market_open
 from ..version import code_version
 
 log = logging.getLogger("agent")
+TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet instrument
 
 
 def _now() -> datetime:
@@ -68,6 +69,8 @@ class AgentRuntime:
         self.orderflow = orderflow or OrderFlowStore()
         self.calendar = calendar or EconomicCalendar(None)
         self.symbols = symbols or ["EURUSD"]
+        self.no_trade: set[str] = set()   # instruments lus mais fermés au trading par le broker
+        self.ignored_symbols: list[str] = []  # demandés dans .env mais hors des instruments de l'agent
         self.scan_tfs = [t for t in (scan_tfs or ["M15", "H1", "H4"]) if t in ("M15", "H1", "H4")] or ["M15", "H1", "H4"]
         self.loop_seconds, self.magic = loop_seconds, magic
         self.sim_minutes = sim_minutes_per_cycle
@@ -150,11 +153,17 @@ class AgentRuntime:
             self._event("connexion", f"Introuvable(s) chez le broker, ignoré(s) : {', '.join(missing)}. Dans MT5 (Market "
                                      "Watch → clic droit → Symbols), cherche le nom exact puis ajoute dans .env : "
                                      'FXA_MT5_SYMBOL_MAP={"NAS100":"<nom chez le broker>"}', "warning", notify=True)
+        if self.ignored_symbols:
+            self._event("system", f"Ignorés (hors des 5 instruments de l'agent épuré, ancien réglage FXA_SYMBOLS du .env) : "
+                                  f"{', '.join(self.ignored_symbols)}", "warning")
+        for sym in list(getattr(self.broker, "disabled_symbols", []) or []):
+            self._trading_disabled(sym, "à la connexion")
         state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
         self._event("system", f"Agent démarré, version {code_version()} (broker {self.broker.name} "
                               f"{'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"auto {'ON' if self.auto_trading else 'OFF'}, présent {'/'.join(self.scan_tfs)}, "
-                              f"instruments {', '.join(self.symbols)}{state})", notify=True)
+                              f"instruments {', '.join(x + (' (lecture seule)' if x in self.no_trade else '') for x in self.symbols)}"
+                              f"{state})", notify=True)
         if background:
             self._thread = threading.Thread(target=self._loop, name="agent-loop", daemon=True)
             self._thread.start()
@@ -240,7 +249,9 @@ class AgentRuntime:
                     self.store.backup(self.backup_dir / f"agent-{_now():%Y%m%d-%H%M}.db")
                     self._last_backup = time.time()
                 except Exception as e:  # noqa: BLE001
-                    self._event("sauvegarde", f"Sauvegarde impossible : {e}", "warning")
+                    # nouvel essai dans 1 h (pas à chaque cycle de 20 s : le journal serait noyé)
+                    self._last_backup = time.time() - self.backup_every + 3600
+                    self._event("sauvegarde", f"Sauvegarde impossible : {e} (nouvel essai dans 1 h)", "warning")
             self.last_cycle = _now()
             self.store.set("heartbeat", {"ts": self.last_cycle.isoformat(), "sim_time": self.clock().isoformat(),
                                          "version": code_version()})
@@ -328,6 +339,8 @@ class AgentRuntime:
                     continue
                 self.tf_last_bar[(sym, tf)] = bars.index[-1]
                 self.tf_features[(sym, tf)] = F
+                if sym in self.no_trade:
+                    continue
                 keys = {o.key for o in self.board.values()}
                 for o in self.brain.detect(sym, tf, F, F.n - 1, now):
                     if o.key not in keys:
@@ -437,6 +450,18 @@ class AgentRuntime:
         self._event("analyse", f"{sym} {tf} : {why}", "warning")
 
     # ---------- exécution ----------
+    def _trading_disabled(self, sym: str, when: str) -> None:
+        """Le broker ferme le trading de cet instrument sur ce compte : plus aucune idée dessus (jusqu'au redémarrage).
+        Ses bougies restent lues : le NASDAQ sert aussi de baromètre de l'humeur risque/refuge."""
+        if sym not in self.symbols or sym in self.no_trade:
+            return
+        self.no_trade.add(sym)
+        name = (getattr(self.broker, "symbol_map", {}) or {}).get(sym, sym)
+        self._event("connexion", f"{sym} : trading désactivé par le broker sur ce compte ({when}). L'agent ne le trade plus "
+                                 "(il continue de le lire pour le fondamental). "
+                                 f"Vérifie dans MT5 : Market Watch → clic droit sur {name} → Spécification → « Trade ». "
+                                 "Pour le garder, il faut un compte démo qui l'autorise.", "warning", notify=True)
+
     def execute(self, sig: Signal) -> dict:
         req = OrderRequest(sig.symbol, sig.direction, sig.volume, sig.sl, sig.tp, magic=self.magic,
                            comment=f"fxa {sig.strategy[:12]} {sig.id[:6]}", signal_id=sig.id)
@@ -445,6 +470,8 @@ class AgentRuntime:
             self.store.update_signal(sig.id, status="failed")
             self._event("exécution", f"{sig.symbol} {sig.direction} échec : {res.message} (code {res.retcode})", "error")
             self.telegram.send(fmt.error_msg(sig.symbol, f"{res.message} (code {res.retcode})"))
+            if res.retcode == TRADE_DISABLED:
+                self._trading_disabled(sig.symbol, "ordre refusé par le broker")
             return {"status": "failed", "message": res.message}
         spec = self.broker.symbol_spec(sig.symbol)
         vpu = self.broker.value_per_price_unit(spec, res.price)
@@ -662,7 +689,8 @@ class AgentRuntime:
                              "sent": self.telegram.sent, "error": self.telegram.last_error},
                 "calendar": {"events": len(self.calendar.events), "error": self.calendar.error},
                 "account": acct, "pnl_today": round(pnl_today, 2), "pnl_week": round(pnl_week, 2),
-                "open_positions": n_open, "symbols": self.symbols, "scan_tfs": self.scan_tfs,
+                "open_positions": n_open, "symbols": self.symbols, "no_trade": sorted(self.no_trade),
+                "scan_tfs": self.scan_tfs,
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
                 "macro": {"usd": self.macro.usd, "risk": self.macro.risk, "text": self.macro.text},
