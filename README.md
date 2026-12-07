@@ -6,6 +6,10 @@ Pas d'apprentissage historique : le compte démo est le juge. Suivi via Telegram
 
 > ⚠️ Le trading comporte un risque de perte en capital. Utilisez d'abord un compte **démo**.
 
+**Philosophie : l'adaptabilité.** Souple sur la manière (lecture du marché, choix des trades, SL/TP ajustés en
+plein trade), rigide sur le risque (risque max, stop toujours posé et jamais élargi). L'agent s'adapte au marché
+présent, pas à ses derniers résultats ; chaque adaptation est mesurée avant d'être activée.
+
 ## Comment il décide
 
 1. **Surveille** 5 instruments — or (XAUUSD), NASDAQ (NAS100), EURUSD, EURJPY, USDCHF — en M15/H1/H4,

@@ -6,6 +6,17 @@ Il analyse le **présent** (technique + fondamental simple), ouvre seul des posi
 en plein trade pour protéger les gains ; la **discipline** apprend du dernier trade ; le **Risk Engine**,
 indépendant, peut tout refuser. Aucun apprentissage historique.
 
+## Philosophie (règle d'or voulue par l'utilisateur)
+**L'adaptabilité, pas la rigidité : c'est ce qui fait un agent et non un robot.** Concrètement :
+- **Souple sur la manière, rigide sur le risque.** L'agent s'adapte en permanence (choix de la recette et de la
+  famille, refus quand c'est trop cher / trop tard / bougie géante, SL/TP qui suivent le marché en plein trade,
+  volatilité, fondamental, leçon du dernier trade). Ne bougent jamais : risque max par trade, stop toujours posé,
+  stop jamais élargi, Risk Engine indépendant.
+- **S'adapter au marché présent, pas aux derniers résultats** : réagir à ce que montrent les bougies clôturées,
+  jamais « se venger » ni changer de règle après une perte isolée.
+- **Toute adaptation se mesure** avant d'être activée (test chiffré, conditions fixées à l'avance), puis le compte
+  démo juge. Une règle qui ne rapporte pas est retirée : la garder par principe serait de la rigidité.
+
 ## Commandes
 - Tests : `.venv/bin/python -m pytest -q`
 - Agent + API + PWA : `.venv/bin/python scripts/run_agent.py` (config via `.env`, voir `.env.example`)
