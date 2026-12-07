@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Les 5 instruments de l'agent épuré : or et NASDAQ en priorité, puis les 3 devises qui ont rapporté
+# Les 5 instruments de l'agent épuré, tous au même niveau d'importance : or, NASDAQ et les 3 devises qui ont rapporté
 INSTRUMENTS = ["XAUUSD", "NAS100", "EURUSD", "EURJPY", "USDCHF"]
 
 

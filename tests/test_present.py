@@ -113,7 +113,7 @@ def test_family_quotas_and_ranking():
     for o in (a, g):
         o.status = "prête"
     ranked = b.rank([a, g])
-    assert ranked[0].symbol == "XAUUSD", "l'or prioritaire passe devant malgré un score plus bas"
+    assert ranked[0].symbol == "EURUSD", "les 5 instruments ont la même importance : la meilleure idée passe devant"
 
 
 def test_signal_size_follows_family_and_discipline():

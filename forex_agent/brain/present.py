@@ -59,7 +59,7 @@ def family_of(strategy: str, tf: str, trail: float) -> str:
 @dataclass
 class PresentConfig:
     trade_tfs: tuple[str, ...] = ("M15", "H1", "H4")
-    priority_symbols: tuple[str, ...] = ("XAUUSD", "NAS100")
+    priority_symbols: tuple[str, ...] = ("XAUUSD", "NAS100")   # ordre d'analyse seulement, plus de priorité au classement
     min_score: float = 55.0
     expiry_bars: float = 2.0            # une idée vit 2 bougies, après elle est périmée
     max_cost_r: float = 0.10            # frais (spread + commission) <= 10 % du risque
@@ -136,8 +136,9 @@ class PresentBrain:
         expiry = timedelta(minutes=cfg.expiry_bars * TF_MINUTES.get(tf, 60))
         regime = str(F["regime"][i]) if "regime" in F else ""
         for st in self.strategies:
-            # M15 = petits gains : seulement or/NASDAQ dans leur fenêtre de session
-            if tf == "M15" and (symbol not in cfg.priority_symbols or not in_window(symbol, now)):
+            # M15 = petits gains : seulement les instruments qui ont une fenêtre de session (or, NASDAQ) ;
+            # sur les devises, spread + commission mangent un petit gain (testé : 49 % des idées refusées pour frais)
+            if tf == "M15" and not in_window(symbol, now):
                 continue
             if st.name == "session_breakout" and tf != "M15":
                 continue
@@ -217,9 +218,9 @@ class PresentBrain:
 
     # ---------- classement ----------
     def rank(self, live: list[Opportunity]) -> list[Opportunity]:
-        prio = set(self.cfg.priority_symbols)
+        """Les 5 instruments ont la même importance : seul compte la qualité de l'idée (score + fondamental)."""
         ready = [o for o in live if o.status == "prête"]
-        ready.sort(key=lambda o: (o.symbol in prio, o.score + 8 * o.tilt), reverse=True)
+        ready.sort(key=lambda o: o.score + 8 * o.tilt, reverse=True)
         for k, o in enumerate(ready, start=1):
             o.rank = k
         return ready

@@ -22,8 +22,8 @@ Pas d'apprentissage historique : le compte démo est le juge. Suivi via Telegram
    sommet d'une bougie géante : une cassure qui clôture à plus d'1 ATR au-delà du niveau cassé est refusée), pas d'entrée
    22-23 h UTC (rollover) ni autour d'une grosse annonce, fondamental (dollar fort/faible, humeur
    risque/refuge) pas à contre-courant.
-5. **Organisation** : 1 position par instrument, au plus 2 paris sur une même devise, quotas par famille
-   (2 petits / 2 moyens / 1 gros).
+5. **Organisation** : les 5 instruments ont la même importance (la meilleure idée passe en premier),
+   1 position par instrument, au plus 2 paris sur une même devise, quotas par famille (2 petits / 2 moyens / 1 gros).
 6. Le **Risk Engine indépendant** recalcule tout et peut refuser : risque ≤ 0,5 % par trade, pertes
    limitées à 3 %/jour et 6 %/semaine, drawdown 10 %, stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points).
 

@@ -20,7 +20,7 @@ indépendant, peut tout refuser. Aucun apprentissage historique.
 ## Architecture (fichiers clés)
 - `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
   NASDAQ ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
-  1 position par instrument, max 2 paris sur une même devise.
+  1 position par instrument, max 2 paris sur une même devise ; les 5 instruments ont la même importance au classement.
 - `forex_agent/brain/guardian.py` — SL/TP adaptatifs en plein trade, pilotés par le marché ET le gain :
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
