@@ -450,6 +450,10 @@ class AgentRuntime:
             sig = self.brain.to_signal(o, mult, self.macro, now)
             if note:
                 sig.explanation += f" Discipline : {note}."
+            if why == "renfort":
+                sig.analysis["renfort"] = True
+                sig.explanation += (" Renfort : les positions déjà ouvertes sur cet instrument ne peuvent plus perdre, "
+                                    "la tendance continue.")
             res = self._try_execute(sig, acct, positions, ticks[o.symbol], now)
             if res.get("status") == "executed":
                 o.status, o.status_reason = "exécutée", ""
@@ -547,7 +551,8 @@ class AgentRuntime:
                               mode="auto", broker=self.broker.name,
                               analysis={"explanation": sig.explanation, "reasons": sig.reasons, "score": sig.score,
                                         "family": (sig.analysis or {}).get("family", "moyen"),
-                                        "mode": (sig.analysis or {}).get("mode", "normal")},
+                                        "mode": (sig.analysis or {}).get("mode", "normal"),
+                                        "renfort": bool((sig.analysis or {}).get("renfort"))},
                               market_conditions=sig.analysis, trail=sig.trail, events=[])
         self.store.update_signal(sig.id, status="executed", trade_ticket=res.ticket)
         self._event("exécution", f"{sig.symbol} {sig.direction} {res.volume:.2f} lot exécuté @ {res.price} "

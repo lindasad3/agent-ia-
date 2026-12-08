@@ -48,9 +48,9 @@ def test_active_mode_stacks_families_on_one_instrument_same_direction_only():
     assert not ok and "sens inverse" in why
     ok, why = b.eligible(gold_opp("moyen"), pos, {}, {})   # position manuelle (sans famille)
     assert not ok and "manuelle" in why
-    full = [gold(1), gold(2), gold(3)]
-    ok, why = b.eligible(gold_opp("moyen"), full, {}, {1: "petit", 2: "grand", 3: "autre"})
-    assert not ok and "max 3" in why
+    eu = [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.098, 1.104, NOW) for k in (1, 2, 3)]
+    ok, why = b.eligible(opp(symbol="EURUSD", family="moyen"), eu, {}, {1: "petit", 2: "grand", 3: "autre"})
+    assert not ok and "max 3" in why, "devises : 3 positions au plus (l'or va jusqu'à 5 en renfort)"
     # mode normal : toujours une seule position par instrument
     ok, why = PresentBrain([], PresentConfig()).eligible(gold_opp("moyen"), pos, {"petit": 1}, fams)
     assert not ok and "une seule" in why
@@ -107,8 +107,8 @@ def test_risk_engine_limits_follow_the_mode():
     rd = risk_eval(e, one)
     assert rd.approved, rd.rejections
     assert rd.risk_pct == pytest.approx(0.3, abs=0.03), "environ 0,3 % du compte par trade"
-    three = one + [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.098, 1.104, NOW) for k in (2, 3)]
-    assert not checks(risk_eval(e, three))["Protection doublons"], "au plus 3 dans le même sens"
+    five = one + [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.101, 1.104, NOW) for k in (2, 3, 4, 5)]
+    assert not checks(risk_eval(e, five))["Protection doublons"], "au plus 5 dans le même sens (renfort or)"
     eight = [Position(k, "GBPUSD", "BUY", 0.01, 1.27, 1.269, 1.272, NOW) for k in range(8)]
     assert not checks(risk_eval(e, eight))["Positions simultanées"], "au plus 8 positions en mode actif"
     # un signal identique récent (même stratégie, même unité de temps) reste un doublon ; une autre famille passe
@@ -210,3 +210,40 @@ def test_negative_trial_returns_to_normal_settings(rt_active):
     assert len(pos) == 1, "retour au mode normal : une seule position par instrument"
     assert rt.store.trade_by_ticket(pos[0].ticket)["analysis"]["mode"] == "normal"
     assert any("retour automatique" in e["message"] for e in rt.store.events(50, category="system"))
+
+
+# ---------- renfort sur l'or ----------
+def protected_gold(ticket, sl=2901.0):
+    return Position(ticket, "XAUUSD", "BUY", 0.05, 2900, sl, 2930, NOW)
+
+
+def test_gold_renfort_adds_when_everything_open_can_no_longer_lose():
+    b = active_brain()
+    ok, why = b.eligible(gold_opp("grand"), [protected_gold(1)], {"grand": 1}, {1: "grand"})
+    assert ok and why == "renfort", "un 2e gros gain s'ajoute : le premier ne peut plus perdre"
+    ok, why = b.eligible(gold_opp("grand"), [gold(1)], {"grand": 1}, {1: "grand"})
+    assert not ok and "Gros gain" in why, "premier gros gain pas encore protégé : pas de renfort"
+    mixed = [protected_gold(1), gold(2)]
+    ok, _ = b.eligible(gold_opp("moyen"), mixed, {"grand": 1, "moyen": 1}, {1: "grand", 2: "moyen"})
+    assert not ok, "une seule position non protégée suffit à bloquer le renfort"
+    ok, why = b.eligible(gold_opp("petit"), [protected_gold(1)], {"petit": 1}, {1: "petit"})
+    assert not ok, "les petits gains ne renforcent pas"
+    five = [protected_gold(k) for k in range(1, 6)]
+    ok, why = b.eligible(gold_opp("grand"), five, {"grand": 5}, {k: "grand" for k in range(1, 6)})
+    assert not ok and "max 5" in why
+    ok, why = b.eligible(gold_opp("grand"), five[:4], {"grand": 3}, {k: "grand" for k in range(1, 5)})
+    assert ok and why == "renfort", "le quota par famille ne bloque pas un renfort"
+    # pas de renfort sur les devises
+    eu = [Position(1, "EURUSD", "BUY", 0.1, 1.10, 1.101, 1.104, NOW)]
+    ok, why = b.eligible(opp(symbol="EURUSD", family="grand"), eu, {"grand": 1}, {1: "grand"})
+    assert not ok and "Gros gain" in why
+
+
+def test_risk_engine_allows_five_on_one_instrument_in_active_mode_only():
+    e = RiskEngine()
+    e.active = True
+    four = [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.101, 1.104, NOW) for k in range(4)]   # protégées : risque 0
+    assert checks(risk_eval(e, four))["Protection doublons"]
+    assert not checks(risk_eval(e, four + [four[0]]))["Protection doublons"]
+    e.active = False
+    assert not checks(risk_eval(e, four[:1]))["Protection doublons"]

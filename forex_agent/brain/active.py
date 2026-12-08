@@ -1,6 +1,10 @@
 """Mode actif : plus de positions dans la journée, des mises plus petites, et l'agent sait s'arrêter.
 
   * jusqu'à 3 positions par instrument : un petit, un moyen et un gros gain, toujours dans le même sens ;
+  * renfort sur l'or : un nouveau gros ou moyen gain s'ajoute (jusqu'à 5 positions) quand toutes les positions
+    déjà ouvertes sur l'or ne peuvent plus perdre (stop au-delà du prix d'entrée) : plusieurs positions dans une
+    tendance, sans plus de risque qu'une seule. Mesuré (2023-2025, or + 3 devises, frais et stop à l'entrée à
+    +0,5 R) : meilleur dans les 4 configurations testées (+10 à +39 R sur 2,5 ans), pire journée inchangée ;
   * environ 0,3 % du compte par trade (0,6 x le maximum du Risk Engine), au plus 8 positions :
     le plafond de risque total (2,5 %) ne bouge pas ;
   * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint +1 R ou -2 R
@@ -28,6 +32,9 @@ class ActiveConfig:
     trial_trades: int = 40
     trial_days: float = 21.0
     trial_min_trades: int = 10     # au bout de 3 semaines, on ne juge pas sur moins de 10 trades
+    renfort_symbols: tuple[str, ...] = ("XAUUSD",)        # l'or : là où l'on veut les plus gros gains
+    renfort_families: tuple[str, ...] = ("grand", "moyen")  # les petits gains ne renforcent pas (mesuré perdant)
+    renfort_max: int = 5           # positions au plus sur un instrument renforcé
 
 
 def _aware(x) -> datetime | None:
@@ -112,4 +119,5 @@ class ActiveMode:
                 "since": self.state.get("since"), "verdict": self.state.get("verdict", ""),
                 "progress": self.progress, "day": self.day,
                 "rules": {"per_symbol": c.per_symbol, "risk_frac": c.risk_frac, "day_win_r": c.day_win_r,
+                          "renfort_symbols": list(c.renfort_symbols), "renfort_max": c.renfort_max,
                           "day_loss_r": c.day_loss_r, "trial_trades": c.trial_trades, "trial_days": c.trial_days}}

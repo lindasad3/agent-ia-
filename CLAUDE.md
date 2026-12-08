@@ -49,7 +49,11 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/active.py` — **mode actif** (essai sur le démo voulu par l'utilisateur, `FXA_ACTIVE_MODE`, vrai
   par défaut) : jusqu'à 3 positions par instrument (familles différentes, même sens, jamais sur une position manuelle),
   ~0,3 % par trade (0,6 × le max), au plus 8 positions (limites `active_*` du Risk Engine, plafond 2,5 % inchangé),
-  plus de nouvelle entrée dès que la journée réalisée atteint +1 R ou −2 R. Essai jugé avec des conditions fixées
+  plus de nouvelle entrée dès que la journée réalisée atteint +1 R ou −2 R. **Renfort or** : si toutes les
+  positions or ouvertes sont protégées (SL au-delà de l'entrée), un gros/moyen de plus est permis même si la famille
+  est déjà ouverte (hors quota), jusqu'à 5 sur l'or (`active_max_per_symbol` = 5, devises toujours ≤ 3 via le cerveau),
+  trade marqué `analysis.renfort`. Mesuré (2023-2025, coûts, stop à l'entrée à +0,5 R) : meilleur dans toutes les
+  configurations (+10 à +39 R). Essai jugé avec des conditions fixées
   avant : 40 trades, ou 3 semaines avec ≥ 10 trades ; moyenne < 0 → retour automatique au mode normal (état dans
   la clé `active_mode` de la base, trades marqués `analysis.mode`). Mesuré avant (2023-2025, sans gardien) :
   résultat proche de l'actuel, pire journée −6 R → −4 R ; c'est le démo qui juge.

@@ -24,7 +24,7 @@ class RiskConfig:
     # Mode actif (choisi par l'utilisateur, essai sur le démo) : ces limites remplacent les deux ci-dessus ;
     # la mise par trade descend à ~0,3 % (demandée par le cerveau) et le plafond de risque total ne change pas.
     active_max_open_positions: int = 8
-    active_max_per_symbol: int = 3
+    active_max_per_symbol: int = 5      # 3 familles, et jusqu'à 5 sur l'or en renfort (positions protégées)
     max_total_risk_pct: float = 2.5
     max_currency_exposure_pct: float = 1.5
     min_rr: float = 0.8                 # la famille « petit gain » vise 1 R ; en dessous de 0,8 c'est refusé
