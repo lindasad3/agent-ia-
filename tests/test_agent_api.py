@@ -178,3 +178,36 @@ def test_backup_timer_follows_last_copy_not_restarts(tmp_path):
     r2 = AgentRuntime(broker, Store(f"sqlite:///{tmp_path}/b.db"), PresentBrain([]), symbols=["EURUSD"],
                       backup_dir=str(bdir))
     assert r2._last_backup >= fresh.stat().st_mtime - 1, "copie récente : prochaine sauvegarde 24 h après elle"
+
+
+def test_stop_hit_lesson_applies_in_the_same_cycle(rt):
+    """Journal VPS du 8/12 : stop touché (-10,67) puis rachat 0,2 s plus tard. La perte doit d'abord être
+    enregistrée, puis la discipline (pause 45 min) appliquée, dans le même cycle."""
+    rt.cycle()
+    pos = rt.broker.positions(rt.magic)
+    assert len(pos) == 1
+    orig = rt.broker.closed_deal
+
+    def losing(ticket):
+        d = orig(ticket)
+        if d is not None:
+            d.profit, d.reason = -40.0, "sl"
+        return d
+    rt.broker.closed_deal = losing
+    rt.broker.market.advance(60)          # nouvelle bougie : une nouvelle idée d'achat est prête
+    rt.broker.close(pos[0].ticket)        # le stop est touché chez le broker
+    rt.cycle()
+    assert rt.store.trade_by_ticket(pos[0].ticket)["status"] == "closed"
+    assert not rt.broker.positions(rt.magic), "pas de rachat immédiat après une perte"
+    assert any("discipline" in (o.get("reason") or "") for o in rt.opportunity_board())
+
+
+def test_no_entry_while_a_close_is_not_yet_recorded(rt):
+    rt.cycle()
+    pos = rt.broker.positions(rt.magic)
+    rt.broker.closed_deal = lambda ticket: None   # le broker ne montre pas encore la clôture
+    rt.broker.market.advance(60)
+    rt.broker.close(pos[0].ticket)
+    rt.cycle()
+    assert not rt.broker.positions(rt.magic)
+    assert any("clôture en cours" in (o.get("reason") or "") for o in rt.opportunity_board())

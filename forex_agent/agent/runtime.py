@@ -79,6 +79,7 @@ class AgentRuntime:
         self.discipline = discipline or Discipline()
         self.active = ActiveMode(active_mode, store.get("active_mode"))   # essai du mode actif (brain/active.py)
         self._day_stop_noted = ""
+        self._closing: set[str] = set()   # positions fermées chez le broker, clôture pas encore enregistrée
         self.guardian = guardian or Guardian(broker, store, self.calendar, event=self._event)
         st = store.get("runtime") or {}
         self.auto_trading = st.get("auto_trading", auto_trading)
@@ -247,14 +248,15 @@ class AgentRuntime:
             rs = self.store.get("risk_state") or {}
             day_pnl = 100 * (acct.equity - rs.get("day_start_equity", acct.equity)) / rs.get("day_start_equity", acct.equity) \
                 if rs.get("day_start_equity") else 0.0
-            closed = self.store.trades(status="closed", limit=100, source="agent")
-            self.discipline.rebuild(closed, day_pnl, self.clock())
             open_trades = self.store.trades(status="open")
             positions = {p.ticket: p for p in self.broker.positions(None)}
-            for t in open_trades:
-                if t["ticket"] not in positions:
-                    self._record_close(t)
+            # clôtures d'abord, discipline ensuite : la leçon d'un stop touché s'applique dès ce cycle
+            # (avant, la discipline ne voyait la perte qu'au cycle suivant et l'agent rachetait aussitôt)
+            self._closing = {t["symbol"] for t in open_trades
+                             if t["ticket"] not in positions and not self._record_close(t)}
             open_trades = [t for t in open_trades if t["ticket"] in positions]
+            closed = self.store.trades(status="closed", limit=100, source="agent")
+            self.discipline.rebuild(closed, day_pnl, self.clock())
             self.guardian.manage(open_trades, positions, self.clock(), macro=self.macro,
                                  opposite=self._opposites(self.clock()))
             self.sync_broker()
@@ -433,6 +435,9 @@ class AgentRuntime:
             if acted >= self.brain.cfg.max_new_per_round:
                 o.status_reason = "limite d'entrées par cycle : réévaluée au prochain cycle"
                 continue
+            if o.symbol in self._closing:
+                o.status_reason = "clôture en cours d'enregistrement : décision au prochain cycle"
+                continue
             okd, why = self.discipline.check(o.symbol, o.strategy, now)
             if not okd:
                 o.status, o.status_reason = "bloquée", f"discipline : {why}"
@@ -553,10 +558,11 @@ class AgentRuntime:
             self._event("sécurité", f"Slippage excessif sur {sig.symbol} : {chk.detail}", "warning", notify=True)
         return {"status": "executed", "ticket": res.ticket, "price": res.price, "volume": res.volume}
 
-    def _record_close(self, t: dict) -> None:
+    def _record_close(self, t: dict) -> bool:
+        """True si la clôture est enregistrée ; False si le broker ne la montre pas encore."""
         deal = self.broker.closed_deal(t["ticket"])
         if deal is None:
-            return  # historique pas encore disponible : nouvel essai au prochain cycle
+            return False  # historique pas encore disponible : nouvel essai au prochain cycle
         pnl = deal.profit + deal.commission + deal.swap
         risk_amt = t.get("risk_amount") or 0
         dur = deal.close_time - deal.open_time
@@ -567,6 +573,7 @@ class AgentRuntime:
               "close_reason": deal.reason, "duration": str(dur).split(".")[0]}
         self._event("clôture", f"{t['symbol']} #{t['ticket']} clôturée ({deal.reason}) : {pnl:+.2f}")
         self.telegram.send(fmt.close_msg(t2, self.broker.account().currency, self.simulation))
+        return True
 
     # ---------- synchronisation avec le compte ----------
     def sync_broker(self) -> int:

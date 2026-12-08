@@ -55,7 +55,8 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   résultat proche de l'actuel, pire journée −6 R → −4 R ; c'est le démo qui juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
   2 pertes de suite d'une stratégie → stop jusqu'au lendemain ; clôture manuelle → pause 2 h ;
-  journée à ±1,5 % → tailles ÷2.
+  journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
+  discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.
 - `forex_agent/strategies/library.py` — 5 recettes : trend_pullback, momentum, trend_trail,
   trend_breakout, session_breakout (petits gains). Les 3 cassures refusent une entrée à plus d'1 ATR au-delà du
