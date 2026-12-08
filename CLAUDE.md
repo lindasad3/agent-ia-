@@ -36,7 +36,8 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 ## Architecture (fichiers clés)
 - `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
   NASDAQ ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
-  1 position par instrument, max 2 paris sur une même devise ; les 5 instruments ont la même importance au classement.
+  1 position par instrument (3 en mode actif), max 2 instruments qui parient sur une même devise ; les 5 instruments
+  ont la même importance au classement.
 - `forex_agent/brain/guardian.py` — SL/TP adaptatifs en plein trade, pilotés par le marché ET le gain :
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
@@ -45,6 +46,13 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
 - `forex_agent/brain/market_read.py` — lecture du marché pour une position (bougies clôturées uniquement) :
   pivots confirmés, cassure franche/timide, grosse bougie, volatilité vs entrée, momentum, obstacles S/R.
+- `forex_agent/brain/active.py` — **mode actif** (essai sur le démo voulu par l'utilisateur, `FXA_ACTIVE_MODE`, vrai
+  par défaut) : jusqu'à 3 positions par instrument (familles différentes, même sens, jamais sur une position manuelle),
+  ~0,3 % par trade (0,6 × le max), au plus 8 positions (limites `active_*` du Risk Engine, plafond 2,5 % inchangé),
+  plus de nouvelle entrée dès que la journée réalisée atteint +1 R ou −2 R. Essai jugé avec des conditions fixées
+  avant : 40 trades, ou 3 semaines avec ≥ 10 trades ; moyenne < 0 → retour automatique au mode normal (état dans
+  la clé `active_mode` de la base, trades marqués `analysis.mode`). Mesuré avant (2023-2025, sans gardien) :
+  résultat proche de l'actuel, pire journée −6 R → −4 R ; c'est le démo qui juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
   2 pertes de suite d'une stratégie → stop jusqu'au lendemain ; clôture manuelle → pause 2 h ;
   journée à ±1,5 % → tailles ÷2.

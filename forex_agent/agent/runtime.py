@@ -20,6 +20,7 @@ import pandas as pd
 from ..analysis import macro as macro_mod
 from ..analysis.features import HTF_FOR, build_features
 from ..analysis.orderflow import OrderFlowStore
+from ..brain.active import ActiveMode
 from ..brain.discipline import Discipline
 from ..brain.guardian import Guardian
 from ..brain.present import FAMILIES, FINAL, Opportunity, PresentBrain, in_rollover
@@ -62,7 +63,7 @@ class AgentRuntime:
                  scan_tfs: list[str] | None = None, loop_seconds: float = 20.0, auto_trading: bool = True,
                  magic: int = 770077, sim_minutes_per_cycle: int = 0, backup_dir: str = "backups",
                  backup_every_hours: float = 24.0, trading_allowed: bool = True,
-                 guardian: Guardian | None = None, discipline: Discipline | None = None):
+                 guardian: Guardian | None = None, discipline: Discipline | None = None, active_mode: bool = False):
         self.broker, self.store, self.brain = broker, store, brain
         self.risk = risk or RiskEngine(RiskConfig(**(store.get("risk_config") or {})))
         self.telegram = telegram or TelegramBot(None, [])
@@ -76,6 +77,8 @@ class AgentRuntime:
         self.sim_minutes = sim_minutes_per_cycle
         self.backup_dir, self.backup_every = Path(backup_dir), backup_every_hours * 3600
         self.discipline = discipline or Discipline()
+        self.active = ActiveMode(active_mode, store.get("active_mode"))   # essai du mode actif (brain/active.py)
+        self._day_stop_noted = ""
         self.guardian = guardian or Guardian(broker, store, self.calendar, event=self._event)
         st = store.get("runtime") or {}
         self.auto_trading = st.get("auto_trading", auto_trading)
@@ -158,10 +161,21 @@ class AgentRuntime:
                                   f"{', '.join(self.ignored_symbols)}", "warning")
         for sym in list(getattr(self.broker, "disabled_symbols", []) or []):
             self._trading_disabled(sym, "à la connexion")
+        if self.active.begin(self.clock()):
+            self.store.set("active_mode", self.active.state)
+            c = self.active.cfg
+            self._event("system", f"Mode actif : essai lancé sur le compte démo — jusqu'à {c.per_symbol} positions par "
+                                  f"instrument (un petit, un moyen, un gros gain, même sens), environ "
+                                  f"{self.risk.cfg.risk_per_trade_pct * c.risk_frac:.1f} % du compte par trade, nouvelles "
+                                  f"entrées arrêtées pour la journée à +{c.day_win_r:g} R ou -{c.day_loss_r:g} R. "
+                                  f"Jugé après {c.trial_trades} trades ou {c.trial_days:.0f} jours : retour automatique aux "
+                                  "réglages normaux si la moyenne par trade est négative.", notify=True)
+        self._apply_mode()
+        mode = (f"mode actif ({self.active.state.get('status')})" if self.active.on else "mode normal")
         state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
         self._event("system", f"Agent démarré, version {code_version()} (broker {self.broker.name} "
                               f"{'connecté ✅' if ok else 'NON connecté ❌'}, "
-                              f"auto {'ON' if self.auto_trading else 'OFF'}, présent {'/'.join(self.scan_tfs)}, "
+                              f"auto {'ON' if self.auto_trading else 'OFF'}, {mode}, présent {'/'.join(self.scan_tfs)}, "
                               f"instruments {', '.join(x + (' (lecture seule)' if x in self.no_trade else '') for x in self.symbols)}"
                               f"{state})", notify=True)
         if background:
@@ -312,11 +326,42 @@ class AgentRuntime:
         self._persist()
         self._event("sécurité", f"Nouvelles entrées bloquées : {reason}", "warning", notify=True)
 
+    # ---------- mode actif ----------
+    def _apply_mode(self) -> None:
+        """Le cerveau et le Risk Engine suivent le mode choisi (actif pendant l'essai, ou gardé après)."""
+        on = self.active.on
+        self.brain.active = self.active.cfg if on else None
+        self.risk.active = on
+
+    def _active_mode_check(self, acct, now: datetime) -> str:
+        """Juge l'essai quand ses conditions sont réunies ; renvoie la raison d'arrêt de la journée, sinon ''."""
+        if not self.active.enabled:
+            return ""
+        closed = self.store.trades(status="closed", limit=1000, source="agent")
+        msg = self.active.judge(closed, now)
+        if msg:
+            self.store.set("active_mode", self.active.state)
+            self._event("system", msg, "warning" if not self.active.on else "info", notify=True)
+            self._apply_mode()
+        if not self.active.on:
+            return ""
+        rs = self.store.get("risk_state") or {}
+        unit = (rs.get("day_start_equity") or acct.equity) * self.risk.cfg.risk_per_trade_pct \
+            * self.active.cfg.risk_frac / 100
+        why = self.active.day_stop(closed, now, unit)
+        day = now.date().isoformat()
+        if why and self._day_stop_noted != day:
+            self._day_stop_noted = day
+            self._event("discipline", why[0].upper() + why[1:] + " ; les positions ouvertes restent gérées par le gardien",
+                        notify=True)
+        return why
+
     # ---------- analyse du présent ----------
     def scan(self) -> list[Opportunity]:
         """Nouvelles bougies -> idées ; évaluation au prix actuel ; classement ; discipline ; Risk Engine ; exécution."""
         now = self.clock()
         t0 = time.time()
+        self._apply_mode()
         new = 0
         for sym in self.symbols:
             tfs = set(self.scan_tfs) | {"H1"}  # H1 sert aussi au fondamental simple
@@ -365,11 +410,14 @@ class AgentRuntime:
         blocked = (f"arrêt de sécurité ({self.halt_reason})" if self.halted else "agent en pause" if self.paused
                    else "exécution automatique coupée (/auto on pour reprendre)" if not self.auto_trading
                    else "observation seulement (compte réel non autorisé)" if not self.trading_allowed else "")
+        blocked = self._active_mode_check(acct, now) or blocked
         acted = 0
         positions = list(self.broker.positions(None))
         open_agent = [t for t in self.store.trades(status="open") if (t.get("source") or "agent") == "agent"]
         fam_counts = Counter((t.get("analysis") or {}).get("family", "moyen") for t in open_agent
                              if isinstance(t.get("analysis"), dict))
+        families = {t["ticket"]: t["analysis"]["family"] for t in open_agent
+                    if isinstance(t.get("analysis"), dict) and t["analysis"].get("family")}
         for o in ranked:
             if blocked:
                 o.status, o.status_reason = "bloquée", blocked
@@ -381,7 +429,7 @@ class AgentRuntime:
             if not okd:
                 o.status, o.status_reason = "bloquée", f"discipline : {why}"
                 continue
-            oke, why = self.brain.eligible(o, positions, fam_counts)
+            oke, why = self.brain.eligible(o, positions, fam_counts, families)
             if not oke:
                 o.status, o.status_reason = "bloquée", why
                 continue
@@ -393,6 +441,7 @@ class AgentRuntime:
             if res.get("status") == "executed":
                 o.status, o.status_reason = "exécutée", ""
                 fam_counts[o.family] += 1
+                families[res["ticket"]] = o.family
                 positions = list(self.broker.positions(None))
                 acted += 1
             elif res.get("reasons"):
@@ -484,7 +533,8 @@ class AgentRuntime:
                               risk_amount=risk_amt, risk_pct=100 * risk_amt / acct.equity if acct.equity else 0,
                               mode="auto", broker=self.broker.name,
                               analysis={"explanation": sig.explanation, "reasons": sig.reasons, "score": sig.score,
-                                        "family": (sig.analysis or {}).get("family", "moyen")},
+                                        "family": (sig.analysis or {}).get("family", "moyen"),
+                                        "mode": (sig.analysis or {}).get("mode", "normal")},
                               market_conditions=sig.analysis, trail=sig.trail, events=[])
         self.store.update_signal(sig.id, status="executed", trade_ticket=res.ticket)
         self._event("exécution", f"{sig.symbol} {sig.direction} {res.volume:.2f} lot exécuté @ {res.price} "
@@ -693,6 +743,7 @@ class AgentRuntime:
                 "scan_tfs": self.scan_tfs,
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
+                "active_mode": self.active.summary(),
                 "macro": {"usd": self.macro.usd, "risk": self.macro.risk, "text": self.macro.text},
                 "guardian": self.guardian.snapshot(), "version": code_version(),
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,

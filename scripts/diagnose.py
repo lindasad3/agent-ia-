@@ -21,6 +21,7 @@ for _s in (sys.stdout, sys.stderr):
     except Exception:  # noqa: BLE001
         pass
 
+from forex_agent.brain.active import ActiveMode  # noqa: E402
 from forex_agent.config import Settings  # noqa: E402
 from forex_agent.storage.db import Store  # noqa: E402
 from forex_agent.version import code_version  # noqa: E402
@@ -60,6 +61,18 @@ def main() -> int:
     rs = store.get("risk_state") or {}
     p(f"   équité début de jour {rs.get('day_start_equity')} · semaine {rs.get('week_start_equity')} · "
       f"plus haut {rs.get('peak_equity')}")
+    am = ActiveMode(st.active_mode, store.get("active_mode"))
+    if not am.state:
+        p(f"   mode actif : {'pas encore lancé (redémarre l’agent)' if st.active_mode else 'désactivé (FXA_ACTIVE_MODE=false)'}")
+    else:
+        m = am.measure(store.trades(status="closed", limit=2000, source="agent"), now)
+        c = am.cfg
+        p(f"   mode actif : {am.state.get('status')} depuis le {am.state.get('since', '')[:10]} · "
+          f"{m['n']}/{c.trial_trades} trades · jour {m['days']:.0f}/{c.trial_days:.0f} · "
+          + (f"moyenne {m['mean_r']:+.2f} R par trade · " if m["mean_r"] is not None else "")
+          + f"net {m['net']:+.2f}" + ("" if st.active_mode else "  (désactivé par FXA_ACTIVE_MODE=false)"))
+        if am.state.get("verdict"):
+            p(f"   verdict de l'essai : {am.state['verdict']}")
 
     evs = [e for e in store.events(2000) if e["ts"] and datetime.fromisoformat(e["ts"]) >= since]
     p(f"\n2) Journal des décisions ({a.days:.0f} j) :")

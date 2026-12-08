@@ -112,12 +112,20 @@ async function pageJournal() {
   const discBits = [...Object.entries(disc.cooldowns || {}).map(([s, c]) => `${s} : ${esc(c.reason)}`),
                     ...Object.entries(disc.stopped_strategies || {}).map(([s, r]) => `${s} : ${esc(r)}`),
                     disc.day_note ? esc(disc.day_note) : null].filter(Boolean);
+  const am = d.active_mode || {}, pr = am.progress || {}, ru = am.rules || {}, day = am.day || {};
+  const amText = !am.enabled ? "" : am.status === "arrêté" ? `Arrêté : ${esc(am.verdict || "")}`
+    : `${am.status === "essai" ? `Essai : ${pr.n || 0}/${ru.trial_trades || 40} trades · jour ${num(pr.days || 0, 0)}/${num(ru.trial_days || 21, 0)}`
+       : "Gardé après l'essai"}${pr.mean_r != null ? ` · moyenne ${signed(pr.mean_r, 2)} R` : ""}
+       ${day.date ? ` · aujourd'hui ${signed(day.r, 1)} R (arrêt des entrées à +${ru.day_win_r} / −${ru.day_loss_r} R)` : ""}
+       <div class="muted">Jusqu'à ${ru.per_symbol} positions par instrument (petit, moyen, gros, même sens), mises plus petites.
+       Retour automatique aux réglages normaux si la moyenne est négative après ${ru.trial_trades} trades ou ${num(ru.trial_days, 0)} jours.</div>`;
   return `
   <h1>Décisions de l'agent</h1>
   <div class="card"><h2>Ce qu'il surveille en ce moment</h2>
     <p class="muted">Fondamental : ${esc((d.macro || {}).text || "-")}</p>
     <div class="table-wrap"><table><tr><th>Instrument</th><th>Sens</th><th>Famille</th><th>Stratégie</th><th>Score</th><th>État</th><th>Pourquoi</th></tr>
     ${wRows || '<tr><td colspan="7" class="empty">Rien en surveillance : il attend une nouvelle bougie</td></tr>'}</table></div></div>
+  ${amText ? `<div class="card" style="margin-top:14px"><h2>Mode actif</h2><div class="expl">${amText}</div></div>` : ""}
   ${discBits.length ? `<div class="card" style="margin-top:14px"><h2>Discipline en cours</h2>${discBits.map((b) => `<div class="expl">• ${b}</div>`).join("")}</div>` : ""}
   <div class="card" style="margin-top:14px"><h2>Journal (une ligne par décision)</h2>
     <div class="feed" style="max-height:520px">${(d.decisions || []).map((e) =>

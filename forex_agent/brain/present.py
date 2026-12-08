@@ -7,6 +7,7 @@ Chaque idée est classée dans une famille d'intention :
   * grand  — gros gains (objectif 3 R puis stop suiveur) : cassures de tendance.
 Puis le présent tranche : frais, spread, prix déjà parti, fenêtre horaire, fondamental simple (dollar, humeur),
 discipline (leçon du dernier trade), une position par instrument, pas d'empilement de devise.
+Mode actif (brain/active.py) : jusqu'à 3 positions par instrument (familles différentes, même sens), mises plus petites.
 Le Risk Engine, indépendant, garde le dernier mot.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 
 from ..analysis.macro import MacroView
+from .active import ActiveConfig
 from ..models import Candidate, Signal
 from ..strategies.base import FeatureView, Strategy
 from ..symbols import SymbolSpec, fx_market_open
@@ -125,6 +127,7 @@ class PresentBrain:
     def __init__(self, strategies: list[Strategy], cfg: PresentConfig | None = None):
         self.strategies = [s for s in strategies if s.enabled]
         self.cfg = cfg or PresentConfig()
+        self.active: ActiveConfig | None = None   # réglages du mode actif quand il est en marche (posé par la boucle)
 
     # ---------- détection (à chaque bougie clôturée) ----------
     def detect(self, symbol: str, tf: str, F: FeatureView, i: int, now: datetime) -> list[Opportunity]:
@@ -225,13 +228,27 @@ class PresentBrain:
             o.rank = k
         return ready
 
-    # ---------- règles d'organisation (1 par instrument, pas d'empilement) ----------
-    def eligible(self, o: Opportunity, positions: list, open_families: dict[str, int]) -> tuple[bool, str]:
-        cfg = self.cfg
-        if any(p.symbol == o.symbol for p in positions):
+    # ---------- règles d'organisation (1 par instrument, ou 3 en mode actif ; pas d'empilement) ----------
+    def eligible(self, o: Opportunity, positions: list, open_families: dict[str, int],
+                 families: dict[int, str] | None = None) -> tuple[bool, str]:
+        """`families` : famille de chaque position de l'agent (ticket -> petit/moyen/grand)."""
+        cfg, act = self.cfg, self.active
+        same = [p for p in positions if p.symbol == o.symbol]
+        if same and act is None:
             return False, "déjà une position sur cet instrument (une seule à la fois)"
-        if open_families.get(o.family, 0) >= FAMILIES[o.family]["quota"]:
-            return False, f"quota de la famille « {FAMILIES[o.family]['label']} » atteint ({FAMILIES[o.family]['quota']})"
+        if same:
+            if any(p.direction != o.direction for p in same):
+                return False, "position en sens inverse déjà ouverte sur cet instrument"
+            fams = [(families or {}).get(p.ticket) for p in same]
+            if None in fams:
+                return False, "position sans famille (manuelle ou ancienne) sur cet instrument : on n'empile pas dessus"
+            if o.family in fams:
+                return False, f"déjà un « {FAMILIES[o.family]['label']} » sur cet instrument"
+            if len(same) >= act.per_symbol:
+                return False, f"déjà {len(same)} positions sur cet instrument (max {act.per_symbol})"
+        quota = act.quota if act else FAMILIES[o.family]["quota"]
+        if open_families.get(o.family, 0) >= quota:
+            return False, f"quota de la famille « {FAMILIES[o.family]['label']} » atteint ({quota})"
         bets = self._currency_bets(positions)
         sgn = 1 if o.direction == "BUY" else -1
         from ..symbols import get_spec
@@ -239,32 +256,36 @@ class PresentBrain:
         for ccy, s in ((sp.base, sgn), (sp.quote, -sgn)):
             if len(ccy) != 3 or ccy in ("NAS",):
                 continue
-            same = bets.get((ccy, s), 0)
-            if same >= cfg.max_same_currency:
-                return False, f"déjà {same} position(s) qui parient sur {ccy} dans le même sens"
+            syms = bets.get((ccy, s), set())
+            if o.symbol not in syms and len(syms) >= cfg.max_same_currency:
+                return False, f"déjà {len(syms)} instrument(s) qui parient sur {ccy} dans le même sens"
         return True, ""
 
     @staticmethod
-    def _currency_bets(positions: list) -> dict[tuple[str, int], int]:
+    def _currency_bets(positions: list) -> dict[tuple[str, int], set[str]]:
+        """Instruments qui parient sur chaque devise (plusieurs positions sur un même instrument = un seul pari)."""
         from ..symbols import get_spec
-        bets: dict[tuple[str, int], int] = {}
+        bets: dict[tuple[str, int], set[str]] = {}
         for p in positions:
             sp = get_spec(p.symbol)
             s = 1 if p.direction == "BUY" else -1
             for ccy, sg in ((sp.base, s), (sp.quote, -s)):
                 if len(ccy) == 3 and ccy != "NAS":
-                    bets[(ccy, sg)] = bets.get((ccy, sg), 0) + 1
+                    bets.setdefault((ccy, sg), set()).add(p.symbol)
         return bets
 
     # ---------- signal ----------
     def to_signal(self, o: Opportunity, size_mult: float, macro: MacroView, now: datetime) -> Signal:
         fam = FAMILIES[o.family]
-        frac = max(0.15, min(1.0, fam["risk_frac"] * size_mult))
+        mode = "actif" if self.active else "normal"
+        base = self.active.risk_frac if self.active else fam["risk_frac"]
+        frac = max(0.15, min(1.0, base * size_mult))
         expl = (f"{fam['label']} ({o.strategy} {o.tf}) : {' ; '.join(o.reasons[:3])}. "
                 f"Fondamental : {macro.text} (inclinaison {o.tilt:+.1f}). "
-                f"Objectif {o.rr:.1f} R, frais {o.cost_r:.0%} du risque, taille {frac:.0%} du risque max.")
+                f"Objectif {o.rr:.1f} R, frais {o.cost_r:.0%} du risque, taille {frac:.0%} du risque max"
+                + (" (mode actif)." if self.active else "."))
         sig = Signal(o.symbol, o.tf, o.direction, o.strategy, o.entry, o.sl, o.tp, o.score, 0.0, o.rr, 0.0,
-                     o.regime, o.reasons, expl, analysis={"present": o.to_dict(), "family": o.family,
+                     o.regime, o.reasons, expl, analysis={"present": o.to_dict(), "family": o.family, "mode": mode,
                                                           "macro": {"usd": macro.usd, "risk": macro.risk}},
                      valid_minutes=max(10, int(TF_MINUTES.get(o.tf, 60))))
         sig.trail = o.trail

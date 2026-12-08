@@ -77,6 +77,7 @@ def main() -> int:
     tr = tr[tr["open_time"] >= since]
     tr["family"] = tr["analysis"].map(lambda x: x.get("family") if isinstance(x, dict) else None)
     tr["version"] = tr["family"].map(lambda f: "agent épuré" if isinstance(f, str) and f else "ancienne version")
+    tr["mode"] = tr["analysis"].map(lambda x: (x.get("mode") or "normal") if isinstance(x, dict) else "normal")
     closed_all = tr[(tr["status"] == "closed") & tr["pnl"].notna()].copy()
     opened = tr[tr["status"] == "open"]
     p(f"Période : {tr['open_time'].min():%d/%m %H:%M} → maintenant · {len(closed_all)} trades clôturés, {len(opened)} ouverts")
@@ -103,6 +104,7 @@ def main() -> int:
         p(f"   frais : commissions {closed['commission'].fillna(0).sum():+.2f} · swaps {closed['swap'].fillna(0).sum():+.2f}"
           + (f" · coût moyen à l'entrée {cost.mean():.0%} du risque" if len(cost) else ""))
         if not a.all:
+            table(closed, "mode", "Par mode (actif : 3 positions par instrument, 0,3 % · normal : 1 par instrument)")
             table(closed, "family", "Par famille (petit 1 R · moyen 2 R · grand 3 R + suiveur)")
         table(closed, "timeframe", "Par unité de temps")
         table(closed, "symbol", "Par instrument")

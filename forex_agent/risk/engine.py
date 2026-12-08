@@ -20,6 +20,11 @@ class RiskConfig:
     max_weekly_loss_pct: float = 6.0
     max_drawdown_pct: float = 10.0
     max_open_positions: int = 5         # au plus une par instrument (5 instruments)
+    max_per_symbol: int = 1             # positions dans le même sens sur un instrument
+    # Mode actif (choisi par l'utilisateur, essai sur le démo) : ces limites remplacent les deux ci-dessus ;
+    # la mise par trade descend à ~0,3 % (demandée par le cerveau) et le plafond de risque total ne change pas.
+    active_max_open_positions: int = 8
+    active_max_per_symbol: int = 3
     max_total_risk_pct: float = 2.5
     max_currency_exposure_pct: float = 1.5
     min_rr: float = 0.8                 # la famille « petit gain » vise 1 R ; en dessous de 0,8 c'est refusé
@@ -62,6 +67,7 @@ ValueFn = Callable[[SymbolSpec, float], float]
 class RiskEngine:
     def __init__(self, config: RiskConfig | None = None):
         self.cfg = config or RiskConfig()
+        self.active = False   # mode actif en marche : limites « active_* » (posé par la boucle, jamais par le cerveau)
 
     def position_risk(self, pos: Position, value_fn: ValueFn) -> float:
         spec = get_spec(pos.symbol)
@@ -89,18 +95,23 @@ class RiskEngine:
         add("Perte hebdomadaire", dd_week < cfg.max_weekly_loss_pct, f"{dd_week:.2f}% / max {cfg.max_weekly_loss_pct}%")
         dd = 100 * (state.peak_equity - eq) / state.peak_equity if state.peak_equity else 0
         add("Drawdown maximal", dd < cfg.max_drawdown_pct, f"{dd:.2f}% / max {cfg.max_drawdown_pct}%")
-        add("Positions simultanées", len(positions) < cfg.max_open_positions,
-            f"{len(positions)} ouvertes / max {cfg.max_open_positions}")
+        max_open = cfg.active_max_open_positions if self.active else cfg.max_open_positions
+        per_symbol = cfg.active_max_per_symbol if self.active else cfg.max_per_symbol
+        add("Positions simultanées", len(positions) < max_open, f"{len(positions)} ouvertes / max {max_open}")
         add("Score minimal", sig.score >= cfg.min_score, f"{sig.score:.0f} / min {cfg.min_score:.0f}")
         add("Calendrier économique", news_block is None, news_block or "aucune annonce majeure proche")
 
-        # Doublons : même symbole + même sens déjà ouvert, ou signal identique récent
-        dup_pos = [p for p in positions if p.symbol == sig.symbol and p.direction == sig.direction]
+        # Doublons : trop de positions dans le même sens sur ce symbole (1, ou 3 en mode actif), ou signal identique
+        # récent (même symbole et même sens ; en mode actif, en plus même stratégie et même unité de temps)
+        same_dir = [p for p in positions if p.symbol == sig.symbol and p.direction == sig.direction]
+        dup_pos = len(same_dir) >= per_symbol
         cutoff = now - timedelta(minutes=cfg.duplicate_window_min)
         dup_sig = [s for s in (recent or []) if s.id != sig.id and s.symbol == sig.symbol and s.direction == sig.direction
+                   and (per_symbol <= 1 or (s.strategy == sig.strategy and s.timeframe == sig.timeframe))
                    and s.created_at >= cutoff and s.status in ("executed", "approved", "pending")]
         add("Protection doublons", not dup_pos and not dup_sig,
-            "position identique déjà ouverte" if dup_pos else "signal identique récent" if dup_sig else "aucun doublon")
+            (f"{len(same_dir)} position(s) dans le même sens déjà ouverte(s) (max {per_symbol})" if dup_pos
+             else "signal identique récent" if dup_sig else "aucun doublon"))
 
         # Géométrie des niveaux (recalculée à partir du prix réel)
         entry = tick.ask if sig.direction == "BUY" else tick.bid

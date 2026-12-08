@@ -96,7 +96,7 @@ def build(st: Settings | None = None):
                       scan_tfs=st.scan_timeframes, loop_seconds=st.loop_seconds, auto_trading=st.auto_trading,
                       magic=st.magic, sim_minutes_per_cycle=st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0,
                       backup_dir=st.backup_dir, backup_every_hours=st.backup_every_hours,
-                      trading_allowed=trading_allowed)
+                      trading_allowed=trading_allowed, active_mode=st.active_mode)
     rt.quantower_map = st.quantower_symbol_map
     rt.ignored_symbols = ignored
     app = create_app(rt, auth, _secret(st.quantower_token))

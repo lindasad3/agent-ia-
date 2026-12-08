@@ -37,6 +37,9 @@ class Settings(BaseSettings):
 
     # Exécution automatique (modifiable à chaud : /auto on|off)
     auto_trading: bool = True
+    # Mode actif (essai sur le démo, brain/active.py) : 3 positions par instrument, ~0,3 % par trade,
+    # arrêt de la journée à +1 R / -2 R ; retour automatique aux réglages normaux si l'essai est négatif
+    active_mode: bool = True
 
     # Telegram
     telegram_token: SecretStr | None = None

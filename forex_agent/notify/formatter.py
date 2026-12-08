@@ -104,8 +104,24 @@ def status_msg(s: dict) -> str:
         f"Résultat du jour : {s.get('pnl_today', 0):+.2f} · de la semaine : {s.get('pnl_week', 0):+.2f} "
         f"· Positions : {s.get('open_positions', 0)}",
         f"Fondamental : {macro}" if macro else "",
+        active_line(s.get("active_mode") or {}),
         f"Dernier cycle : {s.get('last_cycle') or '-'} · Version : {s.get('version') or '-'}",
     ])
+
+
+def active_line(m: dict) -> str:
+    """Où en est l'essai du mode actif (trades, moyenne, jours) et la journée en R."""
+    if not m.get("enabled"):
+        return ""
+    st, pr, day, ru = m.get("status"), m.get("progress") or {}, m.get("day") or {}, m.get("rules") or {}
+    if st == "arrêté":
+        return f"Mode actif : arrêté ({m.get('verdict', '')})"
+    mean = pr.get("mean_r")
+    head = ("Mode actif (essai) : " + f"{pr.get('n', 0)}/{ru.get('trial_trades', 40)} trades · jour "
+            f"{pr.get('days', 0):.0f}/{ru.get('trial_days', 21):.0f}" if st == "essai" else "Mode actif (gardé)")
+    return (head + (f" · moyenne {mean:+.2f} R" if mean is not None else "")
+            + (f" · aujourd'hui {day.get('r', 0):+.1f} R (arrêt à +{ru.get('day_win_r', 1):g} / "
+               f"-{ru.get('day_loss_r', 2):g} R)" if day else ""))
 
 
 def positions_msg(pos: list, currency: str) -> str:
