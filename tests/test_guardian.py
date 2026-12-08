@@ -70,6 +70,20 @@ def test_breakeven_at_half_r(tmp_path):
     assert b.modified and b.modified[0][1] == pytest.approx(1.1001, abs=1e-4), "SL au prix d'entrée dès +0,5 R"
 
 
+def test_telegram_message_when_the_position_can_no_longer_lose(tmp_path):
+    g, b, store = mk(tmp_path, 1.1011)  # +0,55 R : stop au prix d'entrée
+    sent = []
+    g.event = lambda cat, msg, level="info", data=None, notify=False: sent.append((msg, notify))
+    t = trade(store)
+    g.manage([t], pos(t), TUE_10)
+    locked = [m for m, n in sent if n and m.startswith("🔒")]
+    assert len(locked) == 1 and "ne peut plus perdre" in locked[0] and "au-dessus du prix d'entrée" in locked[0]
+    sent.clear()
+    b.price = 1.1030   # +1,5 R : le stop monte encore, mais il était déjà protégé -> pas de 2e message
+    g.manage([t], pos(t, sl=b.modified[-1][1]), TUE_10)
+    assert not [m for m, n in sent if m.startswith("🔒")]
+
+
 def test_ratchet_keeps_half_of_peak_and_never_goes_down(tmp_path):
     g, b, store = mk(tmp_path, 1.1030)  # +1,5 R
     t = trade(store)

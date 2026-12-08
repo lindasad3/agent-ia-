@@ -279,6 +279,14 @@ class Guardian:
                         self.store.add_trade_event(t["ticket"], f"{what} -> SL {res.sl}")
                         self.event("gestion", f"{p.symbol} #{t['ticket']} {what} -> SL {res.sl} "
                                               f"(gain actuel {prog:+.1f} R, au mieux {peak:.1f} R)", notify=loud)
+                        new_r = r_of(float(res.sl or new_sl))
+                        if cur_sl_r < 0 <= new_r:   # le stop vient de passer le prix d'entrée : on prévient
+                            from ..notify.formatter import _p, dist
+                            self.event("gestion", f"🔒 {p.symbol} {p.direction} #{t['ticket']} protégée : stop à "
+                                                  f"{_p(p.symbol, res.sl or new_sl)}, {'au-dessus' if sgn > 0 else 'au-dessous'} "
+                                                  f"du prix d'entrée {_p(p.symbol, p.entry_price)} "
+                                                  f"(+{dist(p.symbol, new_r * r0)} gardés). "
+                                                  "Elle ne peut plus perdre.", notify=True)
                         changed = True
                     else:
                         st["sl_refused"] = new_sl

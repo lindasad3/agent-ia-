@@ -52,7 +52,7 @@ clôturée et adapte le stop (SL) et l'objectif (TP) en plein trade.
 * le **fondamental** (dollar, humeur) se retourne contre la position → protection dès +0,3 R ;
 * le cerveau détecte un **signal inverse** → gain encaissé, ou risque restant divisé par deux.
 
-**Ce que fait le gain :** à +0,5 R le trade ne peut plus perdre ; ensuite le stop garde au moins 50 % du meilleur
+**Ce que fait le gain :** à +0,5 R le trade ne peut plus perdre (message Telegram « 🔒 protégée ») ; ensuite le stop garde au moins 50 % du meilleur
 gain ; si le gain s'essouffle, l'agent encaisse.
 
 **L'horloge :** petits gains clôturés en fin de session ; petits et moyens jamais gardés le week-end ; grosse

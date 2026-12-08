@@ -42,7 +42,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
   TP repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle ; stagnation → risque ÷2 puis
-  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte ; garde ≥ 50 % du sommet ;
+  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ; garde ≥ 50 % du sommet ;
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
 - `forex_agent/brain/market_read.py` — lecture du marché pour une position (bougies clôturées uniquement) :
   pivots confirmés, cassure franche/timide, grosse bougie, volatilité vs entrée, momentum, obstacles S/R.
