@@ -229,31 +229,14 @@ class PresentBrain:
         return ready
 
     # ---------- règles d'organisation (1 par instrument, ou 3 en mode actif ; pas d'empilement) ----------
-    def eligible(self, o: Opportunity, positions: list, open_families: dict[str, int],
-                 families: dict[int, str] | None = None) -> tuple[bool, str]:
-        """`families` : famille de chaque position de l'agent (ticket -> petit/moyen/grand)."""
+    def eligible(self, o: Opportunity, positions: list, open_families: dict[str, int]) -> tuple[bool, str]:
+        """Plusieurs positions à la fois, mais chacune sur un instrument différent : jamais deux fois le même
+        (choix de l'utilisateur, dans les deux modes ; une position manuelle compte aussi)."""
         cfg, act = self.cfg, self.active
-        same = [p for p in positions if p.symbol == o.symbol]
-        if same and act is None:
-            return False, "déjà une position sur cet instrument (une seule à la fois)"
-        renfort = False
-        if same:
-            if any(p.direction != o.direction for p in same):
-                return False, "position en sens inverse déjà ouverte sur cet instrument"
-            fams = [(families or {}).get(p.ticket) for p in same]
-            if None in fams:
-                return False, "position sans famille (manuelle ou ancienne) sur cet instrument : on n'empile pas dessus"
-            # renfort (or) : la tendance continue et tout ce qui est ouvert ne peut plus perdre -> on ajoute
-            renfort = (o.symbol in act.renfort_symbols and o.family in act.renfort_families
-                       and all(self._protected(p) for p in same))
-            if o.family in fams and not renfort:
-                return False, f"déjà un « {FAMILIES[o.family]['label']} » sur cet instrument"
-            cap = act.renfort_max if o.symbol in act.renfort_symbols else act.per_symbol
-            if len(same) >= cap:
-                return False, f"déjà {len(same)} positions sur cet instrument (max {cap})"
-            renfort = renfort and o.family in fams
+        if any(p.symbol == o.symbol for p in positions):
+            return False, "déjà une position sur cet instrument (jamais deux à la fois)"
         quota = act.quota if act else FAMILIES[o.family]["quota"]
-        if not renfort and open_families.get(o.family, 0) >= quota:
+        if open_families.get(o.family, 0) >= quota:
             return False, f"quota de la famille « {FAMILIES[o.family]['label']} » atteint ({quota})"
         bets = self._currency_bets(positions)
         sgn = 1 if o.direction == "BUY" else -1
@@ -265,18 +248,11 @@ class PresentBrain:
             syms = bets.get((ccy, s), set())
             if o.symbol not in syms and len(syms) >= cfg.max_same_currency:
                 return False, f"déjà {len(syms)} instrument(s) qui parient sur {ccy} dans le même sens"
-        return True, ("renfort" if renfort else "")
-
-    @staticmethod
-    def _protected(p) -> bool:
-        """La position ne peut plus perdre : son stop est au-delà du prix d'entrée."""
-        if not p.sl:
-            return False
-        return p.sl >= p.entry_price if p.direction == "BUY" else p.sl <= p.entry_price
+        return True, ""
 
     @staticmethod
     def _currency_bets(positions: list) -> dict[tuple[str, int], set[str]]:
-        """Instruments qui parient sur chaque devise (plusieurs positions sur un même instrument = un seul pari)."""
+        """Instruments qui parient sur chaque devise."""
         from ..symbols import get_spec
         bets: dict[tuple[str, int], set[str]] = {}
         for p in positions:

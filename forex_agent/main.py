@@ -91,7 +91,7 @@ def build(st: Settings | None = None):
                                        or ("M15", "H1", "H4")))
     tg = TelegramBot(_secret(st.telegram_token), st.telegram_chat_ids, _secret(st.telegram_pin))
     cal = EconomicCalendar(st.calendar_url if st.calendar_enabled else None, st.news_block_minutes)
-    risk = RiskEngine(RiskConfig(**(store.get("risk_config") or {})))
+    risk = RiskEngine(RiskConfig.from_dict(store.get("risk_config")))
     rt = AgentRuntime(broker, store, brain, risk, tg, OrderFlowStore(), cal, st.symbols,
                       scan_tfs=st.scan_timeframes, loop_seconds=st.loop_seconds, auto_trading=st.auto_trading,
                       magic=st.magic, sim_minutes_per_cycle=st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0,

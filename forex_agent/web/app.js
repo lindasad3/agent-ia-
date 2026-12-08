@@ -117,7 +117,7 @@ async function pageJournal() {
     : `${am.status === "essai" ? `Essai : ${pr.n || 0}/${ru.trial_trades || 40} trades · jour ${num(pr.days || 0, 0)}/${num(ru.trial_days || 21, 0)}`
        : "Gardé après l'essai"}${pr.mean_r != null ? ` · moyenne ${signed(pr.mean_r, 2)} R` : ""}
        ${day.date ? ` · aujourd'hui ${signed(day.r, 1)} R (arrêt des entrées à +${ru.day_win_r} / −${ru.day_loss_r} R)` : ""}
-       <div class="muted">Jusqu'à ${ru.per_symbol} positions par instrument (petit, moyen, gros, même sens), mises plus petites.
+       <div class="muted">Plusieurs positions à la fois, chacune sur un instrument différent (jamais deux fois le même), mises plus petites.
        Retour automatique aux réglages normaux si la moyenne est négative après ${ru.trial_trades} trades ou ${num(ru.trial_days, 0)} jours.</div>`;
   return `
   <h1>Décisions de l'agent</h1>

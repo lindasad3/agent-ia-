@@ -104,7 +104,7 @@ def main() -> int:
         p(f"   frais : commissions {closed['commission'].fillna(0).sum():+.2f} · swaps {closed['swap'].fillna(0).sum():+.2f}"
           + (f" · coût moyen à l'entrée {cost.mean():.0%} du risque" if len(cost) else ""))
         if not a.all:
-            table(closed, "mode", "Par mode (actif : 3 positions par instrument, 0,3 % · normal : 1 par instrument)")
+            table(closed, "mode", "Par mode (actif : 0,3 % par trade, quotas 3 · normal : 0,5 %)")
             table(closed, "family", "Par famille (petit 1 R · moyen 2 R · grand 3 R + suiveur)")
         table(closed, "timeframe", "Par unité de temps")
         table(closed, "symbol", "Par instrument")

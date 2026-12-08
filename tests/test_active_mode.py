@@ -1,5 +1,5 @@
-"""Mode actif : 3 positions par instrument (familles différentes, même sens), ~0,3 % par trade, arrêt de la journée
-à +1 R / -2 R, essai jugé avec des conditions fixées à l'avance (retour automatique si la moyenne est négative)."""
+"""Mode actif : plusieurs positions à la fois mais jamais deux sur un même instrument, ~0,3 % par trade, arrêt de la
+journée à +1 R / -2 R, essai jugé avec des conditions fixées à l'avance (retour automatique si la moyenne est négative)."""
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -11,7 +11,7 @@ from forex_agent.brain.active import ActiveConfig, ActiveMode
 from forex_agent.brain.present import PresentBrain, PresentConfig
 from forex_agent.execution.paper import PaperBroker, ReplayMarket
 from forex_agent.models import AccountInfo, Position, Signal, Tick
-from forex_agent.risk.engine import RiskEngine, RiskState
+from forex_agent.risk.engine import RiskConfig, RiskEngine, RiskState
 from forex_agent.storage.db import Store
 from forex_agent.symbols import value_per_price_unit
 from tests.conftest import make_m1
@@ -37,37 +37,24 @@ def gold_opp(family, direction="BUY"):
 
 
 # ---------- cerveau ----------
-def test_active_mode_stacks_families_on_one_instrument_same_direction_only():
-    b = active_brain()
-    pos, fams = [gold(1)], {1: "petit"}
-    ok, _ = b.eligible(gold_opp("moyen"), pos, {"petit": 1}, fams)
-    assert ok, "un moyen s'ajoute au petit sur l'or, dans le même sens"
-    ok, why = b.eligible(gold_opp("petit"), pos, {"petit": 1}, fams)
-    assert not ok and "Petit gain" in why
-    ok, why = b.eligible(gold_opp("moyen", "SELL"), pos, {"petit": 1}, fams)
-    assert not ok and "sens inverse" in why
-    ok, why = b.eligible(gold_opp("moyen"), pos, {}, {})   # position manuelle (sans famille)
-    assert not ok and "manuelle" in why
-    eu = [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.098, 1.104, NOW) for k in (1, 2, 3)]
-    ok, why = b.eligible(opp(symbol="EURUSD", family="moyen"), eu, {}, {1: "petit", 2: "grand", 3: "autre"})
-    assert not ok and "max 3" in why, "devises : 3 positions au plus (l'or va jusqu'à 5 en renfort)"
-    # mode normal : toujours une seule position par instrument
-    ok, why = PresentBrain([], PresentConfig()).eligible(gold_opp("moyen"), pos, {"petit": 1}, fams)
-    assert not ok and "une seule" in why
+def test_never_two_positions_on_one_instrument_in_either_mode():
+    for b in (active_brain(), PresentBrain([], PresentConfig())):
+        for p in (gold(1), gold(1, "SELL")):
+            ok, why = b.eligible(gold_opp("grand"), [p], {"petit": 1})
+            assert not ok and "jamais deux" in why, "or déjà en position : pas de 2e position sur l'or"
+        ok, _ = b.eligible(opp(symbol="EURJPY", entry=160.0, sl=159.5, tp=161.0), [gold(1)], {"petit": 1})
+        assert ok, "un autre instrument peut s'ouvrir en même temps"
 
 
-def test_active_mode_quota_and_currency_bets_count_instruments_not_positions():
+def test_active_mode_quota_and_currency_bets():
     b = active_brain()
-    ok, why = b.eligible(gold_opp("moyen"), [], {"moyen": 3}, {})
+    ok, why = b.eligible(gold_opp("moyen"), [], {"moyen": 3})
     assert not ok and "quota" in why
-    ok, _ = b.eligible(gold_opp("moyen"), [], {"moyen": 2}, {})
+    ok, _ = b.eligible(gold_opp("moyen"), [], {"moyen": 2})
     assert ok, "quota de 3 par famille en mode actif"
-    # or BUY (2 positions) + EURUSD BUY : 2 instruments contre le dollar
-    pos = [gold(1), gold(2), Position(3, "EURUSD", "BUY", 0.2, 1.10, 1.098, 1.104, NOW)]
-    fams = {1: "petit", 2: "moyen", 3: "moyen"}
-    ok, _ = b.eligible(gold_opp("grand"), pos, {}, fams)
-    assert ok, "un 3e gain sur l'or n'est pas un nouveau pari contre le dollar"
-    ok, why = b.eligible(opp(symbol="USDCHF", direction="SELL", entry=0.88, sl=0.882, tp=0.876), pos, {}, fams)
+    # or BUY + EURUSD BUY : déjà 2 instruments contre le dollar
+    pos = [gold(1), Position(3, "EURUSD", "BUY", 0.2, 1.10, 1.098, 1.104, NOW)]
+    ok, why = b.eligible(opp(symbol="USDCHF", direction="SELL", entry=0.88, sl=0.882, tp=0.876), pos, {})
     assert not ok and "USD" in why
 
 
@@ -99,28 +86,36 @@ def checks(rd):
     return {c.name: c.ok for c in rd.checks}
 
 
-def test_risk_engine_limits_follow_the_mode():
-    one = [Position(1, "EURUSD", "BUY", 0.1, 1.10, 1.098, 1.104, NOW)]
+def test_risk_engine_never_allows_two_positions_on_one_instrument():
     e = RiskEngine()
-    assert not checks(risk_eval(e, one))["Protection doublons"], "mode normal : une seule position par instrument"
-    e.active = True
-    rd = risk_eval(e, one)
+    rd = risk_eval(e, [])
     assert rd.approved, rd.rejections
-    assert rd.risk_pct == pytest.approx(0.3, abs=0.03), "environ 0,3 % du compte par trade"
-    five = one + [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.101, 1.104, NOW) for k in (2, 3, 4, 5)]
-    assert not checks(risk_eval(e, five))["Protection doublons"], "au plus 5 dans le même sens (renfort or)"
-    eight = [Position(k, "GBPUSD", "BUY", 0.01, 1.27, 1.269, 1.272, NOW) for k in range(8)]
-    assert not checks(risk_eval(e, eight))["Positions simultanées"], "au plus 8 positions en mode actif"
-    # un signal identique récent (même stratégie, même unité de temps) reste un doublon ; une autre famille passe
+    assert rd.risk_pct == pytest.approx(0.3, abs=0.03), "mise du mode actif : environ 0,3 % du compte"
+    for d in ("BUY", "SELL"):
+        one = [Position(1, "EURUSD", d, 0.1, 1.10, 1.098 if d == "BUY" else 1.102, 1.104 if d == "BUY" else 1.096, NOW)]
+        assert not checks(risk_eval(e, one))["Protection doublons"], "une position sur l'instrument suffit à refuser"
+    five = [Position(1, "GBPUSD", "BUY", 0.01, 1.27, 1.269, 1.272, NOW),
+            Position(2, "AUDUSD", "BUY", 0.01, 0.66, 0.659, 0.662, NOW),
+            Position(3, "NZDUSD", "BUY", 0.01, 0.60, 0.599, 0.602, NOW),
+            Position(4, "XAUUSD", "BUY", 0.01, 2900, 2890, 2920, NOW),
+            Position(5, "USDJPY", "SELL", 0.01, 150.0, 150.2, 149.6, NOW)]
+    assert not checks(risk_eval(e, five))["Positions simultanées"], "au plus 5 positions (une par instrument)"
     prev = Signal("EURUSD", "H1", "BUY", "momentum", 1.1, 1.098, 1.104, 70, 0.5, 2.0, 0.2, "RANGE", [], "", created_at=NOW)
     prev.status = "executed"
-    assert not checks(risk_eval(e, [], [prev], strategy="momentum"))["Protection doublons"]
-    assert checks(risk_eval(e, [], [prev], strategy="trend_breakout"))["Protection doublons"]
+    assert not checks(risk_eval(e, [], [prev], strategy="trend_breakout"))["Protection doublons"], "signal récent"
+
+
+def test_saved_risk_settings_from_an_older_version_still_load():
+    cfg = RiskConfig.from_dict({"risk_per_trade_pct": 0.4, "active_max_per_symbol": 5, "active_max_open_positions": 8,
+                                "max_per_symbol": 3})
+    assert cfg.risk_per_trade_pct == 0.4
+    assert cfg.max_per_symbol == 1, "jamais deux fois le même instrument : ne se règle pas"
 
 
 # ---------- la journée et l'essai ----------
 def closed_trade(pnl, when, r=None, mode="actif"):
     return {"pnl": pnl, "pnl_r": r if r is not None else pnl / 30, "close_time": when.isoformat(),
+            "open_time": when.isoformat(),
             "analysis": {"family": "moyen", "mode": mode}}
 
 
@@ -137,7 +132,7 @@ def test_day_stops_at_plus_one_r_or_minus_two_r():
 def test_trial_is_judged_with_conditions_fixed_in_advance():
     t0 = NOW
     m = ActiveMode(True)
-    assert m.begin(t0) and not m.begin(t0 + timedelta(days=1)), "l'essai ne commence qu'une fois"
+    assert m.begin(t0) == "lancé" and not m.begin(t0 + timedelta(days=1)), "l'essai ne commence qu'une fois"
     assert m.on
     losers = [closed_trade(-6, t0, r=-0.2) for _ in range(39)]
     assert m.judge(losers, t0 + timedelta(days=5)) == "", "39 trades, 5 jours : trop tôt pour juger"
@@ -151,6 +146,17 @@ def test_trial_is_judged_with_conditions_fixed_in_advance():
     assert "gardé" in msg and k.on and k.state["status"] == "gardé"
     assert k.judge([], t0 + timedelta(days=60)) == "", "jugé une seule fois"
     assert not ActiveMode(False, {"status": "essai"}).on, "FXA_ACTIVE_MODE=false : mode normal"
+
+
+def test_trial_starts_again_when_the_rules_change():
+    t0 = NOW
+    old = {"since": (t0 - timedelta(days=10)).isoformat(), "status": "arrêté", "verdict": "ancienne règle"}
+    m = ActiveMode(True, old)
+    assert m.begin(t0) == "relancé" and m.on and m.state["rules"] == m.cfg.rules
+    before = [closed_trade(-6, t0 - timedelta(days=2), r=-0.2) for _ in range(5)]
+    after = [closed_trade(9, t0 + timedelta(hours=k), r=0.3) for k in range(2)]
+    assert m.measure(before + after, t0 + timedelta(days=1))["n"] == 2, "seuls les trades ouverts depuis comptent"
+    assert not ActiveMode(True, dict(m.state)).begin(t0 + timedelta(days=1)), "mêmes règles : l'essai continue"
 
 
 # ---------- dans la boucle ----------
@@ -168,15 +174,15 @@ def rt_active(tmp_path):
     return r
 
 
-def test_loop_opens_two_families_on_one_instrument_with_small_size(rt_active):
+def test_loop_opens_one_position_per_instrument_with_small_size(rt_active):
     rt = rt_active
     assert (rt.store.get("active_mode") or {}).get("status") == "essai"
     assert any("essai lancé" in e["message"] for e in rt.store.events(50, category="system"))
     rt.cycle()
+    rt.cycle()
     pos = rt.broker.positions(rt.magic)
-    assert len(pos) == 2 and {p.direction for p in pos} == {"BUY"}
+    assert len(pos) == 1, "deux recettes d'accord sur EURUSD : une seule position quand même"
     trades = rt.store.trades(status="open")
-    assert {t["analysis"]["family"] for t in trades} == {"moyen", "grand"}
     assert all(t["analysis"]["mode"] == "actif" and t["risk_pct"] == pytest.approx(0.3, abs=0.05) for t in trades)
     assert rt.status()["active_mode"]["on"]
 
@@ -197,7 +203,8 @@ def test_loop_stops_new_entries_once_the_day_is_won(rt_active):
 
 def test_negative_trial_returns_to_normal_settings(rt_active):
     rt = rt_active
-    old = rt.clock() - timedelta(days=3)
+    rt.active.state["since"] = (rt.clock() - timedelta(days=4)).isoformat()
+    old = rt.clock() - timedelta(days=3)   # trades ouverts depuis le début de l'essai
     for k in range(40):
         rt.store.open_trade(ticket=1000 + k, symbol="EURUSD", direction="BUY", strategy="momentum", timeframe="H1",
                             volume=0.1, entry_price=1.1, sl=1.09, tp=1.12, open_time=old, status="closed",
@@ -205,45 +212,8 @@ def test_negative_trial_returns_to_normal_settings(rt_active):
                             analysis={"family": "moyen", "mode": "actif"})
     rt.cycle()
     assert (rt.store.get("active_mode") or {}).get("status") == "arrêté" and not rt.active.on
-    assert rt.brain.active is None and not rt.risk.active
+    assert rt.brain.active is None
     pos = rt.broker.positions(rt.magic)
     assert len(pos) == 1, "retour au mode normal : une seule position par instrument"
     assert rt.store.trade_by_ticket(pos[0].ticket)["analysis"]["mode"] == "normal"
     assert any("retour automatique" in e["message"] for e in rt.store.events(50, category="system"))
-
-
-# ---------- renfort sur l'or ----------
-def protected_gold(ticket, sl=2901.0):
-    return Position(ticket, "XAUUSD", "BUY", 0.05, 2900, sl, 2930, NOW)
-
-
-def test_gold_renfort_adds_when_everything_open_can_no_longer_lose():
-    b = active_brain()
-    ok, why = b.eligible(gold_opp("grand"), [protected_gold(1)], {"grand": 1}, {1: "grand"})
-    assert ok and why == "renfort", "un 2e gros gain s'ajoute : le premier ne peut plus perdre"
-    ok, why = b.eligible(gold_opp("grand"), [gold(1)], {"grand": 1}, {1: "grand"})
-    assert not ok and "Gros gain" in why, "premier gros gain pas encore protégé : pas de renfort"
-    mixed = [protected_gold(1), gold(2)]
-    ok, _ = b.eligible(gold_opp("moyen"), mixed, {"grand": 1, "moyen": 1}, {1: "grand", 2: "moyen"})
-    assert not ok, "une seule position non protégée suffit à bloquer le renfort"
-    ok, why = b.eligible(gold_opp("petit"), [protected_gold(1)], {"petit": 1}, {1: "petit"})
-    assert not ok, "les petits gains ne renforcent pas"
-    five = [protected_gold(k) for k in range(1, 6)]
-    ok, why = b.eligible(gold_opp("grand"), five, {"grand": 5}, {k: "grand" for k in range(1, 6)})
-    assert not ok and "max 5" in why
-    ok, why = b.eligible(gold_opp("grand"), five[:4], {"grand": 3}, {k: "grand" for k in range(1, 5)})
-    assert ok and why == "renfort", "le quota par famille ne bloque pas un renfort"
-    # pas de renfort sur les devises
-    eu = [Position(1, "EURUSD", "BUY", 0.1, 1.10, 1.101, 1.104, NOW)]
-    ok, why = b.eligible(opp(symbol="EURUSD", family="grand"), eu, {"grand": 1}, {1: "grand"})
-    assert not ok and "Gros gain" in why
-
-
-def test_risk_engine_allows_five_on_one_instrument_in_active_mode_only():
-    e = RiskEngine()
-    e.active = True
-    four = [Position(k, "EURUSD", "BUY", 0.1, 1.10, 1.101, 1.104, NOW) for k in range(4)]   # protégées : risque 0
-    assert checks(risk_eval(e, four))["Protection doublons"]
-    assert not checks(risk_eval(e, four + [four[0]]))["Protection doublons"]
-    e.active = False
-    assert not checks(risk_eval(e, four[:1]))["Protection doublons"]

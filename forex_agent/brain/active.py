@@ -1,17 +1,15 @@
 """Mode actif : plus de positions dans la journée, des mises plus petites, et l'agent sait s'arrêter.
 
-  * jusqu'à 3 positions par instrument : un petit, un moyen et un gros gain, toujours dans le même sens ;
-  * renfort sur l'or : un nouveau gros ou moyen gain s'ajoute (jusqu'à 5 positions) quand toutes les positions
-    déjà ouvertes sur l'or ne peuvent plus perdre (stop au-delà du prix d'entrée) : plusieurs positions dans une
-    tendance, sans plus de risque qu'une seule. Mesuré (2023-2025, or + 3 devises, frais et stop à l'entrée à
-    +0,5 R) : meilleur dans les 4 configurations testées (+10 à +39 R sur 2,5 ans), pire journée inchangée ;
-  * environ 0,3 % du compte par trade (0,6 x le maximum du Risk Engine), au plus 8 positions :
-    le plafond de risque total (2,5 %) ne bouge pas ;
+  * plusieurs positions en même temps, chacune sur un instrument différent : jamais deux fois le même
+    (choix de l'utilisateur) ; quotas de 3 par famille au lieu de 2 petits / 2 moyens / 1 gros ;
+  * environ 0,3 % du compte par trade (0,6 x le maximum du Risk Engine) : le plafond de risque total (2,5 %)
+    ne bouge pas ;
   * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint +1 R ou -2 R
     (1 R = la mise du mode actif ; les positions ouvertes restent gérées par le gardien) ;
   * c'est un essai sur le compte démo, jugé avec des conditions fixées à l'avance (décision de l'utilisateur) :
     après 40 trades, ou après 3 semaines avec au moins 10 trades, si la moyenne par trade est négative
-    -> retour automatique aux réglages normaux ; sinon le mode actif est gardé.
+    -> retour automatique aux réglages normaux ; sinon le mode actif est gardé. Quand les règles changent
+    (`ActiveConfig.rules`), l'essai repart de zéro : seuls les trades ouverts depuis comptent.
 """
 from __future__ import annotations
 
@@ -23,18 +21,14 @@ TRIAL, KEPT, STOPPED = "essai", "gardé", "arrêté"
 
 @dataclass
 class ActiveConfig:
-    per_symbol: int = 3            # un petit, un moyen, un gros gain sur le même instrument, même sens
+    rules: str = "1 position par instrument"   # version des règles : si elle change, l'essai repart de zéro
     quota: int = 3                 # par famille, tous instruments confondus
     risk_frac: float = 0.6         # 0,6 x 0,5 % = 0,3 % du compte par trade
-    max_open_positions: int = 8    # 8 x 0,3 % ≈ 2,4 % : sous le plafond de risque total de 2,5 %
     day_win_r: float = 1.0         # journée finie à +1 R réalisé
     day_loss_r: float = 2.0        # ... ou à -2 R réalisés
     trial_trades: int = 40
     trial_days: float = 21.0
     trial_min_trades: int = 10     # au bout de 3 semaines, on ne juge pas sur moins de 10 trades
-    renfort_symbols: tuple[str, ...] = ("XAUUSD",)        # l'or : là où l'on veut les plus gros gains
-    renfort_families: tuple[str, ...] = ("grand", "moyen")  # les petits gains ne renforcent pas (mesuré perdant)
-    renfort_max: int = 5           # positions au plus sur un instrument renforcé
 
 
 def _aware(x) -> datetime | None:
@@ -61,12 +55,14 @@ class ActiveMode:
     def on(self) -> bool:
         return self.enabled and self.state.get("status") in (TRIAL, KEPT)
 
-    def begin(self, now: datetime) -> bool:
-        """Premier démarrage avec le mode actif : l'essai commence maintenant. True si l'essai vient de commencer."""
-        if not self.enabled or self.state.get("status"):
-            return False
-        self.state = {"since": now.isoformat(), "status": TRIAL, "verdict": ""}
-        return True
+    def begin(self, now: datetime) -> str:
+        """Premier démarrage avec le mode actif, ou règles changées depuis l'essai précédent : l'essai (re)commence
+        maintenant. Renvoie « lancé », « relancé » ou ''."""
+        if not self.enabled or (self.state.get("status") and self.state.get("rules") == self.cfg.rules):
+            return ""
+        how = "relancé" if self.state.get("status") else "lancé"
+        self.state = {"since": now.isoformat(), "status": TRIAL, "verdict": "", "rules": self.cfg.rules}
+        return how
 
     # ---------- la journée : savoir s'arrêter ----------
     def day_stop(self, closed: list[dict], now: datetime, unit: float) -> str:
@@ -87,8 +83,10 @@ class ActiveMode:
     # ---------- l'essai : jugé avec des conditions fixées à l'avance ----------
     def measure(self, closed: list[dict], now: datetime) -> dict:
         since = _aware(self.state.get("since"))
-        rs = [float(t["pnl_r"]) for t in closed if is_active_trade(t) and t.get("pnl_r") is not None]
-        net = sum(float(t["pnl"]) for t in closed if is_active_trade(t) and t.get("pnl") is not None)
+        mine = [t for t in closed if is_active_trade(t)
+                and (since is None or ((ot := _aware(t.get("open_time"))) is not None and ot >= since))]
+        rs = [float(t["pnl_r"]) for t in mine if t.get("pnl_r") is not None]
+        net = sum(float(t["pnl"]) for t in mine if t.get("pnl") is not None)
         days = (now - since).total_seconds() / 86400 if since else 0.0
         self.progress = {"n": len(rs), "mean_r": round(sum(rs) / len(rs), 3) if rs else None,
                          "net": round(net, 2), "days": round(days, 1)}
@@ -118,6 +116,5 @@ class ActiveMode:
         return {"enabled": self.enabled, "on": self.on, "status": self.state.get("status", ""),
                 "since": self.state.get("since"), "verdict": self.state.get("verdict", ""),
                 "progress": self.progress, "day": self.day,
-                "rules": {"per_symbol": c.per_symbol, "risk_frac": c.risk_frac, "day_win_r": c.day_win_r,
-                          "renfort_symbols": list(c.renfort_symbols), "renfort_max": c.renfort_max,
+                "rules": {"name": c.rules, "quota": c.quota, "risk_frac": c.risk_frac, "day_win_r": c.day_win_r,
                           "day_loss_r": c.day_loss_r, "trial_trades": c.trial_trades, "trial_days": c.trial_days}}

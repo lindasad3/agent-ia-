@@ -28,7 +28,7 @@ présent, pas à ses derniers résultats ; chaque adaptation est mesurée avant 
    risque/refuge) pas à contre-courant.
 5. **Organisation** : les 5 instruments ont la même importance (la meilleure idée passe en premier),
    1 position par instrument, au plus 2 paris sur une même devise, quotas par famille (2 petits / 2 moyens / 1 gros).
-   En **mode actif** (voir plus bas) : jusqu'à 3 positions par instrument, 5 sur l'or en renfort.
+   Jamais deux positions sur un même instrument, même en **mode actif** (voir plus bas).
 6. Le **Risk Engine indépendant** recalcule tout et peut refuser : risque ≤ 0,5 % par trade, pertes
    limitées à 3 %/jour et 6 %/semaine, drawdown 10 %, stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points).
 
@@ -71,17 +71,14 @@ positions manuelles ne sont jamais touchées. Sur l'accueil, chaque position aff
 ## Le mode actif (essai sur le compte démo)
 
 Voulu par l'utilisateur : plus de positions dans la journée, à condition de savoir s'arrêter.
-* jusqu'à **3 positions par instrument** : un petit, un moyen et un gros gain, toujours dans le même sens
-  (jamais d'empilement sur une position manuelle ; quotas de 3 par famille ; au plus 8 positions) ;
+* **plusieurs positions à la fois, chacune sur un instrument différent** : jamais deux fois le même (ni une position
+  sur un instrument où une position manuelle est ouverte) ; quotas de 3 par famille au lieu de 2 / 2 / 1 ;
 * des **mises plus petites** : environ 0,3 % du compte par trade, le plafond de risque total (2,5 %) ne bouge pas ;
-* **renfort sur l'or** (là où l'on vise les plus gros gains) : quand toutes les positions or ouvertes sont
-  protégées (stop au-delà du prix d'entrée, message « 🔒 »), un nouveau gros ou moyen gain peut s'ajouter dans le même
-  sens, même si cette famille est déjà ouverte, jusqu'à **5 positions sur l'or** ; le risque ajouté est seulement celui
-  de la nouvelle position, puisque les autres ne peuvent plus perdre (Telegram et Décisions affichent « Renfort ») ;
 * **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint +1 R ou −2 R (1 R ≈ 0,3 % du compte),
   plus de nouvelle position jusqu'au lendemain (message Telegram) ; les positions ouvertes restent gérées par le gardien ;
 * **jugé avec des conditions fixées à l'avance** : après 40 trades, ou 3 semaines avec au moins 10 trades, si la
   moyenne par trade est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.
+  Quand les règles changent, l'essai repart de zéro (seuls les trades ouverts depuis comptent).
 
 Suivi : `/status` sur Telegram, page Décisions de l'application, `diagnose.py` (section 1), `post_mortem.py` (par mode).
 Pour revenir tout de suite aux réglages normaux : `FXA_ACTIVE_MODE=false` dans `.env`, puis redémarrer l'agent.

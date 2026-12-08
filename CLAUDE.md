@@ -36,7 +36,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 ## Architecture (fichiers clés)
 - `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
   NASDAQ ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
-  1 position par instrument (3 en mode actif), max 2 instruments qui parient sur une même devise ; les 5 instruments
+  1 position par instrument, jamais deux (choix de l'utilisateur, aussi en mode actif), max 2 instruments qui parient sur une même devise ; les 5 instruments
   ont la même importance au classement.
 - `forex_agent/brain/guardian.py` — SL/TP adaptatifs en plein trade, pilotés par le marché ET le gain :
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
@@ -47,16 +47,15 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/market_read.py` — lecture du marché pour une position (bougies clôturées uniquement) :
   pivots confirmés, cassure franche/timide, grosse bougie, volatilité vs entrée, momentum, obstacles S/R.
 - `forex_agent/brain/active.py` — **mode actif** (essai sur le démo voulu par l'utilisateur, `FXA_ACTIVE_MODE`, vrai
-  par défaut) : jusqu'à 3 positions par instrument (familles différentes, même sens, jamais sur une position manuelle),
-  ~0,3 % par trade (0,6 × le max), au plus 8 positions (limites `active_*` du Risk Engine, plafond 2,5 % inchangé),
-  plus de nouvelle entrée dès que la journée réalisée atteint +1 R ou −2 R. **Renfort or** : si toutes les
-  positions or ouvertes sont protégées (SL au-delà de l'entrée), un gros/moyen de plus est permis même si la famille
-  est déjà ouverte (hors quota), jusqu'à 5 sur l'or (`active_max_per_symbol` = 5, devises toujours ≤ 3 via le cerveau),
-  trade marqué `analysis.renfort`. Mesuré (2023-2025, coûts, stop à l'entrée à +0,5 R) : meilleur dans toutes les
-  configurations (+10 à +39 R). Essai jugé avec des conditions fixées
-  avant : 40 trades, ou 3 semaines avec ≥ 10 trades ; moyenne < 0 → retour automatique au mode normal (état dans
-  la clé `active_mode` de la base, trades marqués `analysis.mode`). Mesuré avant (2023-2025, sans gardien) :
-  résultat proche de l'actuel, pire journée −6 R → −4 R ; c'est le démo qui juge.
+  par défaut) : plusieurs positions à la fois, **chacune sur un instrument différent, jamais deux fois le même**
+  (l'utilisateur a refusé l'empilement et le renfort sur l'or ; le Risk Engine refuse aussi, quel que soit le sens,
+  `max_per_symbol` = 1 non réglable), quotas de 3 par famille, ~0,3 % par trade (0,6 × le max, plafond 2,5 %
+  inchangé), plus de nouvelle entrée dès que la journée réalisée atteint +1 R ou −2 R. Essai jugé avec des conditions
+  fixées avant : 40 trades, ou 3 semaines avec ≥ 10 trades ; moyenne < 0 → retour automatique au mode normal (état
+  dans la clé `active_mode` de la base, trades marqués `analysis.mode`). Règles changées (`ActiveConfig.rules`) →
+  l'essai repart de zéro, seuls les trades ouverts depuis comptent. Mesuré (2023-2025, sans gardien) : empiler 3
+  familles sur un instrument faisait mieux (−52 R contre −87 R ; sans les petits +24 R contre +0 R) car un petit gain
+  or occupe la place de l'or et bloque un gros gain ; choix de l'utilisateur gardé, le démo juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
   2 pertes de suite d'une stratégie → stop jusqu'au lendemain ; clôture manuelle → pause 2 h ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
@@ -68,7 +67,10 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/agent/runtime.py` — boucle 20 s ; `forex_agent/risk/engine.py` — gardien du risque.
 - Instruments : XAUUSD, NAS100, EURUSD, EURJPY, USDCHF (`forex_agent/config.py`, imposés par
   `main.effective_symbols` même si un ancien `.env` en liste plus). Instrument fermé au trading par le broker →
-  `runtime.no_trade` (lu pour le fondamental, plus aucune idée).
+  `runtime.no_trade` (lu pour le fondamental, plus aucune idée). Autres paires mesurées avec le cerveau actuel
+  (2023-03 → 2025-07, frais compris, une position à la fois) : AUDUSD −35 R, USDCAD −23 R, GBPJPY −20 R,
+  USDJPY −16 R, GBPUSD +7 R (≈ 0, pas significatif) ; les 5 ajoutées rendent le portefeuille pire → non ajoutées.
+  Seuls les gros gains sur l'or ont un vrai avantage (+0,18 R/trade, positifs 2023-24 et 2025).
 
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture

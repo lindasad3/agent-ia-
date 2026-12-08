@@ -199,10 +199,9 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
     @app.put("/api/risk")
     def update_risk(body: dict = Body(...), u: str = Depends(user)):
         cur = rt.risk.cfg.to_dict()
-        allowed = {k for k in cur if k not in ("max_spread_pips", "max_sl_pips")}
+        allowed = {k for k in cur if k not in ("max_spread_pips", "max_sl_pips", "max_per_symbol")}
         bounds = {"risk_per_trade_pct": (0.05, 2.0), "max_daily_loss_pct": (0.5, 10), "max_weekly_loss_pct": (1, 20),
                   "max_drawdown_pct": (2, 30), "max_open_positions": (1, 8), "max_total_risk_pct": (0.1, 10),
-                  "max_per_symbol": (1, 3), "active_max_open_positions": (1, 10), "active_max_per_symbol": (1, 5),
                   "max_currency_exposure_pct": (0.1, 10), "min_rr": (0.5, 5.0)}
         for k, v in body.items():
             if k in allowed:
@@ -211,7 +210,7 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
                 if not lo <= v <= hi:
                     raise HTTPException(400, f"{k} hors bornes [{lo}, {hi}]")
                 cur[k] = v
-        rt.risk.cfg = RiskConfig(**cur)
+        rt.risk.cfg = RiskConfig.from_dict(cur)
         rt.store.set("risk_config", cur)
         rt.store.log("contrôle", f"Paramètres de risque modifiés par {u}", data=body)
         return J({"ok": True, "config": cur})

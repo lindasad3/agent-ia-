@@ -95,7 +95,7 @@ def test_one_per_instrument_and_currency_stacking():
     pos = [Position(1, "EURUSD", "BUY", 0.2, 1.10, 1.098, 1.104, now),
            Position(2, "XAUUSD", "BUY", 0.05, 2900, 2890, 2920, now)]
     ok, why = b.eligible(opp(symbol="EURUSD"), pos, {})
-    assert not ok and "une seule" in why
+    assert not ok and "jamais deux" in why
     # EURUSD BUY et XAUUSD BUY parient déjà 2 fois contre le dollar : un 3e pari anti-dollar est refusé
     ok, why = b.eligible(opp(symbol="USDCHF", direction="SELL", entry=0.88, sl=0.882, tp=0.876), pos, {})
     assert not ok and "USD" in why
