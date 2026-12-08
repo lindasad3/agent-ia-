@@ -211,3 +211,24 @@ def test_no_entry_while_a_close_is_not_yet_recorded(rt):
     rt.cycle()
     assert not rt.broker.positions(rt.magic)
     assert any("clôture en cours" in (o.get("reason") or "") for o in rt.opportunity_board())
+
+
+def test_market_closed_today_stops_retries_until_tomorrow(rt):
+    """Code MT5 10018 (marché fermé, ex. jour férié américain pour QQQM) : un seul essai et un seul message par jour,
+    l'instrument reste suivi et retente le lendemain."""
+    from forex_agent.models import OrderResult
+    calls = []
+
+    def closed(req):
+        calls.append(req.symbol)
+        return OrderResult(False, retcode=10018, message="Market closed")
+    rt.broker.place_market = closed
+    sent = []
+    rt.telegram.send = lambda text, *a, **k: sent.append(text) if "Erreur" in text else None
+    rt.cycle()
+    assert calls == ["EURUSD"] and len(sent) == 1
+    rt.broker.market.advance(60)
+    rt.cycle()
+    assert calls == ["EURUSD"] and len(sent) == 1, "pas de nouvel essai ni de message d'erreur le même jour"
+    assert any("marché fermé aujourd'hui" in (o.get("reason") or "") for o in rt.opportunity_board())
+    assert rt.no_trade == set(), "pas coupé pour de bon : il retente le lendemain"

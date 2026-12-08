@@ -29,11 +29,11 @@ def _secret(s) -> str | None:
 def effective_symbols(st: Settings) -> tuple[list[str], list[str]]:
     """Instruments prioritaires d'abord (ajoutés s'ils manquent dans FXA_SYMBOLS), puis les autres.
 
-    Seuls les 5 instruments de l'agent épuré sont gardés : un ancien FXA_SYMBOLS du .env (10 paires de l'ancienne
-    version) ne doit pas les élargir en silence. Renvoie (gardés, ignorés)."""
+    Tous les instruments de l'agent (config.INSTRUMENTS) sont suivis, même si un ancien FXA_SYMBOLS du .env en liste
+    moins ; un instrument hors de cette liste est ignoré (pas d'élargissement en silence). Renvoie (gardés, ignorés)."""
     prio = [x.upper() for x in st.priority_symbols if x.upper() in INSTRUMENTS]
     wanted = prio + [x.upper() for x in st.symbols if x.upper() not in prio]
-    kept = [x for x in dict.fromkeys(wanted) if x in INSTRUMENTS]
+    kept = [x for x in dict.fromkeys(wanted + INSTRUMENTS) if x in INSTRUMENTS]
     return kept, [x for x in dict.fromkeys(wanted) if x not in INSTRUMENTS]
 
 

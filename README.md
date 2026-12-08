@@ -12,25 +12,29 @@ présent, pas à ses derniers résultats ; chaque adaptation est mesurée avant 
 
 ## Comment il décide
 
-1. **Surveille** 5 instruments — or (XAUUSD), NASDAQ (NAS100), EURUSD, EURJPY, USDCHF — en M15/H1/H4,
-   à chaque bougie clôturée (boucle de 20 s). Un ancien `FXA_SYMBOLS` plus large dans `.env` est ignoré (signalé au
-   démarrage). Un instrument fermé au trading par le broker (MT5 « Trade : Disabled », code 10017) est lu pour le
+1. **Surveille** 11 instruments — or (XAUUSD), argent (XAGUSD), NASDAQ (NAS100, ou QQQM, l'ETF du NASDAQ-100, quand
+   le CFD est fermé au trading), EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, EURJPY — en M15/H1/H4, à chaque
+   bougie clôturée (boucle de 20 s). Tous sont suivis même si un ancien `FXA_SYMBOLS` du `.env` en liste moins ; un
+   instrument hors de cette liste est ignoré (signalé au démarrage). Un instrument fermé au trading par le broker (MT5 « Trade : Disabled », code 10017) est lu pour le
    fondamental mais jamais tradé.
 2. **5 recettes** proposent des idées complètes (sens, entrée, SL, TP) : repli de tendance, momentum,
    cassure + stop suiveur, tendance longue, cassure de session.
 3. Chaque idée entre dans une **famille d'intention** :
-   * **Petit gain** (objectif 1 R) — or pendant Londres+New York, NASDAQ à l'ouverture américaine ;
+   * **Petit gain** (objectif 1 R) — or et argent pendant Londres+New York, NASDAQ/QQQM à l'ouverture américaine
+     (QQQM, une action : petits gains seulement, clôturés en fin de fenêtre, jamais gardés la nuit) ;
    * **Gain moyen** (objectif 2 R) — tendance et momentum en H1/H4 ;
    * **Gros gain** (objectif 3 R puis stop suiveur) — cassures de tendance.
 4. Le **présent tranche** : frais ≤ 10 % du risque, spread normal, prix pas déjà parti (jamais d'achat au
    sommet d'une bougie géante : une cassure qui clôture à plus d'1 ATR au-delà du niveau cassé est refusée), pas d'entrée
    22-23 h UTC (rollover) ni autour d'une grosse annonce, fondamental (dollar fort/faible, humeur
    risque/refuge) pas à contre-courant.
-5. **Organisation** : les 5 instruments ont la même importance (la meilleure idée passe en premier),
-   1 position par instrument, au plus 2 paris sur une même devise, quotas par famille (2 petits / 2 moyens / 1 gros).
+5. **Organisation** : tous les instruments ont la même importance (la meilleure idée passe en premier),
+   1 position par instrument (NAS100 et QQQM comptent pour un seul : le même marché), au plus 2 paris sur une même
+   devise (3 en mode actif), quotas par famille (2 petits / 2 moyens / 1 gros).
    Jamais deux positions sur un même instrument, même en **mode actif** (voir plus bas).
 6. Le **Risk Engine indépendant** recalcule tout et peut refuser : risque ≤ 0,5 % par trade, pertes
-   limitées à 3 %/jour et 6 %/semaine, drawdown 10 %, stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points).
+   limitées à 3 %/jour et 6 %/semaine, drawdown 10 %, 10 positions au plus, un ordre n'utilise jamais plus de la
+   moitié de la marge libre, stops plafonnés (or ≤ 40 $, argent ≤ 1,10 $, NASDAQ ≤ 400 points, QQQM ≤ 4 $).
 
 ## Une fois la position ouverte : le gardien
 
@@ -74,7 +78,8 @@ Voulu par l'utilisateur : plus de positions dans la journée, à condition de sa
 * **plusieurs positions à la fois, chacune sur un instrument différent** : jamais deux fois le même (ni une position
   sur un instrument où une position manuelle est ouverte) ; quotas de 3 par famille au lieu de 2 / 2 / 1 ;
 * des **mises plus petites** : environ 0,3 % du compte par trade, le plafond de risque total (2,5 %) ne bouge pas ;
-* **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint +1 R ou −2 R (1 R ≈ 0,3 % du compte),
+* **plus d'occasions** : 11 instruments, jusqu'à 3 paris sur une même devise (3 × 0,3 % ≈ 2 × 0,5 % du mode normal) ;
+* **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint +3 R ou −2 R (1 R ≈ 0,3 % du compte),
   plus de nouvelle position jusqu'au lendemain (message Telegram) ; les positions ouvertes restent gérées par le gardien ;
 * **jugé avec des conditions fixées à l'avance** : après 40 trades, ou 3 semaines avec au moins 10 trades, si la
   moyenne par trade est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.

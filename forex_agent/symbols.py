@@ -18,7 +18,7 @@ class SymbolSpec:
     max_lot: float = 50.0
     typical_spread_pips: float = 1.0
     commission_per_lot: float = 7.0  # aller-retour, devise du compte
-    asset: str = "fx"                # fx | metal | index
+    asset: str = "fx"                # fx | metal | index | stock
 
     def pips(self, price_distance: float) -> float:
         return price_distance / self.pip_size
@@ -28,7 +28,7 @@ class SymbolSpec:
 
 
 _SPREADS = {"EURUSD": 0.8, "GBPUSD": 1.2, "USDJPY": 1.0, "AUDUSD": 1.0, "USDCAD": 1.4, "USDCHF": 1.4,
-            "EURJPY": 1.6, "GBPJPY": 2.2, "NZDUSD": 1.4, "EURGBP": 1.2, "XAUUSD": 2.5}
+            "EURJPY": 1.6, "GBPJPY": 2.2, "NZDUSD": 1.4, "EURGBP": 1.2, "XAUUSD": 2.5, "XAGUSD": 3.0}
 
 
 # Indices (CFD) : 1 pip = 1 point d'indice ; frais = spread seul (pas de commission chez la plupart des brokers).
@@ -39,10 +39,28 @@ INDICES = {
 }
 
 
+# Actions / ETF : 1 pip = 1 centime ; 1 lot = 1 part. Ouvert seulement pendant la séance américaine (la nuit, le prix peut
+# sauter par-dessus le stop à l'ouverture) : l'agent n'y prend que des petits gains, clôturés dans la séance.
+STOCKS = {
+    "QQQM": SymbolSpec("QQQM", "QQQM", "USD", pip_size=0.01, digits=2, contract_size=1.0, min_lot=1.0, lot_step=1.0,
+                       max_lot=100_000.0, typical_spread_pips=2.0, commission_per_lot=0.0, asset="stock"),
+}
+
+# Même marché sous deux noms : QQQM suit le NASDAQ 100. « Jamais deux fois le même instrument » vaut pour le marché.
+UNDERLYING = {"QQQM": "NAS100"}
+
+
+def underlying(symbol: str) -> str:
+    s = symbol.upper().replace("/", "")
+    return UNDERLYING.get(s, s)
+
+
 def get_spec(symbol: str) -> SymbolSpec:
     full = symbol.upper().replace("/", "")
     if full in INDICES:
         return INDICES[full]
+    if full in STOCKS:
+        return STOCKS[full]
     s = full[:6]
     base, quote = s[:3], s[3:]
     if base in ("XAU", "XAG"):

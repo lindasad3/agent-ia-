@@ -8,8 +8,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Les 5 instruments de l'agent épuré, tous au même niveau d'importance : or, NASDAQ et les 3 devises qui ont rapporté
-INSTRUMENTS = ["XAUUSD", "NAS100", "EURUSD", "EURJPY", "USDCHF"]
+# Les instruments de l'agent, tous au même niveau d'importance. Plus d'instruments = plus de positions dans la journée,
+# chacune sur un marché différent (choix de l'utilisateur, 8/12/2026) : or et argent, NASDAQ (NAS100, ou QQQM quand le
+# broker ferme NAS100 au trading — jamais les deux à la fois) et 8 paires de devises.
+INSTRUMENTS = ["XAUUSD", "XAGUSD", "NAS100", "QQQM", "EURUSD", "EURJPY", "USDCHF", "GBPUSD", "USDJPY", "AUDUSD",
+               "USDCAD"]
 
 
 class Settings(BaseSettings):
@@ -38,7 +41,7 @@ class Settings(BaseSettings):
     # Exécution automatique (modifiable à chaud : /auto on|off)
     auto_trading: bool = True
     # Mode actif (essai sur le démo, brain/active.py) : jamais deux fois le même instrument, ~0,3 % par trade,
-    # arrêt de la journée à +1 R / -2 R ; retour automatique aux réglages normaux si l'essai est négatif
+    # arrêt de la journée à +3 R / -2 R ; retour automatique aux réglages normaux si l'essai est négatif
     active_mode: bool = True
 
     # Telegram

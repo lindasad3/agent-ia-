@@ -49,7 +49,7 @@ class MacroView:
             if r is not None:
                 t = 0.7 * t + 0.3 * (-r * sgn)  # et quand le marché cherche un refuge
             return float(np.clip(t, -1, 1)), f"dollar {u:+.1f}, humeur {r:+.1f}" if r is not None else f"dollar {u:+.1f}"
-        if symbol == "NAS100" and r is not None:
+        if symbol in ("NAS100", "QQQM") and r is not None:
             return float(np.clip(r * sgn, -1, 1)), f"humeur du marché {r:+.1f}"
         if u is not None and "USD" in symbol:
             side = 1.0 if symbol.startswith("USD") else -1.0  # USD___ : acheter = acheter du dollar
@@ -64,6 +64,8 @@ def compute(h1_views: dict) -> MacroView:
     parts: dict[str, float] = {}
     for s in ("EURUSD", "USDCHF", "NAS100", "XAUUSD"):
         v = h1_views.get(s)
+        if v is None and s == "NAS100":
+            v = h1_views.get("QQQM")   # NASDAQ illisible chez ce broker : son ETF le remplace
         m = _move_atr(v) if v is not None else None
         if m is not None:
             parts[s] = round(m, 2)

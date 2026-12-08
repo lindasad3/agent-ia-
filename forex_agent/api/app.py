@@ -201,8 +201,9 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         cur = rt.risk.cfg.to_dict()
         allowed = {k for k in cur if k not in ("max_spread_pips", "max_sl_pips", "max_per_symbol")}
         bounds = {"risk_per_trade_pct": (0.05, 2.0), "max_daily_loss_pct": (0.5, 10), "max_weekly_loss_pct": (1, 20),
-                  "max_drawdown_pct": (2, 30), "max_open_positions": (1, 8), "max_total_risk_pct": (0.1, 10),
-                  "max_currency_exposure_pct": (0.1, 10), "min_rr": (0.5, 5.0)}
+                  "max_drawdown_pct": (2, 30), "max_open_positions": (1, 11), "max_total_risk_pct": (0.1, 10),
+                  "max_currency_exposure_pct": (0.1, 10), "min_rr": (0.5, 5.0),
+                  "max_margin_frac": (0.05, 1.0)}
         for k, v in body.items():
             if k in allowed:
                 lo, hi = bounds.get(k, (-1e9, 1e9))

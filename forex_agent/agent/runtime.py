@@ -38,6 +38,7 @@ from ..version import code_version
 
 log = logging.getLogger("agent")
 TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet instrument
+MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
 
 
 def _now() -> datetime:
@@ -80,6 +81,7 @@ class AgentRuntime:
         self.active = ActiveMode(active_mode, store.get("active_mode"))   # essai du mode actif (brain/active.py)
         self._day_stop_noted = ""
         self._closing: set[str] = set()   # positions fermées chez le broker, clôture pas encore enregistrée
+        self._closed_day: dict[str, str] = {}  # instrument -> jour où le broker a répondu « marché fermé »
         self.guardian = guardian or Guardian(broker, store, self.calendar, event=self._event)
         st = store.get("runtime") or {}
         self.auto_trading = st.get("auto_trading", auto_trading)
@@ -166,7 +168,7 @@ class AgentRuntime:
                                      "Watch → clic droit → Symbols), cherche le nom exact puis ajoute dans .env : "
                                      'FXA_MT5_SYMBOL_MAP={"NAS100":"<nom chez le broker>"}', "warning", notify=True)
         if self.ignored_symbols:
-            self._event("system", f"Ignorés (hors des 5 instruments de l'agent épuré, ancien réglage FXA_SYMBOLS du .env) : "
+            self._event("system", f"Ignorés (hors des instruments de l'agent, ancien réglage FXA_SYMBOLS du .env) : "
                                   f"{', '.join(self.ignored_symbols)}", "warning")
         for sym in list(getattr(self.broker, "disabled_symbols", []) or []):
             self._trading_disabled(sym, "à la connexion")
@@ -435,6 +437,9 @@ class AgentRuntime:
             if o.symbol in self._closing:
                 o.status_reason = "clôture en cours d'enregistrement : décision au prochain cycle"
                 continue
+            if self._closed_day.get(o.symbol) == now.date().isoformat():
+                o.status, o.status_reason = "bloquée", "marché fermé aujourd'hui chez le broker (jour férié ?)"
+                continue
             okd, why = self.discipline.check(o.symbol, o.strategy, now)
             if not okd:
                 o.status, o.status_reason = "bloquée", f"discipline : {why}"
@@ -469,8 +474,10 @@ class AgentRuntime:
 
     def _try_execute(self, sig: Signal, acct, positions, tick, now: datetime) -> dict:
         news = self.calendar.block_reason(sig.symbol, now)
+        price = tick.ask if sig.direction == "BUY" else tick.bid
         rd = self.risk.evaluate(sig, acct, positions, tick, self.risk_state(), self.broker.value_per_price_unit,
-                                spec=self.broker.symbol_spec(sig.symbol), news_block=news, now=now)
+                                spec=self.broker.symbol_spec(sig.symbol), news_block=news, now=now,
+                                margin_fn=lambda v: self.broker.margin_required(sig.symbol, sig.direction, v, price))
         sig.volume, sig.risk_amount, sig.risk_pct = rd.volume, rd.risk_amount, rd.risk_pct
         if not rd.approved:
             self.store.save_signal(sig, "blocked", "risk_engine", rd.checks, "auto")
@@ -527,6 +534,11 @@ class AgentRuntime:
         if not res.ok or not res.verified:
             self.store.update_signal(sig.id, status="failed")
             self._event("exécution", f"{sig.symbol} {sig.direction} échec : {res.message} (code {res.retcode})", "error")
+            day = self.clock().date().isoformat()
+            if res.retcode == MARKET_CLOSED:
+                if self._closed_day.get(sig.symbol) == day:
+                    return {"status": "failed", "message": res.message}
+                self._closed_day[sig.symbol] = day   # plus d'essai sur cet instrument aujourd'hui (un seul message)
             self.telegram.send(fmt.error_msg(sig.symbol, f"{res.message} (code {res.retcode})"))
             if res.retcode == TRADE_DISABLED:
                 self._trading_disabled(sig.symbol, "ordre refusé par le broker")

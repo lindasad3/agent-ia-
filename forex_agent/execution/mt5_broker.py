@@ -160,8 +160,11 @@ class MT5Broker(Broker):
                 if cands:
                     return cands[0]
             for kw in KEYWORDS.get(sym, []):
+                # jamais une action ou un ETF (« Invesco NASDAQ 100 ETF ») pris pour l'indice : prix et unités différents
                 cands = sorted((i.name for i in pool_infos if kw in f"{i.name} {getattr(i, 'description', '')}".lower()
-                                and "100" in f"{i.name} {getattr(i, 'description', '')}"), key=len)
+                                and "100" in f"{i.name} {getattr(i, 'description', '')}"
+                                and not any(w in str(getattr(i, "path", "")).lower() for w in ("stock", "etf", "share"))),
+                               key=len)
                 if cands:
                     return cands[0]
             return None
@@ -329,6 +332,15 @@ class MT5Broker(Broker):
         if i.trade_tick_size:
             return i.trade_tick_value / i.trade_tick_size
         return spec.contract_size
+
+    def margin_required(self, symbol: str, direction: str, volume: float, price: float) -> float | None:
+        """Marge calculée par MT5 (order_calc_margin) ; None si le terminal ne sait pas la donner."""
+        try:
+            kind = self.mt5.ORDER_TYPE_BUY if direction == "BUY" else self.mt5.ORDER_TYPE_SELL
+            m = self.mt5.order_calc_margin(kind, self._s(symbol), float(volume), float(price))
+            return float(m) if m is not None else None
+        except Exception:  # noqa: BLE001
+            return None
 
     def positions(self, magic: int | None = None) -> list[Position]:
         return [self._pos(p) for p in (self.mt5.positions_get() or []) if magic is None or p.magic == magic]

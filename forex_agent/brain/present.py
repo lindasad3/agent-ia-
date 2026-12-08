@@ -2,12 +2,12 @@
 
 À chaque bougie clôturée (M15/H1/H4), les stratégies proposent des idées complètes (sens, entrée, SL, TP).
 Chaque idée est classée dans une famille d'intention :
-  * petit  — petits gains (objectif 1 R) : or pendant Londres+New York, NASDAQ à l'ouverture américaine ;
+  * petit  — petits gains (objectif 1 R) : or et argent pendant Londres+New York, NASDAQ à l'ouverture américaine ;
   * moyen  — gains moyens (objectif 2 R) : repli de tendance et momentum en H1/H4 ;
   * grand  — gros gains (objectif 3 R puis stop suiveur) : cassures de tendance.
 Puis le présent tranche : frais, spread, prix déjà parti, fenêtre horaire, fondamental simple (dollar, humeur),
-discipline (leçon du dernier trade), une position par instrument, pas d'empilement de devise.
-Mode actif (brain/active.py) : jusqu'à 3 positions par instrument (familles différentes, même sens), mises plus petites.
+discipline (leçon du dernier trade), une position par instrument (jamais deux fois le même marché : QQQM = NASDAQ),
+pas d'empilement de devise. Mode actif (brain/active.py) : quotas plus larges, mises plus petites.
 Le Risk Engine, indépendant, garde le dernier mot.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ..analysis.macro import MacroView
 from .active import ActiveConfig
 from ..models import Candidate, Signal
 from ..strategies.base import FeatureView, Strategy
-from ..symbols import SymbolSpec, fx_market_open
+from ..symbols import SymbolSpec, fx_market_open, get_spec, underlying
 
 TF_MINUTES = {"M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
 FINAL = ("exécutée", "écartée", "expirée", "échec")
@@ -34,8 +34,13 @@ FAMILIES = {
 # Fenêtres horaires UTC des « petits gains » (hiver ; l'été, tout glisse d'une heure, les sessions aussi)
 WINDOWS = {
     "XAUUSD": (time(7, 0), time(16, 30)),    # Londres + New York (≈ 8 h → 17 h 30 Paris)
+    "XAGUSD": (time(7, 0), time(16, 30)),    # l'argent vit aux mêmes heures que l'or
     "NAS100": (time(14, 30), time(16, 30)),  # ouverture américaine (≈ 15 h 30 → 17 h 30 Paris)
+    "QQQM": (time(14, 30), time(16, 30)),    # NASDAQ en action : ouverture américaine, dans la séance hiver comme été
 }
+# Actions / ETF : fermés la nuit, le prix peut sauter par-dessus le stop à l'ouverture -> petits gains seulement,
+# clôturés à la fin de la fenêtre (gardien) : jamais gardés la nuit.
+INTRADAY_ONLY = {"QQQM"}
 ROLLOVER = (time(21, 55), time(23, 5))       # changement de jour : spreads énormes, aucune entrée
 
 
@@ -70,7 +75,7 @@ class PresentConfig:
     max_adverse_r: float = 0.5          # prix parti de 0,5 R vers le stop -> signal qui échoue
     macro_veto: float = -0.6            # petit gain fortement à contre-courant du fondamental -> écarté
     max_new_per_round: int = 2
-    max_same_currency: int = 2          # au plus 2 positions qui parient sur la même devise
+    max_same_currency: int = 2          # au plus 2 positions qui parient sur la même devise (3 en mode actif)
 
 
 @dataclass
@@ -132,14 +137,14 @@ class PresentBrain:
     # ---------- détection (à chaque bougie clôturée) ----------
     def detect(self, symbol: str, tf: str, F: FeatureView, i: int, now: datetime) -> list[Opportunity]:
         cfg = self.cfg
-        if tf not in cfg.trade_tfs:
+        if tf not in cfg.trade_tfs or (symbol in INTRADAY_ONLY and tf != "M15"):
             return []
         out: list[Opportunity] = []
         bar_time = F.index[i].to_pydatetime() if hasattr(F.index[i], "to_pydatetime") else F.index[i]
         expiry = timedelta(minutes=cfg.expiry_bars * TF_MINUTES.get(tf, 60))
         regime = str(F["regime"][i]) if "regime" in F else ""
         for st in self.strategies:
-            # M15 = petits gains : seulement les instruments qui ont une fenêtre de session (or, NASDAQ) ;
+            # M15 = petits gains : seulement les instruments qui ont une fenêtre de session (or, argent, NASDAQ) ;
             # sur les devises, spread + commission mangent un petit gain (testé : 49 % des idées refusées pour frais)
             if tf == "M15" and not in_window(symbol, now):
                 continue
@@ -154,6 +159,8 @@ class PresentBrain:
             if c is None or c.base_score < cfg.min_score:
                 continue
             fam = family_of(c.strategy, tf, c.trail)
+            if symbol in INTRADAY_ONLY and fam != "petit":
+                continue  # action / ETF : jamais gardée la nuit, donc petits gains seulement
             tp = self._family_tp(c, fam)
             out.append(Opportunity(symbol, tf, c.strategy, c.direction, c.entry, c.sl, tp, c.base_score,
                                    list(c.reasons), regime, fam, c.trail, bar_time, now, now + expiry))
@@ -221,39 +228,40 @@ class PresentBrain:
 
     # ---------- classement ----------
     def rank(self, live: list[Opportunity]) -> list[Opportunity]:
-        """Les 5 instruments ont la même importance : seul compte la qualité de l'idée (score + fondamental)."""
+        """Tous les instruments ont la même importance : seul compte la qualité de l'idée (score + fondamental)."""
         ready = [o for o in live if o.status == "prête"]
         ready.sort(key=lambda o: o.score + 8 * o.tilt, reverse=True)
         for k, o in enumerate(ready, start=1):
             o.rank = k
         return ready
 
-    # ---------- règles d'organisation (1 par instrument, ou 3 en mode actif ; pas d'empilement) ----------
+    # ---------- règles d'organisation (1 par instrument ; pas d'empilement de devise) ----------
     def eligible(self, o: Opportunity, positions: list, open_families: dict[str, int]) -> tuple[bool, str]:
         """Plusieurs positions à la fois, mais chacune sur un instrument différent : jamais deux fois le même
-        (choix de l'utilisateur, dans les deux modes ; une position manuelle compte aussi)."""
+        (choix de l'utilisateur, dans les deux modes ; une position manuelle compte aussi ; QQQM et NAS100 sont
+        le même marché)."""
         cfg, act = self.cfg, self.active
-        if any(p.symbol == o.symbol for p in positions):
+        if any(underlying(p.symbol) == underlying(o.symbol) for p in positions):
             return False, "déjà une position sur cet instrument (jamais deux à la fois)"
         quota = act.quota if act else FAMILIES[o.family]["quota"]
         if open_families.get(o.family, 0) >= quota:
             return False, f"quota de la famille « {FAMILIES[o.family]['label']} » atteint ({quota})"
         bets = self._currency_bets(positions)
         sgn = 1 if o.direction == "BUY" else -1
-        from ..symbols import get_spec
         sp = get_spec(o.symbol)
+        # même risque par devise dans les deux modes : 2 x 0,5 % (normal) ≈ 3 x 0,3 % (mode actif)
+        limit = act.same_currency if act else cfg.max_same_currency
         for ccy, s in ((sp.base, sgn), (sp.quote, -sgn)):
             if len(ccy) != 3 or ccy in ("NAS",):
                 continue
             syms = bets.get((ccy, s), set())
-            if o.symbol not in syms and len(syms) >= cfg.max_same_currency:
+            if o.symbol not in syms and len(syms) >= limit:
                 return False, f"déjà {len(syms)} instrument(s) qui parient sur {ccy} dans le même sens"
         return True, ""
 
     @staticmethod
     def _currency_bets(positions: list) -> dict[tuple[str, int], set[str]]:
         """Instruments qui parient sur chaque devise."""
-        from ..symbols import get_spec
         bets: dict[tuple[str, int], set[str]] = {}
         for p in positions:
             sp = get_spec(p.symbol)

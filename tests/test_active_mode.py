@@ -1,5 +1,5 @@
 """Mode actif : plusieurs positions à la fois mais jamais deux sur un même instrument, ~0,3 % par trade, arrêt de la
-journée à +1 R / -2 R, essai jugé avec des conditions fixées à l'avance (retour automatique si la moyenne est négative)."""
+journée à +3 R / -2 R, essai jugé avec des conditions fixées à l'avance (retour automatique si la moyenne est négative)."""
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -52,10 +52,16 @@ def test_active_mode_quota_and_currency_bets():
     assert not ok and "quota" in why
     ok, _ = b.eligible(gold_opp("moyen"), [], {"moyen": 2})
     assert ok, "quota de 3 par famille en mode actif"
-    # or BUY + EURUSD BUY : déjà 2 instruments contre le dollar
+    # or BUY + EURUSD BUY : 2 instruments contre le dollar, un 3e est permis en mode actif (3 x 0,3 % ≈ 2 x 0,5 %)
     pos = [gold(1), Position(3, "EURUSD", "BUY", 0.2, 1.10, 1.098, 1.104, NOW)]
-    ok, why = b.eligible(opp(symbol="USDCHF", direction="SELL", entry=0.88, sl=0.882, tp=0.876), pos, {})
-    assert not ok and "USD" in why
+    usdchf = opp(symbol="USDCHF", direction="SELL", entry=0.88, sl=0.882, tp=0.876)
+    ok, why = b.eligible(usdchf, pos, {})
+    assert ok, why
+    ok, why = PresentBrain([], PresentConfig()).eligible(usdchf, pos, {})
+    assert not ok and "USD" in why, "mode normal : 2 au plus"
+    pos.append(Position(4, "GBPUSD", "BUY", 0.2, 1.27, 1.268, 1.274, NOW))
+    ok, why = b.eligible(usdchf, pos, {})
+    assert not ok and "USD" in why, "un 4e pari contre le dollar : refusé"
 
 
 def test_active_mode_signal_is_smaller_and_tagged():
@@ -94,12 +100,18 @@ def test_risk_engine_never_allows_two_positions_on_one_instrument():
     for d in ("BUY", "SELL"):
         one = [Position(1, "EURUSD", d, 0.1, 1.10, 1.098 if d == "BUY" else 1.102, 1.104 if d == "BUY" else 1.096, NOW)]
         assert not checks(risk_eval(e, one))["Protection doublons"], "une position sur l'instrument suffit à refuser"
-    five = [Position(1, "GBPUSD", "BUY", 0.01, 1.27, 1.269, 1.272, NOW),
+    nine = [Position(1, "GBPUSD", "BUY", 0.01, 1.27, 1.269, 1.272, NOW),
             Position(2, "AUDUSD", "BUY", 0.01, 0.66, 0.659, 0.662, NOW),
             Position(3, "NZDUSD", "BUY", 0.01, 0.60, 0.599, 0.602, NOW),
             Position(4, "XAUUSD", "BUY", 0.01, 2900, 2890, 2920, NOW),
-            Position(5, "USDJPY", "SELL", 0.01, 150.0, 150.2, 149.6, NOW)]
-    assert not checks(risk_eval(e, five))["Positions simultanées"], "au plus 5 positions (une par instrument)"
+            Position(5, "USDJPY", "SELL", 0.01, 150.0, 150.2, 149.6, NOW),
+            Position(6, "XAGUSD", "BUY", 0.01, 62.0, 61.9, 62.2, NOW),
+            Position(7, "USDCAD", "SELL", 0.01, 1.37, 1.371, 1.368, NOW),
+            Position(8, "EURJPY", "BUY", 0.01, 160.0, 159.9, 160.2, NOW),
+            Position(9, "USDCHF", "SELL", 0.01, 0.88, 0.881, 0.878, NOW)]
+    assert checks(risk_eval(e, nine))["Positions simultanées"], "9 positions ouvertes : une 10e est permise"
+    ten = nine + [Position(10, "NAS100", "BUY", 0.01, 21000, 20990, 21020, NOW)]
+    assert not checks(risk_eval(e, ten))["Positions simultanées"], "au plus 10 positions (une par instrument)"
     prev = Signal("EURUSD", "H1", "BUY", "momentum", 1.1, 1.098, 1.104, 70, 0.5, 2.0, 0.2, "RANGE", [], "", created_at=NOW)
     prev.status = "executed"
     assert not checks(risk_eval(e, [], [prev], strategy="trend_breakout"))["Protection doublons"], "signal récent"
@@ -119,12 +131,13 @@ def closed_trade(pnl, when, r=None, mode="actif"):
             "analysis": {"family": "moyen", "mode": mode}}
 
 
-def test_day_stops_at_plus_one_r_or_minus_two_r():
+def test_day_stops_at_plus_three_r_or_minus_two_r():
     m = ActiveMode(True)
     m.begin(NOW)
     yesterday = NOW - timedelta(days=1)
     assert m.day_stop([closed_trade(-100, yesterday), closed_trade(20, NOW)], NOW, 30) == ""
-    assert "gagnante" in m.day_stop([closed_trade(20, NOW), closed_trade(12, NOW)], NOW, 30)
+    assert m.day_stop([closed_trade(20, NOW), closed_trade(12, NOW)], NOW, 30) == "", "+1 R : la journée continue"
+    assert "gagnante" in m.day_stop([closed_trade(50, NOW), closed_trade(42, NOW)], NOW, 30)
     assert "perdante" in m.day_stop([closed_trade(-30, NOW), closed_trade(-31, NOW)], NOW, 30)
     assert m.day["r"] == pytest.approx(-61 / 30, abs=0.01)
 
@@ -193,10 +206,10 @@ def test_loop_stops_new_entries_once_the_day_is_won(rt_active):
     now = rt.clock()
     rt.store.open_trade(ticket=99, symbol="EURUSD", direction="BUY", strategy="momentum", timeframe="H1", volume=0.1,
                         entry_price=1.1, sl=1.09, tp=1.12, open_time=now - timedelta(hours=3), status="closed",
-                        close_time=now - timedelta(hours=1), close_reason="tp", pnl=35.0, pnl_r=1.17, risk_amount=30.0,
+                        close_time=now - timedelta(hours=1), close_reason="tp", pnl=95.0, pnl_r=3.17, risk_amount=30.0,
                         analysis={"family": "moyen", "mode": "actif"})
     rt.cycle()
-    assert not rt.broker.positions(rt.magic), "+1 R réalisé aujourd'hui : plus de nouvelle position"
+    assert not rt.broker.positions(rt.magic), "+3 R réalisés aujourd'hui : plus de nouvelle position"
     assert any("journée gagnante" in (o.get("reason") or "") for o in rt.opportunity_board())
     assert any("Mode actif : journée gagnante" in e["message"] for e in rt.store.events(50, category="discipline"))
 

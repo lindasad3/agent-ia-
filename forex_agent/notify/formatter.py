@@ -22,7 +22,7 @@ def _p(symbol: str, x: float | None) -> str:
 def dist(symbol: str, price_distance: float) -> str:
     """Distance lisible : « 6.50 $ » pour l'or, « 85 points » pour un indice, « 18.5 pips » pour une devise."""
     spec = get_spec(symbol)
-    if spec.asset == "metal":
+    if spec.asset in ("metal", "stock"):
         return f"{price_distance:.2f} $"
     if spec.asset == "index":
         return f"{price_distance:.0f} points"
@@ -120,7 +120,7 @@ def active_line(m: dict) -> str:
     head = ("Mode actif (essai) : " + f"{pr.get('n', 0)}/{ru.get('trial_trades', 40)} trades · jour "
             f"{pr.get('days', 0):.0f}/{ru.get('trial_days', 21):.0f}" if st == "essai" else "Mode actif (gardé)")
     return (head + (f" · moyenne {mean:+.2f} R" if mean is not None else "")
-            + (f" · aujourd'hui {day.get('r', 0):+.1f} R (arrêt à +{ru.get('day_win_r', 1):g} / "
+            + (f" · aujourd'hui {day.get('r', 0):+.1f} R (arrêt à +{ru.get('day_win_r', 3):g} / "
                f"-{ru.get('day_loss_r', 2):g} R)" if day else ""))
 
 

@@ -1,11 +1,14 @@
 """Mode actif : plus de positions dans la journée, des mises plus petites, et l'agent sait s'arrêter.
 
   * plusieurs positions en même temps, chacune sur un instrument différent : jamais deux fois le même
-    (choix de l'utilisateur) ; quotas de 3 par famille au lieu de 2 petits / 2 moyens / 1 gros ;
+    (choix de l'utilisateur) ; 11 instruments (or, argent, NASDAQ, 8 paires) pour en avoir plus dans la journée ;
+    quotas de 3 par famille au lieu de 2 petits / 2 moyens / 1 gros ; 3 instruments au plus qui parient sur une
+    même devise dans le même sens (3 x 0,3 % ≈ 2 x 0,5 % du mode normal : même risque par devise) ;
   * environ 0,3 % du compte par trade (0,6 x le maximum du Risk Engine) : le plafond de risque total (2,5 %)
     ne bouge pas ;
-  * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint +1 R ou -2 R
-    (1 R = la mise du mode actif ; les positions ouvertes restent gérées par le gardien) ;
+  * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint +3 R ou -2 R
+    (1 R = la mise du mode actif ; les positions ouvertes restent gérées par le gardien ; +3 R choisi par
+    l'utilisateur le 8/12 pour laisser place à plusieurs gains dans la journée) ;
   * c'est un essai sur le compte démo, jugé avec des conditions fixées à l'avance (décision de l'utilisateur) :
     après 40 trades, ou après 3 semaines avec au moins 10 trades, si la moyenne par trade est négative
     -> retour automatique aux réglages normaux ; sinon le mode actif est gardé. Quand les règles changent
@@ -21,10 +24,11 @@ TRIAL, KEPT, STOPPED = "essai", "gardé", "arrêté"
 
 @dataclass
 class ActiveConfig:
-    rules: str = "1 position par instrument"   # version des règles : si elle change, l'essai repart de zéro
+    rules: str = "1 position par instrument, 11 instruments, arrêt +3 R"   # si elle change, l'essai repart de zéro
     quota: int = 3                 # par famille, tous instruments confondus
+    same_currency: int = 3         # instruments qui parient sur une même devise dans le même sens
     risk_frac: float = 0.6         # 0,6 x 0,5 % = 0,3 % du compte par trade
-    day_win_r: float = 1.0         # journée finie à +1 R réalisé
+    day_win_r: float = 3.0         # journée finie à +3 R réalisés
     day_loss_r: float = 2.0        # ... ou à -2 R réalisés
     trial_trades: int = 40
     trial_days: float = 21.0
@@ -116,5 +120,6 @@ class ActiveMode:
         return {"enabled": self.enabled, "on": self.on, "status": self.state.get("status", ""),
                 "since": self.state.get("since"), "verdict": self.state.get("verdict", ""),
                 "progress": self.progress, "day": self.day,
-                "rules": {"name": c.rules, "quota": c.quota, "risk_frac": c.risk_frac, "day_win_r": c.day_win_r,
+                "rules": {"name": c.rules, "quota": c.quota, "same_currency": c.same_currency,
+                          "risk_frac": c.risk_frac, "day_win_r": c.day_win_r,
                           "day_loss_r": c.day_loss_r, "trial_trades": c.trial_trades, "trial_days": c.trial_days}}

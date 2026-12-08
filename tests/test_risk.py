@@ -74,7 +74,40 @@ def test_reject_max_positions_duplicates_exposure():
            Position(5, "USDCHF", "SELL", 0.3, 0.88, 0.882, 0.875, NOW)]
     rd = RiskEngine().evaluate(sig(), acct(), pos, tick(), state(), vfn, now=NOW)
     c = checks(rd)
-    assert not c["Positions simultanées"] and not c["Protection doublons"] and not c["Exposition par devise"]
+    assert c["Positions simultanées"], "jusqu'à 10 positions à la fois (une par instrument)"
+    assert not c["Protection doublons"] and not c["Exposition par devise"]
+    rd = RiskEngine(RiskConfig(max_open_positions=5)).evaluate(sig(), acct(), pos, tick(), state(), vfn, now=NOW)
+    assert not checks(rd)["Positions simultanées"], "le maximum réglé par l'utilisateur est respecté"
+
+
+def test_nasdaq_and_qqqm_are_one_market():
+    """QQQM (ETF du NASDAQ-100) et NAS100 : le même marché, jamais les deux à la fois."""
+    nas = [Position(1, "NAS100", "SELL", 0.1, 21000, 21050, 20900, NOW)]
+    q = sig("QQQM", entry=250.00, sl=249.00, tp=251.50)
+    rd = RiskEngine().evaluate(q, acct(), nas, Tick("QQQM", 250.00, 250.02, NOW), state(), vfn, now=NOW)
+    assert not rd.approved and not checks(rd)["Protection doublons"]
+    rd = RiskEngine().evaluate(q, acct(), [], Tick("QQQM", 250.00, 250.02, NOW), state(), vfn, now=NOW)
+    assert rd.approved, rd.rejections
+    assert rd.volume == int(rd.volume) and rd.volume >= 1, "QQQM : des actions entières"
+
+
+def test_order_must_fit_in_half_of_the_free_margin():
+    need = {}
+    rd = RiskEngine().evaluate(sig(), acct(), [], tick(), state(), vfn, now=NOW,
+                               margin_fn=lambda v: need.setdefault("v", v) * 100_000 / 30)   # levier 30
+    assert rd.approved and checks(rd)["Marge disponible"] and need["v"] == rd.volume
+    rd = RiskEngine().evaluate(sig(), acct(), [], tick(), state(), vfn, now=NOW, margin_fn=lambda v: 6_000.0)
+    assert not rd.approved and not checks(rd)["Marge disponible"], "6 000 de marge > 50 % de 10 000 libres"
+    rd = RiskEngine().evaluate(sig(), acct(), [], tick(), state(), vfn, now=NOW, margin_fn=lambda v: None)
+    assert rd.approved, "marge inconnue chez le broker : seule la marge libre > 0 est vérifiée"
+
+
+def test_settings_saved_by_older_versions():
+    cfg = RiskConfig.from_dict({"max_open_positions": 5, "max_sl_pips": {"XAUUSD": 9999}, "max_spread_pips": {}})
+    assert cfg.max_open_positions == 10, "ancienne valeur par défaut (5) : remplacée par 10"
+    assert cfg.max_sl_pips["XAUUSD"] == 400 and cfg.max_sl_pips["XAGUSD"] == 110, "plafonds de stop non réglables"
+    cfg = RiskConfig.from_dict({"max_open_positions": 5, "max_margin_frac": 0.5})
+    assert cfg.max_open_positions == 5, "5 choisi par l'utilisateur dans cette version : gardé"
 
 
 def test_halted_and_news():

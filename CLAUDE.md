@@ -34,10 +34,12 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   de juger un réglage.
 
 ## Architecture (fichiers clés)
-- `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or Londres+NY,
-  NASDAQ ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
-  1 position par instrument, jamais deux (choix de l'utilisateur, aussi en mode actif), max 2 instruments qui parient sur une même devise ; les 5 instruments
-  ont la même importance au classement.
+- `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or et argent Londres+NY,
+  NASDAQ/QQQM ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
+  1 position par instrument, jamais deux (choix de l'utilisateur, aussi en mode actif ; NAS100 et QQQM = un seul
+  marché, `symbols.underlying`), max 2 instruments qui parient sur une même devise (3 en mode actif) ; tous les
+  instruments ont la même importance au classement. QQQM (action, `INTRADAY_ONLY`) : petits gains M15 seulement,
+  clôturés en fin de fenêtre par le gardien, jamais gardés la nuit (saut de prix à l'ouverture).
 - `forex_agent/brain/guardian.py` — SL/TP adaptatifs en plein trade, pilotés par le marché ET le gain :
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
@@ -50,7 +52,8 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   par défaut) : plusieurs positions à la fois, **chacune sur un instrument différent, jamais deux fois le même**
   (l'utilisateur a refusé l'empilement et le renfort sur l'or ; le Risk Engine refuse aussi, quel que soit le sens,
   `max_per_symbol` = 1 non réglable), quotas de 3 par famille, ~0,3 % par trade (0,6 × le max, plafond 2,5 %
-  inchangé), plus de nouvelle entrée dès que la journée réalisée atteint +1 R ou −2 R. Essai jugé avec des conditions
+  inchangé), 3 paris au plus sur une même devise, plus de nouvelle entrée dès que la journée réalisée atteint +3 R
+  (choix de l'utilisateur le 8/12, pour laisser place à plusieurs gains) ou −2 R. Essai jugé avec des conditions
   fixées avant : 40 trades, ou 3 semaines avec ≥ 10 trades ; moyenne < 0 → retour automatique au mode normal (état
   dans la clé `active_mode` de la base, trades marqués `analysis.mode`). Règles changées (`ActiveConfig.rules`) →
   l'essai repart de zéro, seuls les trades ouverts depuis comptent. Mesuré (2023-2025, sans gardien) : empiler 3
@@ -64,13 +67,18 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/strategies/library.py` — 5 recettes : trend_pullback, momentum, trend_trail,
   trend_breakout, session_breakout (petits gains). Les 3 cassures refusent une entrée à plus d'1 ATR au-delà du
   niveau cassé (`chased`, pas d'achat au sommet d'une bougie géante — `tests/test_entry_rules.py`, vraies bougies or du 7/12).
-- `forex_agent/agent/runtime.py` — boucle 20 s ; `forex_agent/risk/engine.py` — gardien du risque.
-- Instruments : XAUUSD, NAS100, EURUSD, EURJPY, USDCHF (`forex_agent/config.py`, imposés par
-  `main.effective_symbols` même si un ancien `.env` en liste plus). Instrument fermé au trading par le broker →
-  `runtime.no_trade` (lu pour le fondamental, plus aucune idée). Autres paires mesurées avec le cerveau actuel
-  (2023-03 → 2025-07, frais compris, une position à la fois) : AUDUSD −35 R, USDCAD −23 R, GBPJPY −20 R,
-  USDJPY −16 R, GBPUSD +7 R (≈ 0, pas significatif) ; les 5 ajoutées rendent le portefeuille pire → non ajoutées.
-  Seuls les gros gains sur l'or ont un vrai avantage (+0,18 R/trade, positifs 2023-24 et 2025).
+- `forex_agent/agent/runtime.py` — boucle 20 s ; marché fermé chez le broker (code 10018, jour férié US pour QQQM)
+  → plus d'essai ni de message sur cet instrument jusqu'au lendemain. `forex_agent/risk/engine.py` — gardien du
+  risque : 10 positions au plus, ordre ≤ 50 % de la marge libre (`order_calc_margin` MT5), même marché refusé.
+- Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
+  XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
+  par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
+  `runtime.no_trade` (lu pour le fondamental, plus aucune idée ; c'est le cas de NAS100 sur MetaQuotes-Demo, d'où
+  QQQM). Mesuré avant ce choix (2023-03 → 2025-07, frais compris, une position à la fois) : AUDUSD −35 R,
+  USDCAD −23 R, USDJPY −16 R, GBPUSD +7 R (≈ 0) ; argent/platine/palladium (H4, 10 ans) ne passent pas le test fixé
+  d'avance. Ajoutés quand même sur décision de l'utilisateur (plus d'occasions, mises de 0,3 %) : le démo juge, retour
+  automatique au mode normal si la moyenne est négative. Seuls les gros gains sur l'or ont un vrai avantage mesuré
+  (+0,18 R/trade, positifs 2023-24 et 2025).
 
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture
@@ -85,4 +93,5 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - Le gardien n'élargit jamais un stop et ne le fait jamais redescendre ; il ne lit que des bougies clôturées
   (`tests/test_guardian_market.py::test_market_read_uses_only_closed_bars`).
 - SL/TP réalistes : TP 1-3 R selon la famille ; stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points,
-  devises ≤ 100-200 pips) ; distances affichées comme dans MT5 ($ pour or/indices, pips pour devises).
+  argent ≤ 1,10 $, QQQM ≤ 4 $, devises ≤ 100-200 pips) ; distances affichées comme dans MT5 ($ pour
+  métaux/indices/actions, pips pour devises).

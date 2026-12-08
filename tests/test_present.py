@@ -48,7 +48,53 @@ def test_windows_and_rollover():
     assert in_window("XAUUSD", TUE_10) and in_window("XAUUSD", TUE_15)
     assert not in_window("XAUUSD", TUE_18)
     assert in_window("NAS100", TUE_15) and not in_window("NAS100", TUE_10)
+    assert in_window("XAGUSD", TUE_10) and not in_window("XAGUSD", TUE_18), "l'argent vit aux heures de l'or"
+    assert in_window("QQQM", TUE_15) and not in_window("QQQM", TUE_10) and not in_window("QQQM", TUE_18)
+    assert not in_window("EURUSD", TUE_10), "pas de petits gains sur les devises (frais)"
     assert in_rollover(TUE_2230) and not in_rollover(TUE_10)
+
+
+class _Bars:
+    """Bougies minimales pour detect() : une bougie clôturée, ATR 1."""
+    def __init__(self, t):
+        self.index = [t]
+        self.n = 1
+        self._d = {"close": [100.0], "atr": [1.0], "regime": ["TREND_UP"]}
+
+    def __contains__(self, k):
+        return k in self._d
+
+    def __getitem__(self, k):
+        return self._d[k]
+
+
+class _Fixed:
+    def __init__(self, name, trail=0.0):
+        self.name, self.trail, self.enabled = name, trail, True
+
+    def evaluate(self, F, i):
+        return Candidate(self.name, "BUY", 100.0, 99.0, 103.0, 75, ["test"], trail=self.trail)
+
+
+def test_qqqm_only_small_intraday_trades():
+    """QQQM (ETF NASDAQ-100, fermé la nuit) : seulement des petits gains M15 dans la fenêtre de l'ouverture US."""
+    b = PresentBrain([_Fixed("momentum"), _Fixed("session_breakout"), _Fixed("trend_trail", 3.0)], PresentConfig())
+    got = b.detect("QQQM", "M15", _Bars(TUE_15), 0, TUE_15)
+    assert got and all(o.family == "petit" for o in got)
+    assert not b.detect("QQQM", "H1", _Bars(TUE_15), 0, TUE_15), "pas de moyen/gros gain : jamais gardé la nuit"
+    assert not b.detect("QQQM", "H4", _Bars(TUE_15), 0, TUE_15)
+    assert not b.detect("QQQM", "M15", _Bars(TUE_18), 0, TUE_18), "hors de la fenêtre US"
+    assert {o.family for o in b.detect("XAGUSD", "H4", _Bars(TUE_10), 0, TUE_10)} >= {"grand"}
+
+
+def test_nasdaq_and_qqqm_never_together():
+    b = brain()
+    nas = [Position(1, "NAS100", "BUY", 0.1, 21000, 20950, 21100, TUE_15)]
+    ok, why = b.eligible(opp(symbol="QQQM", entry=250.0, sl=249.0, tp=251.0, family="petit", now=TUE_15), nas, {})
+    assert not ok and "jamais deux" in why, "QQQM et NAS100 : le même marché"
+    qqqm = [Position(2, "QQQM", "SELL", 10, 250.0, 251.0, 249.0, TUE_15)]
+    ok, why = b.eligible(opp(symbol="NAS100", entry=21000, sl=20950, tp=21100, now=TUE_15), qqqm, {})
+    assert not ok and "jamais deux" in why
 
 
 def test_present_filters():
@@ -113,7 +159,7 @@ def test_family_quotas_and_ranking():
     for o in (a, g):
         o.status = "prête"
     ranked = b.rank([a, g])
-    assert ranked[0].symbol == "EURUSD", "les 5 instruments ont la même importance : la meilleure idée passe devant"
+    assert ranked[0].symbol == "EURUSD", "tous les instruments ont la même importance : la meilleure idée passe devant"
 
 
 def test_signal_size_follows_family_and_discipline():
@@ -129,12 +175,18 @@ def test_signal_size_follows_family_and_discipline():
     assert (sig.analysis or {}).get("family") == "petit"
 
 
-def test_old_env_symbol_list_is_narrowed_to_the_five_instruments():
-    """Un ancien FXA_SYMBOLS (10 paires de l'ancienne version) ne réélargit pas l'agent épuré."""
+def test_env_symbol_list_follows_exactly_the_agent_instruments():
+    """Un ancien FXA_SYMBOLS ne réduit ni n'élargit la liste : les 11 instruments de l'agent sont toujours suivis,
+    un instrument hors liste (GBPJPY) est ignoré."""
     from forex_agent.config import INSTRUMENTS, Settings
     from forex_agent.main import effective_symbols
     old = ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "EURJPY", "GBPJPY", "XAUUSD", "NAS100"]
     st = Settings(_env_file=None, symbols=old, priority_symbols=["XAUUSD", "NAS100"])
     kept, ignored = effective_symbols(st)
-    assert kept == ["XAUUSD", "NAS100", "EURUSD", "USDCHF", "EURJPY"] and set(kept) == set(INSTRUMENTS)
-    assert ignored == ["GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "GBPJPY"]
+    assert kept == ["XAUUSD", "NAS100", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "EURJPY",
+                    "XAGUSD", "QQQM"]
+    assert set(kept) == set(INSTRUMENTS) and len(kept) == 11
+    assert ignored == ["GBPJPY"]
+    five = ["XAUUSD", "NAS100", "EURUSD", "EURJPY", "USDCHF"]   # .env de la version à 5 instruments
+    kept, ignored = effective_symbols(Settings(_env_file=None, symbols=five, priority_symbols=["XAUUSD", "NAS100"]))
+    assert set(kept) == set(INSTRUMENTS) and not ignored, "tous les instruments sont suivis, même avec un ancien .env"

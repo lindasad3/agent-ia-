@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from ..models import AccountInfo, Position, RiskCheck, RiskDecision, Signal, Tick
-from ..symbols import SymbolSpec, floor_to_step, get_spec
+from ..symbols import SymbolSpec, floor_to_step, get_spec, underlying
 
 
 @dataclass
@@ -19,20 +19,25 @@ class RiskConfig:
     max_daily_loss_pct: float = 3.0
     max_weekly_loss_pct: float = 6.0
     max_drawdown_pct: float = 10.0
-    max_open_positions: int = 5         # au plus une par instrument (5 instruments)
+    max_open_positions: int = 10        # au plus une par instrument (11 instruments, NAS100 et QQQM = un seul marché)
     max_per_symbol: int = 1             # jamais deux positions sur un même instrument (choix de l'utilisateur)
     max_total_risk_pct: float = 2.5
     max_currency_exposure_pct: float = 1.5
     min_rr: float = 0.8                 # la famille « petit gain » vise 1 R ; en dessous de 0,8 c'est refusé
-    max_spread_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 2.5, "XAUUSD": 5.0, "GBPJPY": 4.0,
-                                                                       "EURJPY": 3.0, "NAS100": 6.0})
+    max_spread_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 2.5, "XAUUSD": 5.0, "XAGUSD": 5.0,
+                                                                       "GBPJPY": 4.0, "EURJPY": 3.0, "NAS100": 6.0,
+                                                                       "QQQM": 6.0})
     max_spread_sl_ratio: float = 0.15
     max_slippage_pips: float = 1.5
     duplicate_window_min: int = 60
     min_sl_pips: float = 5.0
-    # Stops resserrés (fini les stops à 300 $ sur l'or) : or <= 40 $, NASDAQ <= 400 points, devises <= 100 pips
-    max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 100.0, "XAUUSD": 400.0, "GBPJPY": 200.0,
-                                                                    "EURJPY": 150.0, "USDJPY": 150.0, "NAS100": 400.0})
+    # Stops resserrés (fini les stops à 300 $ sur l'or) : or <= 40 $, NASDAQ <= 400 points, devises <= 100 pips.
+    # Argent <= 1,10 $ : même stop que l'or mesuré en volatilité (ATR de l'argent ≈ 0,029 x celui de l'or, broker 2026) ;
+    # QQQM <= 4 $ (≈ 1,6 % du prix, comme 400 points sur le NASDAQ)
+    max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 100.0, "XAUUSD": 400.0, "XAGUSD": 110.0,
+                                                                    "GBPJPY": 200.0, "EURJPY": 150.0, "USDJPY": 150.0,
+                                                                    "NAS100": 400.0, "QQQM": 400.0})
+    max_margin_frac: float = 0.5        # un ordre n'utilise jamais plus de la moitié de la marge libre (actions : 1 part = 1 lot)
     min_score: float = 50.0
 
     def sl_limit(self, symbol: str) -> float:
@@ -48,10 +53,16 @@ class RiskConfig:
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "RiskConfig":
-        """Réglages enregistrés dans la base ; une clé d'une ancienne version (ex. active_*) est ignorée, et
-        « une position par instrument » ne se règle pas (choix de l'utilisateur : jamais deux fois le même)."""
-        names = {f.name for f in fields(cls)} - {"max_per_symbol"}
-        return cls(**{k: v for k, v in (d or {}).items() if k in names})
+        """Réglages enregistrés dans la base ; une clé d'une ancienne version (ex. active_*) est ignorée.
+        Ne se règlent pas : « une position par instrument » (choix de l'utilisateur : jamais deux fois le même), les
+        plafonds de stop et de spread par instrument (ceux du code, à jour des instruments ajoutés). Le maximum de 5
+        positions simultanées enregistré par une version à 5 instruments (sans `max_margin_frac`) passe au maximum
+        actuel."""
+        d = dict(d or {})
+        if "max_margin_frac" not in d and d.get("max_open_positions") == 5:
+            d.pop("max_open_positions")
+        names = {f.name for f in fields(cls)} - {"max_per_symbol", "max_spread_pips", "max_sl_pips"}
+        return cls(**{k: v for k, v in d.items() if k in names})
 
 
 @dataclass
@@ -80,7 +91,8 @@ class RiskEngine:
 
     def evaluate(self, sig: Signal, account: AccountInfo, positions: list[Position], tick: Tick, state: RiskState,
                  value_fn: ValueFn, recent: list[Signal] | None = None, spec: SymbolSpec | None = None,
-                 news_block: str | None = None, now: datetime | None = None) -> RiskDecision:
+                 news_block: str | None = None, now: datetime | None = None,
+                 margin_fn: Callable[[float], float | None] | None = None) -> RiskDecision:
         cfg, now = self.cfg, now or datetime.now(timezone.utc)
         spec = spec or get_spec(sig.symbol)
         checks: list[RiskCheck] = []
@@ -102,9 +114,9 @@ class RiskEngine:
         add("Score minimal", sig.score >= cfg.min_score, f"{sig.score:.0f} / min {cfg.min_score:.0f}")
         add("Calendrier économique", news_block is None, news_block or "aucune annonce majeure proche")
 
-        # Doublons : jamais deux positions sur un même instrument (quel que soit le sens, manuelle comprise),
-        # ni un signal identique récent (même symbole, même sens)
-        same = [p for p in positions if p.symbol == sig.symbol]
+        # Doublons : jamais deux positions sur un même instrument (quel que soit le sens, manuelle comprise ; QQQM et
+        # NAS100 sont le même marché), ni un signal identique récent (même symbole, même sens)
+        same = [p for p in positions if underlying(p.symbol) == underlying(sig.symbol)]
         dup_pos = len(same) >= cfg.max_per_symbol
         cutoff = now - timedelta(minutes=cfg.duplicate_window_min)
         dup_sig = [s for s in (recent or []) if s.id != sig.id and s.symbol == sig.symbol and s.direction == sig.direction
@@ -145,7 +157,13 @@ class RiskEngine:
         add("Volume calculable", volume >= spec.min_lot,
             f"{volume:.2f} lot pour {risk_amount:.2f} {account.currency} ({risk_pct:.2f}%)" if volume >= spec.min_lot
             else f"SL trop large pour {cfg.risk_per_trade_pct * scale:.2f}% du capital (min {spec.min_lot} lot)")
-        add("Marge disponible", account.margin_free > 0, f"marge libre {account.margin_free:.2f}")
+        need = margin_fn(volume) if margin_fn is not None and volume > 0 else None
+        if need is None:
+            add("Marge disponible", account.margin_free > 0, f"marge libre {account.margin_free:.2f}")
+        else:
+            add("Marge disponible", need <= cfg.max_margin_frac * account.margin_free,
+                f"{need:.2f} demandés / max {100 * cfg.max_margin_frac:.0f} % de la marge libre "
+                f"({account.margin_free:.2f})")
 
         # Exposition globale et par devise
         open_risks = [(p, self.position_risk(p, value_fn)) for p in positions]
