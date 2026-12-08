@@ -156,3 +156,25 @@ def test_backup_failure_is_retried_hourly_not_every_cycle(rt, tmp_path):
     rt.cycle()
     msgs = [e["message"] for e in rt.store.events(100, category="sauvegarde")]
     assert len(msgs) == 1 and "nouvel essai dans 1 h" in msgs[0]
+
+
+def test_backup_timer_follows_last_copy_not_restarts(tmp_path):
+    """Une mise à jour (redémarrage) ne repousse plus la sauvegarde : elle suit la date de la dernière copie."""
+    import os
+    import time as _t
+    m1 = make_m1(days=60, seed=3)
+    broker = PaperBroker(ReplayMarket({"EURUSD": m1}, (m1.index[0] + pd.Timedelta(days=45)).to_pydatetime(),
+                                      tfs=("H1", "H4", "D1")), 10_000)
+    bdir = tmp_path / "backups"
+    bdir.mkdir()
+    old = bdir / "agent-20261128-1319.db"
+    old.write_bytes(b"x")
+    os.utime(old, (_t.time() - 10 * 86400, _t.time() - 10 * 86400))
+    r = AgentRuntime(broker, Store(f"sqlite:///{tmp_path}/b.db"), PresentBrain([]), symbols=["EURUSD"],
+                     backup_dir=str(bdir))
+    assert _t.time() - r._last_backup > r.backup_every - 601, "dernière copie vieille de 10 jours : sauvegarde 10 min après le départ"
+    fresh = bdir / "agent-20261208-1200.db"
+    fresh.write_bytes(b"x")
+    r2 = AgentRuntime(broker, Store(f"sqlite:///{tmp_path}/b.db"), PresentBrain([]), symbols=["EURUSD"],
+                      backup_dir=str(bdir))
+    assert r2._last_backup >= fresh.stat().st_mtime - 1, "copie récente : prochaine sauvegarde 24 h après elle"

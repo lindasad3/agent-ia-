@@ -99,7 +99,9 @@ class AgentRuntime:
         self.cycle_errors = 0
         self.broker_was_connected = False
         self._last_equity_snap = 0.0
-        self._last_backup = time.time()
+        # la sauvegarde suit la date de la dernière copie, pas le démarrage : sinon chaque mise à jour (redémarrage)
+        # repoussait la sauvegarde de 24 h et il n'y en avait plus jamais. Aucune copie récente -> 10 min après le départ.
+        self._last_backup = max(self._newest_backup(), time.time() - self.backup_every + 600)
         self._conn_alert_at: float | None = None
         self._data_alerts: dict[tuple[str, str], float] = {}
         self._decision_logged: dict[str, tuple] = {}
@@ -108,6 +110,12 @@ class AgentRuntime:
         self._stop = threading.Event()
         self.started_at = _now()
         self._wire_telegram()
+
+    def _newest_backup(self) -> float:
+        try:
+            return max((f.stat().st_mtime for f in self.backup_dir.glob("agent-*.db")), default=0.0)
+        except OSError:
+            return 0.0
 
     @property
     def simulation(self) -> bool:
