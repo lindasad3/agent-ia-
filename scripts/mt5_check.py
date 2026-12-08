@@ -20,6 +20,7 @@ for _s in (sys.stdout, sys.stderr):
 
 from forex_agent.config import Settings  # noqa: E402
 from forex_agent.execution.mt5_broker import MT5Broker  # noqa: E402
+from forex_agent.main import effective_symbols  # noqa: E402
 from forex_agent.models import OrderRequest  # noqa: E402
 
 OK, KO, WARN = "✔", "✖", "⚠"
@@ -31,6 +32,7 @@ def main() -> int:
     ap.add_argument("--symbol", default="EURUSD")
     a = ap.parse_args()
     st = Settings()
+    st.symbols, _ = effective_symbols(st)   # les instruments de l'agent, même avec un ancien FXA_SYMBOLS
     if st.broker != "mt5":
         print(f"{WARN} FXA_BROKER={st.broker} dans .env : lancez d'abord  python scripts/setup.py mt5")
     b = MT5Broker(st.mt5_login, st.mt5_password.get_secret_value() if st.mt5_password else None, st.mt5_server,
@@ -67,8 +69,10 @@ def main() -> int:
             t = b.tick(s)
             spec = b.symbol_spec(s)
             bars = b.bars(s, "H1", 700)
+            marge = b.margin_required(s, "BUY", spec.min_lot, t.ask)
             print(f"   {OK} {s:7} → {b._s(s):10} bid {t.bid:<10} spread {spec.pips(t.spread):4.1f} pips | lot min {spec.min_lot} "
                   f"pas {spec.lot_step} | {b.value_per_price_unit(spec, t.bid):>12,.2f} {acc.currency}/lot/1.0 | "
+                  f"marge lot min {'?' if marge is None else f'{marge:,.2f}'} | "
                   f"{len(bars)} bougies H1 (dernière {bars.index[-1]:%Y-%m-%d %H:%M} UTC)")
             if len(bars) < 300:
                 print(f"     {WARN} historique court : ouvrez un graphique H1 de {s} dans MT5 pour le télécharger")
