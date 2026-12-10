@@ -169,10 +169,6 @@ def setup_mt5() -> bool:
         print(f"  Décalage heure serveur : {b.server_offset} ({b.offset_source})")
         if b.offset_source == "détecté":
             values["FXA_MT5_SERVER_UTC_OFFSET"] = str(b.server_offset.total_seconds() / 3600)
-        if acc.is_demo:
-            print("\nAucune version du modèle n'a encore passé la validation hors échantillon.")
-            if yes("Autoriser la version non validée sur ce compte DÉMO (nécessaire pour la démonstration) ?"):
-                values["FXA_ALLOW_UNVALIDATED_MODEL"] = "true"
         b.disconnect()
     except ImportError:
         print("⚠ Module MetaTrader5 absent : lancez d'abord deploy\\windows\\install.ps1 (ou pip install MetaTrader5).")
