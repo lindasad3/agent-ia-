@@ -40,6 +40,8 @@ from ..version import code_version
 log = logging.getLogger("agent")
 TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet instrument
 MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
+ALGO_OFF = 10027         # code MT5 : bouton « Algo Trading » coupé dans le terminal
+ALGO_WAIT = "Algo Trading coupé dans MT5 : l'idée attend sa réactivation (bouton « Algo Trading »)"
 # Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
 # redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
 # l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
@@ -113,6 +115,10 @@ class AgentRuntime:
         self._eq_new: float | None = None   # équité suspecte en cours de confirmation
         self._eq_odd = 0
         self.account_doubt = ""             # non vide : lecture du compte suspecte, aucune nouvelle entrée
+        self.algo_off = False               # bouton « Algo Trading » coupé dans MT5 : aucun ordre ne peut passer
+        self._algo_seen_off = False         # ... confirmé par le terminal (sinon : refus du broker seulement)
+        self._algo_retry_at = 0.0
+        self._algo_alert_at = 0.0
         # la sauvegarde suit la date de la dernière copie, pas le démarrage : sinon chaque mise à jour (redémarrage)
         # repoussait la sauvegarde de 24 h et il n'y en avait plus jamais. Aucune copie récente -> 10 min après le départ.
         self._last_backup = max(self._newest_backup(), time.time() - self.backup_every + 600)
@@ -260,6 +266,7 @@ class AgentRuntime:
             acct = self.broker.account()
             if self._account_ok(acct):
                 self._risk_limits(acct)
+            self._check_algo()
             rs = self.store.get("risk_state") or {}
             day_pnl = 100 * (acct.equity - rs.get("day_start_equity", acct.equity)) / rs.get("day_start_equity", acct.equity) \
                 if rs.get("day_start_equity") else 0.0
@@ -294,6 +301,39 @@ class AgentRuntime:
             self.last_cycle = _now()
             self.store.set("heartbeat", {"ts": self.last_cycle.isoformat(), "sim_time": self.clock().isoformat(),
                                          "version": code_version()})
+
+    def _check_algo(self, on: bool | None = None) -> None:
+        """Bouton « Algo Trading » de MT5 : un seul message quand il est coupé (au lieu d'un ordre annoncé puis refusé
+        pour chaque idée, vu le 10/12 après le changement de compte), un autre quand il revient ; l'agent reprend seul.
+        on=False : refus 10027 du broker ; on attend 5 min avant de réessayer (pas de va-et-vient de messages)."""
+        refused = on is False
+        if on is None:
+            if self.algo_off and time.time() < self._algo_retry_at:
+                return
+            try:
+                on = self.broker.algo_trading()
+            except Exception:  # noqa: BLE001
+                return
+            if on is False:
+                self._algo_seen_off = True
+        if on is None or on == (not self.algo_off):
+            return
+        self.algo_off = not on
+        if self.algo_off:
+            self._algo_retry_at = time.time() + 300 if refused else 0.0
+            if time.time() - self._algo_alert_at > 3600:
+                self._algo_alert_at = time.time()
+                self._event("connexion", "⚠️ Algo Trading coupé dans MT5 : aucun ordre ne peut passer et le gardien ne "
+                                         "peut plus déplacer les stops (les SL/TP déjà posés restent en place chez le "
+                                         "broker). Cliquez sur le bouton « Algo Trading » de MT5 (il doit être vert). "
+                                         "Les idées attendent : l'agent reprend tout seul dès que le bouton revient.",
+                            "warning", notify=True)
+        else:
+            if self._algo_seen_off:
+                self._algo_alert_at = 0.0
+                self._event("connexion", "✅ Algo Trading réactivé dans MT5 : l'agent reprend les ordres et la gestion "
+                                         "des positions.", notify=True)
+            self._algo_seen_off = False
 
     def _opposites(self, now: datetime) -> dict[str, list[dict]]:
         """Idées fraîches du cerveau, par instrument : le gardien y repère les signaux inverses à ses positions."""
@@ -487,6 +527,9 @@ class AgentRuntime:
             if blocked:
                 o.status, o.status_reason = "bloquée", blocked
                 continue
+            if self.algo_off:   # l'idée reste en attente (pas abandonnée) : prise dès la réactivation si encore valable
+                o.status, o.status_reason = "bloquée", ALGO_WAIT
+                continue
             if acted >= self.brain.new_per_round():
                 o.status_reason = "limite d'entrées par cycle : réévaluée au prochain cycle"
                 continue
@@ -514,6 +557,8 @@ class AgentRuntime:
                 fam_counts[o.family] += 1
                 positions = list(self.broker.positions(None))
                 acted += 1
+            elif res.get("algo_off"):
+                o.status, o.status_reason = "bloquée", ALGO_WAIT
             elif res.get("reasons"):
                 o.status, o.status_reason = "écartée", "Risk Engine : " + " | ".join(res["reasons"][:2])
             else:
@@ -597,6 +642,9 @@ class AgentRuntime:
             self.store.update_signal(sig.id, status="failed")
             self._event("exécution", f"{sig.symbol} {sig.direction} échec : {res.message} (code {res.retcode})", "error")
             day = self.clock().date().isoformat()
+            if res.retcode == ALGO_OFF:   # un seul message, plus aucun essai tant que le bouton n'est pas réactivé
+                self._check_algo(False)
+                return {"status": "failed", "message": res.message, "algo_off": True}
             if res.retcode == MARKET_CLOSED:
                 if self._closed_day.get(sig.symbol) == day:
                     return {"status": "failed", "message": res.message}
@@ -819,6 +867,7 @@ class AgentRuntime:
         except Exception:  # noqa: BLE001
             n_open = 0
         return {"running": self.running, "paused": self.paused, "halted": self.halted, "halt_reason": self.halt_reason,
+                "algo_trading_off": self.algo_off, "account_doubt": self.account_doubt,
                 "mode": "auto", "auto_trading": self.auto_trading, "simulation": self.simulation,
                 "trading_allowed": self.trading_allowed,
                 "broker": {"name": self.broker.name, "connected": self.broker.is_connected(),

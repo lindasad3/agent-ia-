@@ -73,7 +73,9 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/agent/runtime.py` — boucle 20 s ; marché fermé chez le broker (code 10018, jour férié US pour QQQM)
   → plus d'essai ni de message sur cet instrument jusqu'au lendemain. Équité qui saute de > 10 % en un cycle →
   aucune entrée ni ordre dimensionné dessus tant qu'elle n'est pas confirmée ~5 min ; confirmée, elle compte (une vraie
-  chute déclenche l'arrêt de sécurité). Autre login dans le terminal → jamais lu, reconnexion. Après un arrêt de
+  chute déclenche l'arrêt de sécurité). Autre login dans le terminal → jamais lu, reconnexion. Bouton « Algo Trading » de MT5 coupé (code 10027, souvent après un changement de
+  compte) → un seul message Telegram, aucun ordre tenté, les idées restent en attente et sont prises dès sa
+  réactivation si elles sont encore valables (avant le 10/12 : chaque idée était annoncée, refusée puis perdue). Après un arrêt de
   sécurité : `/reset` sur Telegram (ou bouton de l'application), seulement après vérification du compte dans MT5.
   Vu le 10/12 : compte démo réellement tombé à ~70 € par des tests extérieurs sur le même compte → l'arrêt de sécurité
   a eu raison. Le compte MT5 de l'agent est réservé à l'agent (tests manuels ou autres robots : un autre compte). `forex_agent/risk/engine.py` — gardien du

@@ -234,6 +234,40 @@ def test_market_closed_today_stops_retries_until_tomorrow(rt):
     assert rt.no_trade == set(), "pas coupé pour de bon : il retente le lendemain"
 
 
+def test_algo_trading_off_ideas_wait_and_resume(rt):
+    """Bouton « Algo Trading » coupé dans MT5 (vu le 10/12 après le changement de compte : 3 ordres annoncés puis
+    refusés, idées perdues) : aucun ordre tenté, un seul message, les idées attendent et sont prises à la réactivation."""
+    sent, calls = [], []
+    rt.telegram.send = lambda text, *a, **k: sent.append(text)
+    algo = {"on": False}
+    rt.broker.algo_trading = lambda: algo["on"]
+    real = rt.broker.place_market
+    rt.broker.place_market = lambda req: (calls.append(req.symbol), real(req))[1]
+    rt.cycle()
+    rt.cycle()
+    assert rt.algo_off and calls == [] and not rt.broker.positions(rt.magic)
+    assert sum("Algo Trading coupé" in s for s in sent) == 1
+    board = rt.opportunity_board()
+    assert board and all(o["status"] == "bloquée" and "Algo Trading" in o["reason"] for o in board), "en attente"
+    algo["on"] = True
+    rt.cycle()
+    assert not rt.algo_off and calls == ["EURUSD"] and len(rt.broker.positions(rt.magic)) == 1
+    assert sum("✅ Algo Trading réactivé" in s for s in sent) == 1
+
+
+def test_algo_trading_refusal_from_broker_keeps_the_idea(rt):
+    """Refus 10027 sans que le terminal l'ait signalé avant : un seul message, l'idée reste en attente."""
+    from forex_agent.models import OrderResult
+    rt.broker.place_market = lambda req: OrderResult(False, retcode=10027, message="AutoTrading disabled by client")
+    sent = []
+    rt.telegram.send = lambda text, *a, **k: sent.append(text)
+    rt.cycle()
+    rt.cycle()
+    assert rt.algo_off and sum("Algo Trading coupé" in s for s in sent) == 1
+    assert not any("Erreur" in s for s in sent)
+    assert any(o["status"] == "bloquée" and "Algo Trading" in o["reason"] for o in rt.opportunity_board())
+
+
 class _Equity:
     """Équité lue chez le broker forcée à une valeur (None = la vraie), le reste du compte inchangé."""
     def __init__(self, rt, value=None):

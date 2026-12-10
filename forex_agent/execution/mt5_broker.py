@@ -243,6 +243,17 @@ class MT5Broker(Broker):
             self.mt5.symbol_select(s, True)
         return info
 
+    def algo_trading(self) -> bool | None:
+        """Bouton « Algo Trading » du terminal (coupé : tout ordre et toute modification de SL/TP échouent, code 10027).
+        MT5 le coupe aussi tout seul quand on change de compte si l'option « Désactiver le trading algorithmique
+        lors du changement de compte » est cochée (Outils -> Options -> Expert Advisors)."""
+        try:
+            ti = self.mt5.terminal_info()
+        except Exception:  # noqa: BLE001
+            return None
+        v = getattr(ti, "trade_allowed", None) if ti is not None else None
+        return None if v is None else bool(v)
+
     def diagnostics(self) -> dict[str, Any]:
         """État du terminal et du compte : utile pour comprendre un refus d'ordre."""
         out: dict[str, Any] = {"connected": self.is_connected(), "server_offset_h": self.server_offset.total_seconds() / 3600,

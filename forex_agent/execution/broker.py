@@ -40,6 +40,10 @@ class Broker(ABC):
         from ..symbols import get_spec
         return get_spec(symbol)
 
+    def algo_trading(self) -> bool | None:
+        """Le terminal accepte-t-il les ordres automatiques ? None : inconnu (on ne bloque rien)."""
+        return True
+
     def margin_required(self, symbol: str, direction: str, volume: float, price: float) -> float | None:
         """Marge demandée par le broker pour cet ordre (devise du compte) ; None si inconnue."""
         return None
