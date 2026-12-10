@@ -236,3 +236,15 @@ def test_symbol_closed_to_trading_is_flagged_or_replaced():
     b2.mt5.symbols_get = lambda: [NS(name="EURUSD", trade_mode=4), NS(name="NAS100", trade_mode=0)]
     b2.resolve_symbols(["NAS100", "EURUSD"])
     assert b2.disabled_symbols == ["NAS100"] and not b2.missing_symbols and b2.symbol_map["NAS100"] == "NAS100"
+
+
+def test_account_of_another_login_is_never_used():
+    """Terminal passé sur un autre compte : ses chiffres ne servent jamais aux limites de risque, reconnexion."""
+    import pytest
+    b = MT5Broker(123, "x", "Demo", mt5_module=FakeMT5(session_login=123))
+    assert b.connect() and b.account().login == 123
+    b.mt5.session_login = 999
+    with pytest.raises(ConnectionError, match="compte 999 au lieu de 123"):
+        b.account()
+    assert not b.is_connected(), "la boucle se reconnecte au bon compte au cycle suivant"
+    assert b.connect() and b.account().login == 123 and b.mt5.login_calls == [123]

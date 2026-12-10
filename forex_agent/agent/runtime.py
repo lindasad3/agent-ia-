@@ -39,6 +39,11 @@ from ..version import code_version
 log = logging.getLogger("agent")
 TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet instrument
 MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
+# Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est suspecte (terminal MT5 qui
+# redémarre, compte pas encore synchronisé). Avec 0,3-0,5 % de risque par trade, un vrai mouvement pareil en 20 s
+# est impossible. Elle n'est acceptée que si elle se confirme ~5 min (dépôt, retrait) ; d'ici là, aucune entrée.
+EQUITY_JUMP_PCT = 10.0
+EQUITY_CONFIRM_CYCLES = 15
 
 
 def _now() -> datetime:
@@ -102,6 +107,10 @@ class AgentRuntime:
         self.cycle_errors = 0
         self.broker_was_connected = False
         self._last_equity_snap = 0.0
+        self._eq_ref: float | None = None   # dernière équité jugée cohérente
+        self._eq_new: float | None = None   # équité suspecte en cours de confirmation
+        self._eq_odd = 0
+        self.account_doubt = ""             # non vide : lecture du compte suspecte, aucune nouvelle entrée
         # la sauvegarde suit la date de la dernière copie, pas le démarrage : sinon chaque mise à jour (redémarrage)
         # repoussait la sauvegarde de 24 h et il n'y en avait plus jamais. Aucune copie récente -> 10 min après le départ.
         self._last_backup = max(self._newest_backup(), time.time() - self.backup_every + 600)
@@ -246,7 +255,8 @@ class AgentRuntime:
             if not self.broker.is_connected() and not self.connect():
                 return
             acct = self.broker.account()
-            self._risk_limits(acct)
+            if self._account_ok(acct):
+                self._risk_limits(acct)
             rs = self.store.get("risk_state") or {}
             day_pnl = 100 * (acct.equity - rs.get("day_start_equity", acct.equity)) / rs.get("day_start_equity", acct.equity) \
                 if rs.get("day_start_equity") else 0.0
@@ -265,7 +275,7 @@ class AgentRuntime:
             self.calendar.refresh()
             self._watch_quantower()
             self.scan()
-            if time.time() - self._last_equity_snap > (60 if not self.simulation else 0):
+            if not self.account_doubt and time.time() - self._last_equity_snap > (60 if not self.simulation else 0):
                 a = self.broker.account()
                 self.store.snapshot_equity(a.balance, a.equity)
                 self._last_equity_snap = time.time()
@@ -291,9 +301,51 @@ class AgentRuntime:
                                                      "strategy": o.strategy, "score": o.score})
         return out
 
+    def _account_ok(self, acct) -> bool:
+        """Une lecture absurde du compte ne doit jamais déclencher un arrêt de sécurité, ni devenir le capital de
+        référence du jour (vu le 10/12 : « équité début de jour 72,52 » sur un compte à 9 850 €, puis un faux
+        drawdown de 15,9 % qui a bloqué l'agent). Elle est mise de côté et bloque les entrées tant qu'elle n'est
+        pas confirmée par ~5 min de lectures cohérentes entre elles (dépôt, retrait, vraie variation)."""
+        eq = float(acct.equity or 0.0)
+        ref = self._eq_ref
+        if not ref:   # après un redémarrage : la valeur médiane des références enregistrées (une seule peut être fausse)
+            rs = self.store.get("risk_state") or {}
+            known = sorted(float(v) for k in ("last_equity", "day_start_equity", "week_start_equity", "peak_equity")
+                           if (v := rs.get(k)) and float(v) > 0)
+            ref = known[len(known) // 2] if known else None
+        if eq > 0 and (not ref or abs(eq / ref - 1) * 100 <= EQUITY_JUMP_PCT):
+            if self.account_doubt:
+                self._event("sécurité", f"Lecture du compte redevenue normale (équité {eq:.2f}) : entrées autorisées")
+            self._eq_ref, self._eq_new, self._eq_odd, self.account_doubt = eq, None, 0, ""
+            return True
+        if eq > 0 and self._eq_new and abs(eq / self._eq_new - 1) * 100 <= EQUITY_JUMP_PCT:
+            self._eq_odd += 1
+        else:
+            self._eq_new, self._eq_odd = (eq if eq > 0 else None), 1
+        if self._eq_new and self._eq_odd >= EQUITY_CONFIRM_CYCLES:
+            self._event("sécurité", f"Équité {eq:.2f} confirmée pendant ~5 min (avant : {ref or 0:.2f}) : elle devient la "
+                                    "référence (dépôt, retrait ou vraie variation)", "warning", notify=True)
+            self._eq_ref, self._eq_new, self._eq_odd, self.account_doubt = eq, None, 0, ""
+            return True
+        was = f"{ref:.2f}" if ref else "?"
+        if not self.account_doubt:
+            self._event("sécurité", f"Lecture du compte incohérente : équité {eq:.2f} (compte {acct.login}) au lieu "
+                                    f"d'environ {was}. Ignorée pour les limites de risque ; aucune nouvelle "
+                                    "entrée tant qu'elle n'est pas confirmée.", "warning", notify=True)
+        self.account_doubt = f"lecture du compte incohérente (équité {eq:.2f} au lieu d'environ {was})"
+        return False
+
     def _risk_limits(self, acct) -> None:
         now = self.clock()
         rs = self.store.get("risk_state") or {}
+        rs["last_equity"] = acct.equity
+        # capital de référence enregistré par une lecture absurde (avant cette protection) : remplacé
+        for k in ("day_start_equity", "week_start_equity"):
+            v = rs.get(k)
+            if v is not None and acct.equity > 0 and not 0.5 <= v / acct.equity <= 2.0:
+                self._event("sécurité", f"Capital de référence aberrant ({k} = {v:.2f}, équité {acct.equity:.2f}) : "
+                                        "remplacé par l'équité actuelle", "warning", notify=True)
+                rs[k] = acct.equity
         day, week = now.strftime("%Y-%m-%d"), "%d-W%02d" % now.isocalendar()[:2]
         if rs.get("day") != day:
             rs["day"], rs["day_start_equity"] = day, acct.equity
@@ -313,7 +365,8 @@ class AgentRuntime:
         dd = 100 * (rs["peak_equity"] - acct.equity) / rs["peak_equity"]
         if not self.halted:
             if dd >= c.max_drawdown_pct:
-                self._halt(f"Drawdown maximal atteint ({dd:.2f}%) : intervention manuelle requise")
+                self._halt(f"Drawdown maximal atteint ({dd:.2f}%, équité {acct.equity:.2f} / plus haut "
+                           f"{rs['peak_equity']:.2f}) : intervention manuelle requise")
             elif w >= c.max_weekly_loss_pct:
                 self._halt(f"Limite hebdomadaire atteinte ({w:.2f}%)")
             elif d >= c.max_daily_loss_pct:
@@ -418,7 +471,8 @@ class AgentRuntime:
             except Exception as e:  # noqa: BLE001
                 o.status, o.status_reason = "échec", f"évaluation impossible : {e}"
         ranked = self.brain.rank(live)
-        blocked = (f"arrêt de sécurité ({self.halt_reason})" if self.halted else "agent en pause" if self.paused
+        blocked = (f"arrêt de sécurité ({self.halt_reason})" if self.halted else self.account_doubt if self.account_doubt
+                   else "agent en pause" if self.paused
                    else "exécution automatique coupée (/auto on pour reprendre)" if not self.auto_trading
                    else "observation seulement (compte réel non autorisé)" if not self.trading_allowed else "")
         blocked = self._active_mode_check(acct, now) or blocked
@@ -473,6 +527,12 @@ class AgentRuntime:
         return ranked
 
     def _try_execute(self, sig: Signal, acct, positions, tick, now: datetime) -> dict:
+        ref = self._eq_ref
+        if self.account_doubt or not acct.equity or acct.equity <= 0 \
+                or (ref and abs(acct.equity / ref - 1) * 100 > EQUITY_JUMP_PCT):
+            # la taille se calcule sur l'équité : jamais sur une lecture suspecte (une équité gonflée = lot trop gros)
+            return {"status": "blocked", "reasons": [f"lecture du compte suspecte (équité {acct.equity:.2f}"
+                                                     f"{f', référence {ref:.2f}' if ref else ''}) : pas d'ordre"]}
         news = self.calendar.block_reason(sig.symbol, now)
         price = tick.ask if sig.direction == "BUY" else tick.bid
         rd = self.risk.evaluate(sig, acct, positions, tick, self.risk_state(), self.broker.value_per_price_unit,
@@ -672,7 +732,8 @@ class AgentRuntime:
 
     def resume(self, by: str = "user") -> str:
         if self.halted and self.halt_reason.startswith("Drawdown"):
-            return f"Reprise refusée : {self.halt_reason}. Utilisez la réinitialisation de sécurité dans l'application."
+            return (f"Reprise refusée : {self.halt_reason}. Vérifiez le compte dans MT5, puis /reset (ou "
+                    "« Réinitialiser la sécurité » dans l'application).")
         self.paused, self.halted, self.halt_reason = False, False, ""
         self._persist()
         self._event("contrôle", f"Reprise des entrées ({by})", notify=True)
@@ -681,12 +742,15 @@ class AgentRuntime:
     def reset_safety(self, by: str = "user") -> str:
         rs = self.store.get("risk_state") or {}
         eq = self.broker.account().equity
-        rs.update(peak_equity=eq, day_start_equity=eq, week_start_equity=eq)
+        rs.update(peak_equity=eq, day_start_equity=eq, week_start_equity=eq, last_equity=eq)
         self.store.set("risk_state", rs)
-        self.halted, self.halt_reason = False, ""
+        # l'arrêt de sécurité avait aussi mis l'agent en pause : la réinitialisation, demandée exprès, le relance
+        self.halted, self.halt_reason, self.paused = False, "", False
+        self._eq_ref, self._eq_new, self._eq_odd, self.account_doubt = eq, None, 0, ""
         self._persist()
-        self._event("sécurité", f"Réinitialisation des compteurs de risque par {by}", "warning", notify=True)
-        return "Compteurs de risque réinitialisés"
+        self._event("sécurité", f"Réinitialisation des compteurs de risque par {by} (référence : équité {eq:.2f}) ; "
+                                "entrées reprises", "warning", notify=True)
+        return f"Compteurs de risque réinitialisés (référence {eq:.2f}) : entrées reprises"
 
     def emergency_stop(self, close_all: bool = True, by: str = "user") -> str:
         with self.lock:
@@ -779,13 +843,14 @@ class AgentRuntime:
         cur = lambda: (self.broker.account().currency if self.broker.is_connected() else "")  # noqa: E731
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
-            "/help": lambda a: ("Agent IA Forex — /status /positions /performance /pause /resume /auto /go /stop "
-                                "/close /utilisateurs"),
+            "/help": lambda a: ("Agent IA Forex — /status /positions /performance /pause /resume /reset /auto /go "
+                                "/stop /close /utilisateurs"),
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
             "/pause": lambda a: self.pause("telegram"),
             "/resume": lambda a: self.resume("telegram"),
+            "/reset": lambda a: self.reset_safety("telegram"),
             "/auto": lambda a: self.set_auto(a[0].lower() == "on", "telegram") if a
             else f"Exécution auto : {'ON' if self.auto_trading else 'OFF'} (/auto on|off)",
             "/go": lambda a: self.force_best("telegram"),

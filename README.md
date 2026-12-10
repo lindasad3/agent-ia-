@@ -97,7 +97,8 @@ cp .env.example .env           # remplir (ou : python scripts/setup.py all)
 ```
 
 * **Application Web** : http://127.0.0.1:8000 (Accueil, Décisions, Historique, Risque, Réglages).
-* **Telegram** : /status /positions /performance /pause /resume /auto /go (ordre de test) /stop /close /utilisateurs.
+* **Telegram** : /status /positions /performance /pause /resume /reset (relance après un arrêt de sécurité, compte
+  vérifié dans MT5) /auto /go (ordre de test) /stop /close /utilisateurs.
 * **Simulation** : `FXA_BROKER=paper` après `scripts/download_data.py` (data/fx/*.parquet, non versionné).
 * **Diagnostic (VPS)** : `scripts/diagnose.py` (dont la version qui tourne) · **Autopsie des trades** :
   `scripts/post_mortem.py` (agent épuré séparé de l'ancienne version).

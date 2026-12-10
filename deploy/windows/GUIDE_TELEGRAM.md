@@ -36,6 +36,7 @@ Envoyer un message de test*.
 | `/performance` | statistiques des trades enregistrés |
 | `/signals` | derniers signaux |
 | `/pause` · `/resume` | suspendre / reprendre les nouvelles entrées (PIN si configuré) |
+| `/reset` | après un arrêt de sécurité (drawdown) : vérifier le compte dans MT5, puis réinitialiser les compteurs et reprendre (PIN si configuré) |
 | `/mode` · `/mode auto` · `/mode manual` | consulter / changer le mode |
 | `/auto on` · `/auto off` | exécution automatique ON/OFF |
 | `/stop` | arrêt d'urgence : exécution auto OFF, entrées bloquées, positions de l'agent fermées |

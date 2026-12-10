@@ -267,6 +267,10 @@ class MT5Broker(Broker):
         a = self.mt5.account_info()
         if a is None:
             raise ConnectionError("Compte MT5 indisponible")
+        if self.login and int(a.login) != int(self.login):
+            # terminal passé sur un autre compte : jamais ses chiffres pour les limites de risque ; reconnexion
+            self._connected = False
+            raise ConnectionError(f"Le terminal MT5 est sur le compte {a.login} au lieu de {self.login} : reconnexion")
         return AccountInfo(balance=a.balance, equity=a.equity, margin_free=a.margin_free, currency=a.currency,
                            leverage=a.leverage, login=a.login, server=a.server, is_demo=self.is_demo_account(a), name=a.name)
 
