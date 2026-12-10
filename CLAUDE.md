@@ -68,10 +68,12 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   trend_breakout, session_breakout (petits gains). Les 3 cassures refusent une entrée à plus d'1 ATR au-delà du
   niveau cassé (`chased`, pas d'achat au sommet d'une bougie géante — `tests/test_entry_rules.py`, vraies bougies or du 7/12).
 - `forex_agent/agent/runtime.py` — boucle 20 s ; marché fermé chez le broker (code 10018, jour férié US pour QQQM)
-  → plus d'essai ni de message sur cet instrument jusqu'au lendemain. Lecture du compte suspecte (équité qui saute
-  de > 10 % en un cycle, autre login dans le terminal) → ignorée pour les limites de risque, aucune entrée tant
-  qu'elle n'est pas confirmée ~5 min (vu le 10/12 : équité lue 72,52 sur un compte à 9 850 € → faux drawdown et agent
-  bloqué). Après un arrêt de sécurité : `/reset` sur Telegram (ou bouton de l'application). `forex_agent/risk/engine.py` — gardien du
+  → plus d'essai ni de message sur cet instrument jusqu'au lendemain. Équité qui saute de > 10 % en un cycle →
+  aucune entrée ni ordre dimensionné dessus tant qu'elle n'est pas confirmée ~5 min ; confirmée, elle compte (une vraie
+  chute déclenche l'arrêt de sécurité). Autre login dans le terminal → jamais lu, reconnexion. Après un arrêt de
+  sécurité : `/reset` sur Telegram (ou bouton de l'application), seulement après vérification du compte dans MT5.
+  Vu le 10/12 : compte démo réellement tombé à ~70 € par des tests extérieurs sur le même compte → l'arrêt de sécurité
+  a eu raison. Le compte MT5 de l'agent est réservé à l'agent (tests manuels ou autres robots : un autre compte). `forex_agent/risk/engine.py` — gardien du
   risque : 10 positions au plus, ordre ≤ 50 % de la marge libre (`order_calc_margin` MT5), même marché refusé.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis

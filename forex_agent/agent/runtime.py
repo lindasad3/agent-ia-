@@ -39,9 +39,9 @@ from ..version import code_version
 log = logging.getLogger("agent")
 TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet instrument
 MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
-# Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est suspecte (terminal MT5 qui
-# redémarre, compte pas encore synchronisé). Avec 0,3-0,5 % de risque par trade, un vrai mouvement pareil en 20 s
-# est impossible. Elle n'est acceptée que si elle se confirme ~5 min (dépôt, retrait) ; d'ici là, aucune entrée.
+# Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
+# redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
+# l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
 EQUITY_JUMP_PCT = 10.0
 EQUITY_CONFIRM_CYCLES = 15
 
@@ -302,10 +302,12 @@ class AgentRuntime:
         return out
 
     def _account_ok(self, acct) -> bool:
-        """Une lecture absurde du compte ne doit jamais déclencher un arrêt de sécurité, ni devenir le capital de
-        référence du jour (vu le 10/12 : « équité début de jour 72,52 » sur un compte à 9 850 €, puis un faux
-        drawdown de 15,9 % qui a bloqué l'agent). Elle est mise de côté et bloque les entrées tant qu'elle n'est
-        pas confirmée par ~5 min de lectures cohérentes entre elles (dépôt, retrait, vraie variation)."""
+        """Une équité qui saute brutalement est mise de côté et bloque les entrées tant qu'elle n'est pas confirmée
+        par ~5 min de lectures cohérentes entre elles : un raté du terminal ne déclenche pas d'arrêt, ne dimensionne
+        aucun ordre et ne devient pas une référence. Confirmée (vraie perte, dépôt, retrait), elle compte
+        normalement : une vraie chute déclenche l'arrêt de sécurité, qui attend /reset.
+        Vu le 10/12 : le compte est réellement tombé à ~70 € à cause de tests extérieurs faits sur le même compte
+        démo ; l'arrêt de sécurité a eu raison. Le compte de l'agent ne doit servir qu'à l'agent."""
         eq = float(acct.equity or 0.0)
         ref = self._eq_ref
         if not ref:   # après un redémarrage : la valeur médiane des références enregistrées (une seule peut être fausse)
@@ -329,23 +331,17 @@ class AgentRuntime:
             return True
         was = f"{ref:.2f}" if ref else "?"
         if not self.account_doubt:
-            self._event("sécurité", f"Lecture du compte incohérente : équité {eq:.2f} (compte {acct.login}) au lieu "
-                                    f"d'environ {was}. Ignorée pour les limites de risque ; aucune nouvelle "
-                                    "entrée tant qu'elle n'est pas confirmée.", "warning", notify=True)
-        self.account_doubt = f"lecture du compte incohérente (équité {eq:.2f} au lieu d'environ {was})"
+            self._event("sécurité", f"Variation brutale du compte {acct.login} : équité {eq:.2f} au lieu d'environ "
+                                    f"{was}. Vérifiez dans MT5 (raté de lecture, ou trades extérieurs à l'agent sur ce "
+                                    "compte ?). Aucune nouvelle entrée tant que ce n'est pas confirmé (~5 min).",
+                        "warning", notify=True)
+        self.account_doubt = f"variation brutale du compte à vérifier (équité {eq:.2f} au lieu d'environ {was})"
         return False
 
     def _risk_limits(self, acct) -> None:
         now = self.clock()
         rs = self.store.get("risk_state") or {}
         rs["last_equity"] = acct.equity
-        # capital de référence enregistré par une lecture absurde (avant cette protection) : remplacé
-        for k in ("day_start_equity", "week_start_equity"):
-            v = rs.get(k)
-            if v is not None and acct.equity > 0 and not 0.5 <= v / acct.equity <= 2.0:
-                self._event("sécurité", f"Capital de référence aberrant ({k} = {v:.2f}, équité {acct.equity:.2f}) : "
-                                        "remplacé par l'équité actuelle", "warning", notify=True)
-                rs[k] = acct.equity
         day, week = now.strftime("%Y-%m-%d"), "%d-W%02d" % now.isocalendar()[:2]
         if rs.get("day") != day:
             rs["day"], rs["day_start_equity"] = day, acct.equity

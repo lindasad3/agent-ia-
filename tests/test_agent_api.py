@@ -247,18 +247,18 @@ class _Equity:
 
 
 def test_absurd_account_reading_never_halts_the_agent(rt):
-    """Vu le 10/12 : équité lue 72,52 puis un faux drawdown de 15,9 % sur un compte à 9 850 € -> agent bloqué.
-    Une lecture absurde est ignorée pour les limites, bloque les entrées le temps du doute, puis tout reprend."""
+    """Un raté de lecture (équité absurde le temps de quelques cycles) ne déclenche pas d'arrêt et ne devient pas
+    une référence : il bloque les entrées le temps du doute, puis tout reprend."""
     from forex_agent.agent.runtime import EQUITY_CONFIRM_CYCLES
     rt.cycle()
     eq = rt.broker.account().equity
     acc = rt.broker.account = _Equity(rt, 72.52)
     rt.cycle()
     rt.cycle()
-    assert not rt.halted and "incohérente" in rt.account_doubt
+    assert not rt.halted and "variation brutale" in rt.account_doubt
     rs = rt.store.get("risk_state")
     assert rs["day_start_equity"] > 0.5 * eq and rs["peak_equity"] >= eq, "jamais une référence absurde"
-    assert any("incohérente" in e["message"] for e in rt.store.events(50, category="sécurité"))
+    assert any("Variation brutale" in e["message"] for e in rt.store.events(50, category="sécurité"))
     acc.value = None                       # la lecture redevient normale
     rt.cycle()
     assert not rt.account_doubt and not rt.halted and not rt.paused
@@ -282,7 +282,7 @@ def test_absurd_reading_blocks_entries_until_it_clears(rt):
     rt.broker.market.advance(60)
     rt.cycle()
     assert not rt.broker.positions(rt.magic), "aucune entrée sur une lecture suspecte"
-    assert any("lecture du compte incohérente" in (o.get("reason") or "") for o in rt.opportunity_board())
+    assert any("variation brutale du compte" in (o.get("reason") or "") for o in rt.opportunity_board())
 
 
 def test_real_drawdown_still_halts(rt):
@@ -301,14 +301,24 @@ def test_real_drawdown_still_halts(rt):
     assert "entrées reprises" in msg and not rt.halted and not rt.paused
 
 
-def test_aberrant_stored_reference_is_replaced(rt):
+def test_real_crash_from_outside_trades_keeps_the_agent_halted(rt):
+    """Vu le 10/12 : tests extérieurs sur le même compte démo, équité réellement tombée à ~70 €. Une fois la chute
+    confirmée, elle compte : arrêt de sécurité, références conservées, rien ne reprend sans /reset."""
+    from forex_agent.agent.runtime import EQUITY_CONFIRM_CYCLES
     rt.cycle()
+    rs0 = dict(rt.store.get("risk_state"))
+    acc = rt.broker.account = _Equity(rt, 70.0)
+    for _ in range(EQUITY_CONFIRM_CYCLES):
+        rt.cycle()
+    assert rt.halted and rt.halt_reason.startswith("Drawdown") and not rt.account_doubt
     rs = rt.store.get("risk_state")
-    rs["day_start_equity"] = 72.52            # enregistré par une ancienne version sur une lecture absurde
-    rt.store.set("risk_state", rs)
+    assert rs["peak_equity"] == rs0["peak_equity"] and rs["week_start_equity"] == rs0["week_start_equity"]
+    n = len(rt.broker.positions(rt.magic))
+    rt.broker.market.advance(60)
     rt.cycle()
-    assert rt.store.get("risk_state")["day_start_equity"] > 1000
-    assert any("aberrant" in e["message"] for e in rt.store.events(50, category="sécurité"))
+    assert rt.halted and len(rt.broker.positions(rt.magic)) <= n, "aucune nouvelle entrée"
+    assert "Reprise refusée" in rt.resume("telegram")
+    acc.value = None
 
 
 def test_absurd_first_reading_after_restart_is_not_trusted(rt, tmp_path):
@@ -327,5 +337,4 @@ def test_absurd_first_reading_after_restart_is_not_trusted(rt, tmp_path):
     assert not r2.halted and r2.account_doubt
     r2.broker.account.value = None
     r2.cycle()
-    assert not r2.halted and not r2.account_doubt
-    assert r2.store.get("risk_state")["day_start_equity"] == pytest.approx(eq, rel=0.05), "référence absurde remplacée"
+    assert not r2.halted and not r2.account_doubt and r2.store.get("risk_state")["last_equity"] == pytest.approx(eq)
