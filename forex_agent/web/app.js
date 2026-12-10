@@ -114,11 +114,11 @@ async function pageJournal() {
                     disc.day_note ? esc(disc.day_note) : null].filter(Boolean);
   const am = d.active_mode || {}, pr = am.progress || {}, ru = am.rules || {}, day = am.day || {};
   const amText = !am.enabled ? "" : am.status === "arrêté" ? `Arrêté : ${esc(am.verdict || "")}`
-    : `${am.status === "essai" ? `Essai : ${pr.n || 0}/${ru.trial_trades || 40} trades · jour ${num(pr.days || 0, 0)}/${num(ru.trial_days || 21, 0)}`
+    : `${am.status === "essai" ? `Essai : ${pr.n || 0}${ru.trial_trades ? "/" + ru.trial_trades : ""} trades · jour ${num(pr.days || 0, 0)}/${num(ru.trial_days || 7, 0)}`
        : "Gardé après l'essai"}${pr.mean_r != null ? ` · moyenne ${signed(pr.mean_r, 2)} R` : ""}
        ${day.date ? ` · aujourd'hui ${signed(day.r, 1)} R (arrêt des entrées à +${ru.day_win_r} / −${ru.day_loss_r} R)` : ""}
-       <div class="muted">Plusieurs positions à la fois, chacune sur un instrument différent (jamais deux fois le même), mises plus petites.
-       Retour automatique aux réglages normaux si la moyenne est négative après ${ru.trial_trades} trades ou ${num(ru.trial_days, 0)} jours.</div>`;
+       <div class="muted">${esc(ru.name || "")} — plusieurs positions à la fois, chacune sur un instrument différent (jamais deux fois le même), mises plus petites.
+       Retour automatique aux réglages normaux si la moyenne est négative, jugé ${esc(ru.judged || "")}.</div>`;
   return `
   <h1>Décisions de l'agent</h1>
   <div class="card"><h2>Ce qu'il surveille en ce moment</h2>

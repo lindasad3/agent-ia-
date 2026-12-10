@@ -11,6 +11,7 @@ import threading
 import time
 import traceback
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,7 @@ class AgentRuntime:
         self.sim_minutes = sim_minutes_per_cycle
         self.backup_dir, self.backup_every = Path(backup_dir), backup_every_hours * 3600
         self.discipline = discipline or Discipline()
+        self._discipline_base = self.discipline.cfg   # réglages du mode normal ; le mode actif les raccourcit
         self.active = ActiveMode(active_mode, store.get("active_mode"))   # essai du mode actif (brain/active.py)
         self._day_stop_noted = ""
         self._closing: set[str] = set()   # positions fermées chez le broker, clôture pas encore enregistrée
@@ -184,12 +186,13 @@ class AgentRuntime:
         if how := self.active.begin(self.clock()):
             self.store.set("active_mode", self.active.state)
             c = self.active.cfg
-            self._event("system", f"Mode actif : essai {how} sur le compte démo — plusieurs positions à la fois, chacune "
-                                  f"sur un instrument différent (jamais deux fois le même), environ "
-                                  f"{self.risk.cfg.risk_per_trade_pct * c.risk_frac:.1f} % du compte par trade, nouvelles "
+            self._event("system", f"Mode actif : essai {how} sur le compte démo ({c.rules}) — plusieurs positions à la "
+                                  f"fois, chacune sur un instrument différent (jamais deux fois le même), environ "
+                                  f"{self.risk.cfg.risk_per_trade_pct * c.risk_frac:.1f} % du compte par trade ; petits gains "
+                                  f"aussi sur les devises (Londres + New York), quotas de {c.quota} par famille ; nouvelles "
                                   f"entrées arrêtées pour la journée à +{c.day_win_r:g} R ou -{c.day_loss_r:g} R. "
-                                  f"Jugé après {c.trial_trades} trades ou {c.trial_days:.0f} jours : retour automatique aux "
-                                  "réglages normaux si la moyenne par trade est négative.", notify=True)
+                                  f"Jugé {c.judged()} : retour automatique aux réglages normaux si la moyenne par trade "
+                                  "est négative.", notify=True)
         self._apply_mode()
         mode = (f"mode actif ({self.active.state.get('status')})" if self.active.on else "mode normal")
         state = (f", ⛔ entrées bloquées : {self.halt_reason}" if self.halted else ", ⏸ en pause" if self.paused else "")
@@ -392,6 +395,9 @@ class AgentRuntime:
         """Le cerveau et le Risk Engine suivent le mode choisi (actif pendant l'essai, ou gardé après)."""
         on = self.active.on
         self.brain.active = self.active.cfg if on else None
+        c = self.active.cfg
+        self.discipline.cfg = (replace(self._discipline_base, loss_pause_min=c.loss_pause_min,
+                                       strategy_stop_losses=c.strategy_stop_losses) if on else self._discipline_base)
 
     def _active_mode_check(self, acct, now: datetime) -> str:
         """Juge l'essai quand ses conditions sont réunies ; renvoie la raison d'arrêt de la journée, sinon ''."""
@@ -481,7 +487,7 @@ class AgentRuntime:
             if blocked:
                 o.status, o.status_reason = "bloquée", blocked
                 continue
-            if acted >= self.brain.cfg.max_new_per_round:
+            if acted >= self.brain.new_per_round():
                 o.status_reason = "limite d'entrées par cycle : réévaluée au prochain cycle"
                 continue
             if o.symbol in self._closing:

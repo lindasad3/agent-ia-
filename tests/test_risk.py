@@ -105,7 +105,7 @@ def test_order_must_fit_in_half_of_the_free_margin():
 def test_settings_saved_by_older_versions():
     cfg = RiskConfig.from_dict({"max_open_positions": 5, "max_sl_pips": {"XAUUSD": 9999}, "max_spread_pips": {}})
     assert cfg.max_open_positions == 10, "ancienne valeur par défaut (5) : remplacée par 10"
-    assert cfg.max_sl_pips["XAUUSD"] == 400 and cfg.max_sl_pips["XAGUSD"] == 110, "plafonds de stop non réglables"
+    assert cfg.max_sl_pips["XAUUSD"] == 800 and cfg.max_sl_pips["XAGUSD"] == 220, "plafonds de stop non réglables"
     cfg = RiskConfig.from_dict({"max_open_positions": 5, "max_margin_frac": 0.5})
     assert cfg.max_open_positions == 5, "5 choisi par l'utilisateur dans cette version : gardé"
 
@@ -125,3 +125,15 @@ def test_volume_too_small_rejected():
 def test_pip_specs():
     assert get_spec("EURUSD").pip_size == 0.0001 and get_spec("USDJPY").pip_size == 0.01
     assert get_spec("XAUUSD").contract_size == 100
+
+
+def test_gold_big_gain_stop_of_2026_is_accepted():
+    """Or 2026 : ATR H4 ≈ 38 $, un gros gain H4 demande un stop d'environ 76 $ (2 ATR). Plafond 80 $ (choix de
+    l'utilisateur le 10/12) : accepté, avec une taille plus petite — le risque en euros ne change pas."""
+    g = sig("XAUUSD", entry=3800.0, sl=3724.0, tp=4028.0)
+    rd = RiskEngine().evaluate(g, acct(100_000), [], Tick("XAUUSD", 3800.0, 3800.3, NOW), state(100_000), vfn, now=NOW)
+    assert rd.approved, rd.rejections
+    assert rd.risk_amount <= 500 + 1e-6 and rd.volume == pytest.approx(0.06, abs=0.001), "compte 100 000 : 0,06 lot"
+    g = sig("XAUUSD", entry=3800.0, sl=3715.0, tp=4055.0)   # 85 $ : au-delà du plafond
+    rd = RiskEngine().evaluate(g, acct(100_000), [], Tick("XAUUSD", 3800.0, 3800.3, NOW), state(100_000), vfn, now=NOW)
+    assert not rd.approved

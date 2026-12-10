@@ -68,7 +68,8 @@ def main() -> int:
         m = am.measure(store.trades(status="closed", limit=2000, source="agent"), now)
         c = am.cfg
         p(f"   mode actif : {am.state.get('status')} depuis le {am.state.get('since', '')[:10]} · "
-          f"{m['n']}/{c.trial_trades} trades · jour {m['days']:.0f}/{c.trial_days:.0f} · "
+          f"{m['n']}{f'/{c.trial_trades}' if c.trial_trades else ''} trades · jour {m['days']:.0f}/{c.trial_days:.0f} "
+          f"(jugé {c.judged()}) · "
           + (f"moyenne {m['mean_r']:+.2f} R par trade · " if m["mean_r"] is not None else "")
           + f"net {m['net']:+.2f}" + ("" if st.active_mode else "  (désactivé par FXA_ACTIVE_MODE=false)"))
         if am.state.get("verdict"):

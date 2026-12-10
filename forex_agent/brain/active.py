@@ -1,18 +1,27 @@
-"""Mode actif : plus de positions dans la journée, des mises plus petites, et l'agent sait s'arrêter.
+"""Mode actif (« essai libéré », voulu par l'utilisateur le 10/12 : agent débloqué, beaucoup de positions
+dynamiques, gestion du risque sans être restrictif) : plus de positions dans la journée, des mises plus petites, et
+l'agent sait s'arrêter.
+
+  * plus d'occasions : petits gains aussi sur les devises pendant Londres + New York (le filtre des frais <= 10 % du
+    risque reste), un prix déjà parti jusqu'à 0,4 R accepté (0,25 R en mode normal), score minimal 50, quotas de 5
+    par famille, 4 paris au plus sur une même devise, jusqu'à 3 entrées par cycle ; discipline plus courte (pause de
+    20 min après une perte au lieu de 45, stratégie stoppée après 3 pertes du jour au lieu de 2) ;
 
   * plusieurs positions en même temps, chacune sur un instrument différent : jamais deux fois le même
     (choix de l'utilisateur) ; 11 instruments (or, argent, NASDAQ, 8 paires) pour en avoir plus dans la journée ;
-    quotas de 3 par famille au lieu de 2 petits / 2 moyens / 1 gros ; 3 instruments au plus qui parient sur une
-    même devise dans le même sens (3 x 0,3 % ≈ 2 x 0,5 % du mode normal : même risque par devise) ;
+    quotas de 5 par famille au lieu de 2 petits / 2 moyens / 1 gros ; 4 instruments au plus qui parient sur une
+    même devise dans le même sens (4 x 0,3 % = 1,2 %, sous la limite d'exposition par devise du Risk Engine) ;
   * environ 0,3 % du compte par trade (0,6 x le maximum du Risk Engine) : le plafond de risque total (2,5 %)
     ne bouge pas ;
   * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint +3 R ou -2 R
     (1 R = la mise du mode actif ; les positions ouvertes restent gérées par le gardien ; +3 R choisi par
     l'utilisateur le 8/12 pour laisser place à plusieurs gains dans la journée) ;
   * c'est un essai sur le compte démo, jugé avec des conditions fixées à l'avance (décision de l'utilisateur) :
-    après 40 trades, ou après 3 semaines avec au moins 10 trades, si la moyenne par trade est négative
-    -> retour automatique aux réglages normaux ; sinon le mode actif est gardé. Quand les règles changent
-    (`ActiveConfig.rules`), l'essai repart de zéro : seuls les trades ouverts depuis comptent.
+    au bout de 7 jours (au moins 10 trades), si la moyenne par trade est négative -> retour automatique aux
+    réglages normaux ; sinon le mode actif est gardé. Quand les règles changent (`ActiveConfig.rules`), l'essai
+    repart de zéro : seuls les trades ouverts depuis comptent.
+  * ne bougent pas : risque max par trade, stop toujours posé et jamais élargi, une seule position par instrument,
+    limites du Risk Engine (-3 %/jour, -6 %/semaine, drawdown 10 %, risque total 2,5 %, exposition par devise 1,5 %).
 """
 from __future__ import annotations
 
@@ -24,15 +33,28 @@ TRIAL, KEPT, STOPPED = "essai", "gardé", "arrêté"
 
 @dataclass
 class ActiveConfig:
-    rules: str = "1 position par instrument, 11 instruments, arrêt +3 R"   # si elle change, l'essai repart de zéro
-    quota: int = 3                 # par famille, tous instruments confondus
-    same_currency: int = 3         # instruments qui parient sur une même devise dans le même sens
+    rules: str = "essai libéré 7 jours : petits gains devises, stops x2, quotas 5"   # si elle change, l'essai repart
+    quota: int = 5                 # par famille, tous instruments confondus (10 positions au plus au total)
+    same_currency: int = 4         # instruments qui parient sur une même devise dans le même sens (4 x 0,3 % < 1,5 %)
     risk_frac: float = 0.6         # 0,6 x 0,5 % = 0,3 % du compte par trade
     day_win_r: float = 3.0         # journée finie à +3 R réalisés
     day_loss_r: float = 2.0        # ... ou à -2 R réalisés
-    trial_trades: int = 40
-    trial_days: float = 21.0
-    trial_min_trades: int = 10     # au bout de 3 semaines, on ne juge pas sur moins de 10 trades
+    # plus d'occasions (le mode normal garde ses réglages prudents)
+    min_score: float = 50.0
+    max_entry_drift_r: float = 0.4   # prix déjà parti vers l'objectif : accepté jusqu'à 0,4 R (le Risk Engine
+                                     # refuse toujours un objectif restant < 0,8 x le risque)
+    max_new_per_round: int = 3
+    fx_petits: bool = True           # petits gains M15 sur les devises pendant Londres + New York
+    loss_pause_min: float = 20.0     # discipline : pause sur l'instrument après une perte
+    strategy_stop_losses: int = 3    # discipline : pertes du jour avant d'arrêter une stratégie
+    trial_trades: int = 0            # 0 : pas de verdict au nombre de trades, seulement au bout de trial_days
+    trial_days: float = 7.0
+    trial_min_trades: int = 10       # au bout de 7 jours, on ne juge pas sur moins de 10 trades
+
+    def judged(self) -> str:
+        if self.trial_trades:
+            return f"après {self.trial_trades} trades ou {self.trial_days:.0f} jours"
+        return f"au bout de {self.trial_days:.0f} jours (au moins {self.trial_min_trades} trades)"
 
 
 def _aware(x) -> datetime | None:
@@ -102,7 +124,7 @@ class ActiveMode:
             return ""
         m, c = self.measure(closed, now), self.cfg
         n, days = m["n"], m["days"]
-        if not (n >= c.trial_trades or (days >= c.trial_days and n >= c.trial_min_trades)):
+        if not ((c.trial_trades and n >= c.trial_trades) or (days >= c.trial_days and n >= c.trial_min_trades)):
             return ""
         mean = m["mean_r"] or 0.0
         base = f"{n} trades en {days:.0f} jours, moyenne {mean:+.2f} R par trade, total {m['net']:+.2f}"
@@ -122,4 +144,5 @@ class ActiveMode:
                 "progress": self.progress, "day": self.day,
                 "rules": {"name": c.rules, "quota": c.quota, "same_currency": c.same_currency,
                           "risk_frac": c.risk_frac, "day_win_r": c.day_win_r,
-                          "day_loss_r": c.day_loss_r, "trial_trades": c.trial_trades, "trial_days": c.trial_days}}
+                          "day_loss_r": c.day_loss_r, "trial_trades": c.trial_trades, "trial_days": c.trial_days,
+                          "judged": c.judged()}}

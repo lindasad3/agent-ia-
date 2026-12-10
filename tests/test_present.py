@@ -50,7 +50,7 @@ def test_windows_and_rollover():
     assert in_window("NAS100", TUE_15) and not in_window("NAS100", TUE_10)
     assert in_window("XAGUSD", TUE_10) and not in_window("XAGUSD", TUE_18), "l'argent vit aux heures de l'or"
     assert in_window("QQQM", TUE_15) and not in_window("QQQM", TUE_10) and not in_window("QQQM", TUE_18)
-    assert not in_window("EURUSD", TUE_10), "pas de petits gains sur les devises (frais)"
+    assert in_window("EURUSD", TUE_10) and not in_window("EURUSD", TUE_18), "devises : Londres + New York"
     assert in_rollover(TUE_2230) and not in_rollover(TUE_10)
 
 

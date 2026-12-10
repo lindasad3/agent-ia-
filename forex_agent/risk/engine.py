@@ -31,12 +31,15 @@ class RiskConfig:
     max_slippage_pips: float = 1.5
     duplicate_window_min: int = 60
     min_sl_pips: float = 5.0
-    # Stops resserrés (fini les stops à 300 $ sur l'or) : or <= 40 $, NASDAQ <= 400 points, devises <= 100 pips.
-    # Argent <= 1,10 $ : même stop que l'or mesuré en volatilité (ATR de l'argent ≈ 0,029 x celui de l'or, broker 2026) ;
-    # QQQM <= 4 $ (≈ 1,6 % du prix, comme 400 points sur le NASDAQ)
-    max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 100.0, "XAUUSD": 400.0, "XAGUSD": 110.0,
+    # Stops plafonnés : or <= 80 $, NASDAQ <= 800 points, devises <= 100 pips (150-200 pour les paires en yen).
+    # Relevés le 10/12/2026 (choix de l'utilisateur, essai libéré) : l'ATR H4 de l'or vaut ≈ 38 $ en 2026, le stop
+    # d'un gros gain (2 ATR ≈ 76 $) était refusé à 40 $ alors que c'est la seule recette à l'avantage mesuré.
+    # Le risque en euros ne change pas : un stop plus large donne un lot plus petit (0,3-0,5 % du compte).
+    # Argent <= 2,20 $ (même stop que l'or mesuré en volatilité, ATR ≈ 0,029 x celui de l'or) ;
+    # QQQM <= 8 $ (≈ 3 % du prix, comme 800 points sur le NASDAQ)
+    max_sl_pips: dict[str, float] = field(default_factory=lambda: {"DEFAULT": 100.0, "XAUUSD": 800.0, "XAGUSD": 220.0,
                                                                     "GBPJPY": 200.0, "EURJPY": 150.0, "USDJPY": 150.0,
-                                                                    "NAS100": 400.0, "QQQM": 400.0})
+                                                                    "NAS100": 800.0, "QQQM": 800.0})
     max_margin_frac: float = 0.5        # un ordre n'utilise jamais plus de la moitié de la marge libre (actions : 1 part = 1 lot)
     min_score: float = 50.0
 

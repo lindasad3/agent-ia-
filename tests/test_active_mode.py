@@ -1,5 +1,6 @@
-"""Mode actif : plusieurs positions à la fois mais jamais deux sur un même instrument, ~0,3 % par trade, arrêt de la
-journée à +3 R / -2 R, essai jugé avec des conditions fixées à l'avance (retour automatique si la moyenne est négative)."""
+"""Mode actif (essai libéré) : plusieurs positions à la fois mais jamais deux sur un même instrument, ~0,3 % par trade,
+plus d'occasions (petits gains devises, prix parti jusqu'à 0,4 R, quotas 5), arrêt de la journée à +3 R / -2 R, essai
+jugé au bout de 7 jours (retour automatique si la moyenne est négative)."""
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -48,20 +49,40 @@ def test_never_two_positions_on_one_instrument_in_either_mode():
 
 def test_active_mode_quota_and_currency_bets():
     b = active_brain()
-    ok, why = b.eligible(gold_opp("moyen"), [], {"moyen": 3})
+    ok, why = b.eligible(gold_opp("moyen"), [], {"moyen": 5})
     assert not ok and "quota" in why
-    ok, _ = b.eligible(gold_opp("moyen"), [], {"moyen": 2})
-    assert ok, "quota de 3 par famille en mode actif"
-    # or BUY + EURUSD BUY : 2 instruments contre le dollar, un 3e est permis en mode actif (3 x 0,3 % ≈ 2 x 0,5 %)
+    ok, _ = b.eligible(gold_opp("moyen"), [], {"moyen": 4})
+    assert ok, "quota de 5 par famille en mode actif"
+    # or BUY + EURUSD BUY : 2 instruments contre le dollar ; mode normal : 2 au plus, mode actif : 4 (4 x 0,3 % < 1,5 %)
     pos = [gold(1), Position(3, "EURUSD", "BUY", 0.2, 1.10, 1.098, 1.104, NOW)]
     usdchf = opp(symbol="USDCHF", direction="SELL", entry=0.88, sl=0.882, tp=0.876)
-    ok, why = b.eligible(usdchf, pos, {})
-    assert ok, why
     ok, why = PresentBrain([], PresentConfig()).eligible(usdchf, pos, {})
     assert not ok and "USD" in why, "mode normal : 2 au plus"
     pos.append(Position(4, "GBPUSD", "BUY", 0.2, 1.27, 1.268, 1.274, NOW))
     ok, why = b.eligible(usdchf, pos, {})
-    assert not ok and "USD" in why, "un 4e pari contre le dollar : refusé"
+    assert ok, why
+    pos.append(Position(5, "AUDUSD", "BUY", 0.2, 0.66, 0.659, 0.662, NOW))
+    ok, why = b.eligible(usdchf, pos, {})
+    assert not ok and "USD" in why, "un 5e pari contre le dollar : refusé"
+
+
+def test_freed_trial_gives_more_chances_in_active_mode_only():
+    from tests.test_present import TUE_15, _Bars, _Fixed, ev
+    strategies = [_Fixed("momentum"), _Fixed("session_breakout")]
+    normal, actif = PresentBrain(strategies, PresentConfig()), PresentBrain(strategies, PresentConfig())
+    actif.active = ActiveConfig()
+    assert not normal.detect("EURUSD", "M15", _Bars(TUE_15), 0, TUE_15), "mode normal : pas de petits gains devises"
+    got = actif.detect("EURUSD", "M15", _Bars(TUE_15), 0, TUE_15)
+    assert got and all(o.family == "petit" for o in got), "essai libéré : petits gains devises à Londres/New York"
+    late = NOW.replace(hour=18)
+    assert not actif.detect("EURUSD", "M15", _Bars(late), 0, late), "hors de Londres + New York"
+    # prix déjà parti de 0,3 R vers l'objectif : trop tard en mode normal, encore pris pendant l'essai libéré
+    o1, o2 = opp(), opp()
+    ev(normal, o1, 1.1006, 1.10062)
+    ev(actif, o2, 1.1006, 1.10062)
+    assert o1.status == "écartée" and "trop tard" in o1.status_reason
+    assert o2.status == "prête", o2.status_reason
+    assert actif.new_per_round() == 3 and normal.new_per_round() == 2
 
 
 def test_active_mode_signal_is_smaller_and_tagged():
@@ -147,15 +168,15 @@ def test_trial_is_judged_with_conditions_fixed_in_advance():
     m = ActiveMode(True)
     assert m.begin(t0) == "lancé" and not m.begin(t0 + timedelta(days=1)), "l'essai ne commence qu'une fois"
     assert m.on
-    losers = [closed_trade(-6, t0, r=-0.2) for _ in range(39)]
-    assert m.judge(losers, t0 + timedelta(days=5)) == "", "39 trades, 5 jours : trop tôt pour juger"
-    assert m.judge(losers[:9], t0 + timedelta(days=22)) == "", "3 semaines mais moins de 10 trades : on attend"
-    msg = m.judge(losers + [closed_trade(-6, t0, r=-0.2), closed_trade(50, t0, r=1.0, mode="normal")], t0 + timedelta(days=6))
+    losers = [closed_trade(-6, t0, r=-0.2) for _ in range(80)]
+    assert m.judge(losers, t0 + timedelta(days=6)) == "", "80 trades en 6 jours : l'essai dure 7 jours quoi qu'il arrive"
+    assert m.judge(losers[:9], t0 + timedelta(days=8)) == "", "7 jours mais moins de 10 trades : on attend"
+    msg = m.judge(losers + [closed_trade(50, t0, r=1.0, mode="normal")], t0 + timedelta(days=7))
     assert "retour automatique" in msg and not m.on and m.state["status"] == "arrêté"
-    assert m.progress["n"] == 40, "seuls les trades du mode actif comptent"
+    assert m.progress["n"] == 80, "seuls les trades du mode actif comptent"
     k = ActiveMode(True)
     k.begin(t0)
-    msg = k.judge([closed_trade(9, t0, r=0.3) for _ in range(12)], t0 + timedelta(days=21))
+    msg = k.judge([closed_trade(9, t0, r=0.3) for _ in range(12)], t0 + timedelta(days=7))
     assert "gardé" in msg and k.on and k.state["status"] == "gardé"
     assert k.judge([], t0 + timedelta(days=60)) == "", "jugé une seule fois"
     assert not ActiveMode(False, {"status": "essai"}).on, "FXA_ACTIVE_MODE=false : mode normal"
@@ -191,6 +212,7 @@ def test_loop_opens_one_position_per_instrument_with_small_size(rt_active):
     rt = rt_active
     assert (rt.store.get("active_mode") or {}).get("status") == "essai"
     assert any("essai lancé" in e["message"] for e in rt.store.events(50, category="system"))
+    assert rt.discipline.cfg.loss_pause_min == 20 and rt.discipline.cfg.strategy_stop_losses == 3, "discipline courte"
     rt.cycle()
     rt.cycle()
     pos = rt.broker.positions(rt.magic)
@@ -216,8 +238,8 @@ def test_loop_stops_new_entries_once_the_day_is_won(rt_active):
 
 def test_negative_trial_returns_to_normal_settings(rt_active):
     rt = rt_active
-    rt.active.state["since"] = (rt.clock() - timedelta(days=4)).isoformat()
-    old = rt.clock() - timedelta(days=3)   # trades ouverts depuis le début de l'essai
+    rt.active.state["since"] = (rt.clock() - timedelta(days=8)).isoformat()
+    old = rt.clock() - timedelta(days=5)   # trades ouverts depuis le début de l'essai
     for k in range(40):
         rt.store.open_trade(ticket=1000 + k, symbol="EURUSD", direction="BUY", strategy="momentum", timeframe="H1",
                             volume=0.1, entry_price=1.1, sl=1.09, tp=1.12, open_time=old, status="closed",
@@ -226,6 +248,7 @@ def test_negative_trial_returns_to_normal_settings(rt_active):
     rt.cycle()
     assert (rt.store.get("active_mode") or {}).get("status") == "arrêté" and not rt.active.on
     assert rt.brain.active is None
+    assert rt.discipline.cfg.loss_pause_min == 45 and rt.discipline.cfg.strategy_stop_losses == 2, "discipline normale"
     pos = rt.broker.positions(rt.magic)
     assert len(pos) == 1, "retour au mode normal : une seule position par instrument"
     assert rt.store.trade_by_ticket(pos[0].ticket)["analysis"]["mode"] == "normal"

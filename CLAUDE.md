@@ -37,7 +37,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/present.py` — cerveau « présent » : familles, fenêtres de session (or et argent Londres+NY,
   NASDAQ/QQQM ouverture US), filtres (frais ≤ 10 % du risque, spread, prix déjà parti, rollover 22-23 h UTC),
   1 position par instrument, jamais deux (choix de l'utilisateur, aussi en mode actif ; NAS100 et QQQM = un seul
-  marché, `symbols.underlying`), max 2 instruments qui parient sur une même devise (3 en mode actif) ; tous les
+  marché, `symbols.underlying`), max 2 instruments qui parient sur une même devise (4 en mode actif) ; tous les
   instruments ont la même importance au classement. QQQM (action, `INTRADAY_ONLY`) : petits gains M15 seulement,
   clôturés en fin de fenêtre par le gardien, jamais gardés la nuit (saut de prix à l'ouverture).
 - `forex_agent/brain/guardian.py` — SL/TP adaptatifs en plein trade, pilotés par le marché ET le gain :
@@ -51,16 +51,19 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/active.py` — **mode actif** (essai sur le démo voulu par l'utilisateur, `FXA_ACTIVE_MODE`, vrai
   par défaut) : plusieurs positions à la fois, **chacune sur un instrument différent, jamais deux fois le même**
   (l'utilisateur a refusé l'empilement et le renfort sur l'or ; le Risk Engine refuse aussi, quel que soit le sens,
-  `max_per_symbol` = 1 non réglable), quotas de 3 par famille, ~0,3 % par trade (0,6 × le max, plafond 2,5 %
-  inchangé), 3 paris au plus sur une même devise, plus de nouvelle entrée dès que la journée réalisée atteint +3 R
-  (choix de l'utilisateur le 8/12, pour laisser place à plusieurs gains) ou −2 R. Essai jugé avec des conditions
-  fixées avant : 40 trades, ou 3 semaines avec ≥ 10 trades ; moyenne < 0 → retour automatique au mode normal (état
-  dans la clé `active_mode` de la base, trades marqués `analysis.mode`). Règles changées (`ActiveConfig.rules`) →
+  `max_per_symbol` = 1 non réglable), ~0,3 % par trade (0,6 × le max, plafond 2,5 % inchangé), plus de nouvelle
+  entrée dès que la journée réalisée atteint +3 R (choix de l'utilisateur le 8/12) ou −2 R.
+  **Essai libéré 7 jours** (demandé le 10/12 : « agent trop restreint ») : petits gains M15 aussi sur les devises
+  (07:00-16:30 UTC, filtre des frais inchangé), quotas de 5 par famille, 4 paris au plus sur une même devise, score
+  minimal 50 (55 en normal), prix déjà parti accepté jusqu'à 0,4 R (0,25 R), 3 entrées par cycle (2), discipline
+  plus courte (pause 20 min après une perte, stratégie stoppée après 3 pertes du jour). Le mode normal garde ses
+  réglages. Jugé avec des conditions fixées avant : au bout de 7 jours avec ≥ 10 trades ; moyenne < 0 → retour
+  automatique au mode normal (état dans la clé `active_mode` de la base, trades marqués `analysis.mode`). Règles changées (`ActiveConfig.rules`) →
   l'essai repart de zéro, seuls les trades ouverts depuis comptent. Mesuré (2023-2025, sans gardien) : empiler 3
   familles sur un instrument faisait mieux (−52 R contre −87 R ; sans les petits +24 R contre +0 R) car un petit gain
   or occupe la place de l'or et bloque un gros gain ; choix de l'utilisateur gardé, le démo juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
-  2 pertes de suite d'une stratégie → stop jusqu'au lendemain ; clôture manuelle → pause 2 h ;
+  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ; clôture manuelle → pause 2 h ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
   discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.
@@ -97,6 +100,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - Les positions externes (ordres manuels MT5) sont suivies mais jamais modifiées par l'agent.
 - Le gardien n'élargit jamais un stop et ne le fait jamais redescendre ; il ne lit que des bougies clôturées
   (`tests/test_guardian_market.py::test_market_read_uses_only_closed_bars`).
-- SL/TP réalistes : TP 1-3 R selon la famille ; stops plafonnés (or ≤ 40 $, NASDAQ ≤ 400 points,
-  argent ≤ 1,10 $, QQQM ≤ 4 $, devises ≤ 100-200 pips) ; distances affichées comme dans MT5 ($ pour
-  métaux/indices/actions, pips pour devises).
+- SL/TP réalistes : TP 1-3 R selon la famille ; stops plafonnés (or ≤ 80 $, NASDAQ ≤ 800 points,
+  argent ≤ 2,20 $, QQQM ≤ 8 $, devises ≤ 100-200 pips ; relevés le 10/12/2026 par choix de l'utilisateur car
+  l'ATR H4 de l'or vaut ≈ 38 $ et bloquait les gros gains ; le risque en euros ne change pas, le lot diminue) ;
+  distances affichées comme dans MT5 ($ pour métaux/indices/actions, pips pour devises).

@@ -117,8 +117,9 @@ def active_line(m: dict) -> str:
     if st == "arrêté":
         return f"Mode actif : arrêté ({m.get('verdict', '')})"
     mean = pr.get("mean_r")
-    head = ("Mode actif (essai) : " + f"{pr.get('n', 0)}/{ru.get('trial_trades', 40)} trades · jour "
-            f"{pr.get('days', 0):.0f}/{ru.get('trial_days', 21):.0f}" if st == "essai" else "Mode actif (gardé)")
+    count = f"{pr.get('n', 0)}/{ru['trial_trades']}" if ru.get("trial_trades") else f"{pr.get('n', 0)}"
+    head = ("Mode actif (essai) : " + f"{count} trades · jour "
+            f"{pr.get('days', 0):.0f}/{ru.get('trial_days', 7):.0f}" if st == "essai" else "Mode actif (gardé)")
     return (head + (f" · moyenne {mean:+.2f} R" if mean is not None else "")
             + (f" · aujourd'hui {day.get('r', 0):+.1f} R (arrêt à +{ru.get('day_win_r', 3):g} / "
                f"-{ru.get('day_loss_r', 2):g} R)" if day else ""))

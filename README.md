@@ -30,11 +30,12 @@ présent, pas à ses derniers résultats ; chaque adaptation est mesurée avant 
    risque/refuge) pas à contre-courant.
 5. **Organisation** : tous les instruments ont la même importance (la meilleure idée passe en premier),
    1 position par instrument (NAS100 et QQQM comptent pour un seul : le même marché), au plus 2 paris sur une même
-   devise (3 en mode actif), quotas par famille (2 petits / 2 moyens / 1 gros).
+   devise (4 en mode actif), quotas par famille (2 petits / 2 moyens / 1 gros ; 5 de chaque en mode actif).
    Jamais deux positions sur un même instrument, même en **mode actif** (voir plus bas).
 6. Le **Risk Engine indépendant** recalcule tout et peut refuser : risque ≤ 0,5 % par trade, pertes
    limitées à 3 %/jour et 6 %/semaine, drawdown 10 %, 10 positions au plus, un ordre n'utilise jamais plus de la
-   moitié de la marge libre, stops plafonnés (or ≤ 40 $, argent ≤ 1,10 $, NASDAQ ≤ 400 points, QQQM ≤ 4 $).
+   moitié de la marge libre, stops plafonnés (or ≤ 80 $, argent ≤ 2,20 $, NASDAQ ≤ 800 points, QQQM ≤ 8 $ :
+   un stop plus large donne un lot plus petit, le risque en euros reste le même).
 
 ## Une fois la position ouverte : le gardien
 
@@ -76,13 +77,15 @@ positions manuelles ne sont jamais touchées. Sur l'accueil, chaque position aff
 
 Voulu par l'utilisateur : plus de positions dans la journée, à condition de savoir s'arrêter.
 * **plusieurs positions à la fois, chacune sur un instrument différent** : jamais deux fois le même (ni une position
-  sur un instrument où une position manuelle est ouverte) ; quotas de 3 par famille au lieu de 2 / 2 / 1 ;
+  sur un instrument où une position manuelle est ouverte) ; quotas de 5 par famille au lieu de 2 / 2 / 1 ;
 * des **mises plus petites** : environ 0,3 % du compte par trade, le plafond de risque total (2,5 %) ne bouge pas ;
-* **plus d'occasions** : 11 instruments, jusqu'à 3 paris sur une même devise (3 × 0,3 % ≈ 2 × 0,5 % du mode normal) ;
+* **plus d'occasions** (« essai libéré », 10/12) : 11 instruments, petits gains aussi sur les devises pendant
+  Londres + New York, jusqu'à 4 paris sur une même devise, score minimal 50, prix déjà parti accepté jusqu'à 0,4 R,
+  3 entrées par cycle, pause de 20 min après une perte (45 en normal), stratégie stoppée après 3 pertes du jour (2) ;
 * **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint +3 R ou −2 R (1 R ≈ 0,3 % du compte),
   plus de nouvelle position jusqu'au lendemain (message Telegram) ; les positions ouvertes restent gérées par le gardien ;
-* **jugé avec des conditions fixées à l'avance** : après 40 trades, ou 3 semaines avec au moins 10 trades, si la
-  moyenne par trade est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.
+* **jugé avec des conditions fixées à l'avance** : au bout de 7 jours (au moins 10 trades), si la moyenne par trade
+  est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.
   Quand les règles changent, l'essai repart de zéro (seuls les trades ouverts depuis comptent).
 
 Suivi : `/status` sur Telegram, page Décisions de l'application, `diagnose.py` (section 1), `post_mortem.py` (par mode).

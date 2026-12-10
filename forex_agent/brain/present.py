@@ -41,11 +41,18 @@ WINDOWS = {
 # Actions / ETF : fermés la nuit, le prix peut sauter par-dessus le stop à l'ouverture -> petits gains seulement,
 # clôturés à la fin de la fenêtre (gardien) : jamais gardés la nuit.
 INTRADAY_ONLY = {"QQQM"}
+# Devises : petits gains seulement pendant l'essai libéré (mode actif), aux heures de Londres + New York
+FX_WINDOW = (time(7, 0), time(16, 30))
 ROLLOVER = (time(21, 55), time(23, 5))       # changement de jour : spreads énormes, aucune entrée
 
 
 def in_window(sym: str, now: datetime) -> bool:
     w = WINDOWS.get(sym)
+    if w is None:
+        try:
+            w = FX_WINDOW if get_spec(sym).asset == "fx" else None
+        except Exception:  # noqa: BLE001 - instrument inconnu : pas de fenêtre
+            w = None
     return bool(w and w[0] <= now.time() <= w[1])
 
 
@@ -136,9 +143,12 @@ class PresentBrain:
 
     # ---------- détection (à chaque bougie clôturée) ----------
     def detect(self, symbol: str, tf: str, F: FeatureView, i: int, now: datetime) -> list[Opportunity]:
-        cfg = self.cfg
+        cfg, act = self.cfg, self.active
         if tf not in cfg.trade_tfs or (symbol in INTRADAY_ONLY and tf != "M15"):
             return []
+        if tf == "M15" and get_spec(symbol).asset == "fx" and not (act and act.fx_petits):
+            return []   # devises : pas de petits gains en mode normal (frais), seulement pendant l'essai libéré
+        min_score = act.min_score if act else cfg.min_score
         out: list[Opportunity] = []
         bar_time = F.index[i].to_pydatetime() if hasattr(F.index[i], "to_pydatetime") else F.index[i]
         expiry = timedelta(minutes=cfg.expiry_bars * TF_MINUTES.get(tf, 60))
@@ -156,7 +166,7 @@ class PresentBrain:
                 c: Candidate | None = st.evaluate(F, i)
             except Exception:  # noqa: BLE001 - une stratégie en panne ne bloque pas les autres
                 continue
-            if c is None or c.base_score < cfg.min_score:
+            if c is None or c.base_score < min_score:
                 continue
             fam = family_of(c.strategy, tf, c.trail)
             if symbol in INTRADAY_ONLY and fam != "petit":
@@ -202,7 +212,7 @@ class PresentBrain:
             o.status, o.status_reason = "écartée", "niveaux invalides"
             return
         o.drift_r = ((price - o.entry) if o.direction == "BUY" else (o.entry - price)) / r0
-        if o.drift_r >= cfg.max_entry_drift_r:
+        if o.drift_r >= (self.active.max_entry_drift_r if self.active else cfg.max_entry_drift_r):
             o.status, o.status_reason = "écartée", f"trop tard : le prix est déjà parti de {o.drift_r:.2f} R"
             return
         if o.drift_r <= -cfg.max_adverse_r:
@@ -225,6 +235,9 @@ class PresentBrain:
             o.status, o.status_reason = "écartée", f"à contre-courant du fondamental ({macro.text})"
             return
         o.status, o.status_reason = "prête", ""
+
+    def new_per_round(self) -> int:
+        return self.active.max_new_per_round if self.active else self.cfg.max_new_per_round
 
     # ---------- classement ----------
     def rank(self, live: list[Opportunity]) -> list[Opportunity]:
