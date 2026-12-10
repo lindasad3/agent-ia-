@@ -60,6 +60,13 @@ clôturée et adapte le stop (SL) et l'objectif (TP) en plein trade.
 **Ce que fait le gain :** à +0,5 R le trade ne peut plus perdre (message Telegram « 🔒 protégée ») ; ensuite le stop garde au moins 50 % du meilleur
 gain ; si le gain s'essouffle, l'agent encaisse.
 
+**Le panier protégé** (choix de l'utilisateur le 10/12) : dès qu'au moins 4 positions sont en gain en même temps et que
+leur gain total atteint +1 R (le risque moyen d'une de ces positions), l'agent garde au moins la moitié du meilleur gain
+total : s'il retombe à la moitié, il ferme tout le panier (un message « 🧺 Panier fermé ») ; sinon chacune continue vers
+son objectif. Ces positions sont souvent un même pari (ex. vendre or, argent, livre et dollar australien = parier 4 fois
+sur la hausse du dollar) : elles se retourneraient ensemble. Pas de fermeture à quelques euros de gain : elle couperait
+les gros gains, qui font tout l'avantage de l'agent.
+
 **L'horloge :** petits gains clôturés en fin de session ; petits et moyens jamais gardés le week-end ; grosse
 annonce imminente : petits gains encaissés, stop resserré sur le reste.
 

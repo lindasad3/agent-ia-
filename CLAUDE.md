@@ -46,6 +46,10 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   TP repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle ; stagnation → risque ÷2 puis
   sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ; garde ≥ 50 % du sommet ;
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
+  **Panier protégé** (choix de l'utilisateur le 10/12, à la place de « fermer 4 positions dès +15 $ chacune », qui
+  aurait coupé les gros gains à ~0,1 R) : ≥ 4 positions en gain ensemble et gain total ≥ +1 R (risque moyen) → le panier
+  garde ≥ 50 % de son meilleur gain total, sinon tout le panier est fermé (résultat réel des membres déjà fermés
+  compté ; état dans la clé `basket`). Non mesuré sur l'historique : le démo juge.
 - `forex_agent/brain/market_read.py` — lecture du marché pour une position (bougies clôturées uniquement) :
   pivots confirmés, cassure franche/timide, grosse bougie, volatilité vs entrée, momentum, obstacles S/R.
 - `forex_agent/brain/active.py` — **mode actif** (essai sur le démo voulu par l'utilisateur, `FXA_ACTIVE_MODE`, vrai

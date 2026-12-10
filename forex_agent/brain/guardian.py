@@ -14,6 +14,10 @@ Lecture du marché
   * le cerveau détecte un signal inverse -> gain encaissé, ou risque restant divisé par deux.
 Lecture du gain
   * plus de perte possible dès +0,5 R ; garde au moins 50 % du meilleur gain ; encaisse si le gain s'essouffle.
+  * panier protégé (choix de l'utilisateur le 10/12) : dès qu'au moins 4 positions sont en gain en même temps et que
+    leur gain total atteint +1 R (R = risque moyen de ces positions), l'agent garde au moins la moitié du meilleur
+    gain total du panier : s'il retombe à la moitié, il ferme tout le panier ; sinon chacune continue vers son objectif.
+    Souvent ces positions sont un même pari (ex. 4 ventes contre le dollar) : elles se retourneraient ensemble.
 Horloge et calendrier
   * petits gains clôturés en fin de session ; petits et moyens jamais gardés le week-end ;
   * grosse annonce imminente : petits gains encaissés, stop resserré sur le reste.
@@ -65,6 +69,9 @@ class GuardianConfig:
     friday_close_hour_utc: int = 20  # vendredi à partir de 20 h 45 UTC : petits et moyens clôturés
     friday_close_minute: int = 45
     news_lock_r: float = 0.2        # annonce imminente : si le trade gagne déjà >= 0,2 R, on protège
+    basket_min_positions: int = 4   # panier protégé : au moins 4 positions de l'agent en gain en même temps
+    basket_arm_r: float = 1.0       # ... et un gain total >= +1 R (risque moyen d'une position du panier)
+    basket_keep_frac: float = 0.5   # puis le panier garde au moins 50 % de son meilleur gain total, sinon tout est fermé
 
 
 def _aware(x) -> datetime | None:
@@ -87,6 +94,9 @@ class Guardian:
         self.reads: dict[int, MarketRead] = {}      # dernière lecture par ticket (tableau de bord)
         self._fail_at: dict[int, float] = {}
         self._warned: set[tuple[str, str]] = set()  # lectures ratées déjà signalées
+        self.currency = ""                           # devise du compte (messages), donnée par la boucle
+        self.basket: dict = store.get("basket") or {}  # panier protégé en cours (survit à un redémarrage)
+        self._closed_now: set[int] = set()
 
     def _save(self) -> None:
         self.store.set("guardian", self.state)
@@ -101,6 +111,7 @@ class Guardian:
                macro=None, opposite: dict | None = None) -> None:
         """`macro` : MacroView du cycle ; `opposite` : {symbole: [idées fraîches du cerveau]} (signaux inverses)."""
         dirty = False
+        self._closed_now = set()
         for t in open_trades:
             if (t.get("source") or "agent") != "agent":
                 continue  # ordre externe : jamais touché
@@ -112,6 +123,10 @@ class Guardian:
                     dirty = True
             except Exception as e:  # noqa: BLE001 - un trade en erreur ne bloque pas les autres
                 self.event("gestion", f"{t['symbol']} #{t['ticket']} gardien en erreur : {e}", "warning")
+        try:
+            self._basket(open_trades, positions, now)
+        except Exception as e:  # noqa: BLE001 - le panier ne coupe jamais la gestion de chaque position
+            self.event("gestion", f"panier protégé en erreur : {e}", "warning")
         alive = {str(t["ticket"]) for t in open_trades}
         for k in [k for k in self.state if k not in alive]:
             self.state.pop(k, None)
@@ -345,7 +360,81 @@ class Guardian:
             return f"annonce imminente ({news}) : petit gain encaissé avant la tempête"
         return ""
 
-    def _close(self, t: dict, p, prog: float, why: str) -> bool:
+    # ---------- panier protégé ----------
+    def _basket(self, open_trades: list[dict], positions: dict[int, object], now: datetime) -> None:
+        cfg = self.cfg
+        mine = {t["ticket"]: t for t in open_trades
+                if (t.get("source") or "agent") == "agent" and t["ticket"] in positions
+                and t["ticket"] not in self._closed_now}
+
+        def gain(k: int) -> float:
+            p = positions[k]
+            return float(getattr(p, "profit", 0.0) or 0.0) + float(getattr(p, "swap", 0.0) or 0.0)
+
+        def m(x: float) -> str:
+            return f"{x:+.0f} {self.currency}".rstrip()
+
+        b = self.basket
+        if not b:
+            if len(mine) < cfg.basket_min_positions:
+                return
+            gains = {k: gain(k) for k in mine}
+            risks = [float(mine[k].get("risk_amount") or 0.0) for k in mine]
+            if min(gains.values()) <= 0 or min(risks) <= 0:
+                return
+            r = sum(risks) / len(risks)
+            total = sum(gains.values())
+            if total < cfg.basket_arm_r * r:
+                return
+            self.basket = {"tickets": sorted(gains), "r": r, "peak": total, "since": now.isoformat()}
+            self.store.set("basket", self.basket)
+            names = ", ".join(f"{mine[k]['symbol']} {m(gains[k])}" for k in sorted(gains))
+            self.event("gestion", f"🧺 Panier protégé : {len(gains)} positions en gain en même temps ({names} ; total "
+                                  f"{m(total)}, {total / r:+.1f} R). L'agent garde au moins la moitié du meilleur "
+                                  f"gain total : s'il retombe sous {m(cfg.basket_keep_frac * total)}, il ferme "
+                                  "tout le panier ; sinon chacune continue vers son objectif.", notify=True)
+            return
+        members = [int(k) for k in b.get("tickets", [])]
+        realized = 0.0
+        for k in members:
+            if k in mine:
+                continue
+            tr = self.store.trade_by_ticket(k)
+            if not tr or tr.get("status") != "closed":
+                return   # une clôture pas encore enregistrée : on attend son résultat réel avant de juger le panier
+            realized += float(tr.get("pnl") or 0.0)
+        left = [k for k in members if k in mine]
+        if not left:
+            self.basket = {}
+            self.store.set("basket", {})
+            return
+        total = realized + sum(gain(k) for k in left)
+        peak = float(b.get("peak", 0.0))
+        if total > peak:
+            b["peak"] = peak = total
+            self.store.set("basket", b)
+        floor = cfg.basket_keep_frac * peak
+        if total > floor:
+            return
+        why = (f"panier protégé : gain total retombé à {m(total)} (au mieux {m(peak)}) : "
+               "l'agent garde la moitié et ferme tout le panier")
+        done = []
+        for k in left:
+            t, p = mine[k], positions[k]
+            r0 = abs(float(t["entry_price"]) - float(t["sl_initial"] or 0)) or 1.0
+            px = float(getattr(p, "price_current", 0.0) or 0.0) or float(t["entry_price"])
+            prog = (px - float(t["entry_price"])) * (1 if t["direction"] == "BUY" else -1) / r0
+            if self._close(t, p, prog, why, notify=False):
+                done.append(f"{t['symbol']} {m(gain(k))}")
+        if done:
+            self.event("gestion", f"🧺 Panier fermé ({', '.join(done)}) : le gain total du panier est retombé de "
+                                  f"{m(peak)} à {m(total)} ; l'agent garde au moins la moitié du "
+                                  "meilleur gain.", notify=True)
+        if len(done) == len(left):
+            self.basket = {}
+            self.store.set("basket", {})
+
+    def _close(self, t: dict, p, prog: float, why: str, notify: bool = True) -> bool:
         last = self._fail_at.get(t["ticket"])
         if last and time.time() - last < 60:
             return False  # refus récent du courtier (marché fermé...) : on réessaie dans une minute
@@ -359,8 +448,9 @@ class Guardian:
         self.store.update_trade(t["ticket"], analysis={**(an if isinstance(an, dict) else {}),
                                                        "closed_by": "gardien", "close_note": why})
         self.store.add_trade_event(t["ticket"], f"Clôturé par le gardien : {why}")
-        self.event("gestion", f"{p.symbol} #{t['ticket']} clôturé à {prog:+.1f} R — {why}", notify=True)
+        self.event("gestion", f"{p.symbol} #{t['ticket']} clôturé à {prog:+.1f} R — {why}", notify=notify)
         self.state.pop(str(t["ticket"]), None)
+        self._closed_now.add(t["ticket"])
         return True
 
     def snapshot(self) -> dict:

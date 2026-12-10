@@ -148,3 +148,54 @@ def test_external_positions_never_touched(tmp_path):
     t = store.trades(status="open")[0]
     g.manage([t], {9: Position(9, "EURUSD", "BUY", 1.0, 1.1000, 1.0980, 0, TUE_10)}, TUE_10)
     assert not b.modified and not b.closed
+
+
+# ---------- panier protégé (choix de l'utilisateur le 10/12) ----------
+def _basket_positions(gains, first=1):
+    return {k: Position(k, "EURUSD", "BUY", 0.2, 1.1000, 1.0980, 1.1040, TUE_10, profit=g, price_current=1.1002)
+            for k, g in enumerate(gains, first)}
+
+
+def _basket(tmp_path):
+    g, b, store = mk(tmp_path, 1.1002)
+    events = []
+    g.event = lambda cat, msg, level="info", data=None, notify=False: events.append((msg, notify))
+    for k in range(1, 5):
+        trade(store, ticket=k)                     # risque 40 chacune : 1 R du panier = 40
+    return g, b, store, events, sorted(store.trades(status="open"), key=lambda t: t["ticket"])
+
+
+def test_basket_protected_then_closed_when_half_of_best_gain_is_given_back(tmp_path):
+    """4 positions en gain ensemble (le cas du 10/12 : or, argent, GBPUSD, AUDUSD vendus contre le dollar) :
+    l'agent garde au moins la moitié du meilleur gain total du panier, sans couper les gros gains avant."""
+    g, b, store, events, trades = _basket(tmp_path)
+    g.manage(trades[:3], _basket_positions([20, 20, 20]), TUE_10)
+    assert not g.basket, "3 positions seulement : rien"
+    g.manage(trades, _basket_positions([30, 30, 30, -1]), TUE_10)
+    assert not g.basket, "une position en perte : rien"
+    g.manage(trades, _basket_positions([5, 5, 5, 5]), TUE_10)
+    assert not g.basket, "gain total < 1 R : rien (pas de fermeture à 15 $)"
+    g.manage(trades, _basket_positions([15, 15, 15, 15]), TUE_10)
+    assert g.basket["peak"] == 60 and not b.closed
+    assert any("Panier protégé" in m and n for m, n in events)
+    g.manage(trades, _basket_positions([25, 25, 25, 25]), TUE_10)
+    g.manage(trades, _basket_positions([15, 15, 15, 15]), TUE_10)
+    assert g.basket["peak"] == 100 and not b.closed, "60 > la moitié de 100 : elles continuent"
+    g2 = Guardian(b, store, NoNews(), GuardianConfig())
+    assert g2.basket["peak"] == 100, "le panier survit à un redémarrage"
+    g.manage(trades, _basket_positions([12, 12, 12, 12]), TUE_10)
+    assert sorted(b.closed) == [1, 2, 3, 4] and not g.basket
+    assert sum(1 for m, n in events if "Panier fermé" in m and n) == 1
+    assert not any(n for m, n in events if "clôturé à" in m), "un seul message pour le panier, pas un par position"
+
+
+def test_basket_counts_a_member_closed_on_its_own(tmp_path):
+    g, b, store, events, trades = _basket(tmp_path)
+    g.manage(trades, _basket_positions([15, 15, 15, 15]), TUE_10)          # armé, meilleur total 60
+    g.manage(trades[:3], _basket_positions([3, 3, 3]), TUE_10)
+    assert not b.closed, "la position 4 a fermé mais son résultat n'est pas encore enregistré : on attend"
+    store.update_trade(4, status="closed", pnl=40.0, close_time=TUE_10)
+    g.manage(trades[:3], _basket_positions([3, 3, 3]), TUE_10)
+    assert not b.closed and g.basket["peak"] == 60, "40 gagnés + 9 = 49 > 30 : on continue"
+    g.manage(trades[:3], _basket_positions([-4, -4, -4]), TUE_10)
+    assert sorted(b.closed) == [1, 2, 3], "40 - 12 = 28 <= 30 : le reste du panier est fermé"

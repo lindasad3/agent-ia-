@@ -279,6 +279,7 @@ class AgentRuntime:
             open_trades = [t for t in open_trades if t["ticket"] in positions]
             closed = self.store.trades(status="closed", limit=100, source="agent")
             self.discipline.rebuild(closed, day_pnl, self.clock())
+            self.guardian.currency = acct.currency or ""
             self.guardian.manage(open_trades, positions, self.clock(), macro=self.macro,
                                  opposite=self._opposites(self.clock()))
             self.sync_broker()

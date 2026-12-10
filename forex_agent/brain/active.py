@@ -33,7 +33,7 @@ TRIAL, KEPT, STOPPED = "essai", "gardé", "arrêté"
 
 @dataclass
 class ActiveConfig:
-    rules: str = "essai libéré 7 jours : petits gains devises, stops x2, quotas 5"   # si elle change, l'essai repart
+    rules: str = "essai libéré 7 jours : petits gains devises, stops x2, quotas 5, panier protégé"   # si elle change, l'essai repart
     quota: int = 5                 # par famille, tous instruments confondus (10 positions au plus au total)
     same_currency: int = 4         # instruments qui parient sur une même devise dans le même sens (4 x 0,3 % < 1,5 %)
     risk_frac: float = 0.6         # 0,6 x 0,5 % = 0,3 % du compte par trade
