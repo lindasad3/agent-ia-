@@ -76,6 +76,7 @@ class ActiveMode:
         self.cfg = cfg or ActiveConfig()
         self.progress: dict = {}
         self.day: dict = {}
+        self.day_of = lambda d: d.date()  # journée de trading (UTC ; compte d'une firme : à leur heure, risk/prop.py)
 
     @property
     def on(self) -> bool:
@@ -92,11 +93,12 @@ class ActiveMode:
 
     # ---------- la journée : savoir s'arrêter ----------
     def day_stop(self, closed: list[dict], now: datetime, unit: float) -> str:
-        """Résultat réalisé du jour (trades de l'agent clôturés aujourd'hui, UTC) en R du mode actif."""
+        """Résultat réalisé du jour (trades de l'agent clôturés aujourd'hui, UTC ou heure de la firme) en R du mode actif."""
+        today = self.day_of(now)
         pnl = sum(float(t["pnl"]) for t in closed if t.get("pnl") is not None
-                  and (ct := _aware(t.get("close_time"))) is not None and ct.date() == now.date())
+                  and (ct := _aware(t.get("close_time"))) is not None and self.day_of(ct) == today)
         r = pnl / unit if unit > 0 else 0.0
-        self.day = {"date": now.date().isoformat(), "pnl": round(pnl, 2), "r": round(r, 2)}
+        self.day = {"date": today.isoformat(), "pnl": round(pnl, 2), "r": round(r, 2)}
         c = self.cfg
         if r >= c.day_win_r:
             return (f"mode actif : journée gagnante ({r:+.1f} R, {pnl:+.2f}) — objectif +{c.day_win_r:g} R atteint, "

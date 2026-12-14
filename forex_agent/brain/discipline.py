@@ -38,11 +38,12 @@ class Discipline:
         self.stopped_strategies: dict[str, str] = {}           # stratégie -> raison (jusqu'au lendemain)
         self.day_mult: float = 1.0
         self.day_note: str = ""
+        self.day_of = lambda d: d.date()  # journée de trading (UTC ; compte d'une firme : à leur heure, risk/prop.py)
 
     def rebuild(self, closed: list[dict], day_pnl_pct: float, now: datetime) -> None:
         cfg = self.cfg
         self.cooldowns, self.small_size, self.stopped_strategies = {}, {}, {}
-        today = now.date()
+        today = self.day_of(now)
         per_symbol: dict[str, list[dict]] = {}
         per_strategy: dict[str, list[dict]] = {}
         for t in closed:
@@ -51,7 +52,7 @@ class Discipline:
                 continue
             t = {**t, "_ct": ct}
             per_symbol.setdefault(t["symbol"], []).append(t)
-            if ct.date() == today and t.get("strategy"):
+            if self.day_of(ct) == today and t.get("strategy"):
                 per_strategy.setdefault(t["strategy"], []).append(t)
         for sym, ts in per_symbol.items():
             ts.sort(key=lambda x: x["_ct"])

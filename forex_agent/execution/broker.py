@@ -44,6 +44,10 @@ class Broker(ABC):
         """Le terminal accepte-t-il les ordres automatiques ? None : inconnu (on ne bloque rien)."""
         return True
 
+    def balance_operations(self) -> float | None:
+        """Total des dépôts (+) et retraits (-) du compte depuis son ouverture ; None : inconnu."""
+        return None
+
     def margin_required(self, symbol: str, direction: str, volume: float, price: float) -> float | None:
         """Marge demandée par le broker pour cet ordre (devise du compte) ; None si inconnue."""
         return None

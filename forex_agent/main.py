@@ -16,6 +16,7 @@ from .config import INSTRUMENTS, Settings
 from .data.calendar import EconomicCalendar
 from .notify.telegram import TelegramBot
 from .risk.engine import RiskConfig, RiskEngine
+from .risk.prop import DayClock, FirmGuard, FirmRules
 from .storage.db import Store
 from .strategies.library import default_strategies
 
@@ -59,6 +60,22 @@ def build_broker(st: Settings):
     return PaperBroker(ReplayMarket(m1, start.to_pydatetime(), tfs=("H1", "H4", "D1", "M15")), st.paper_balance)
 
 
+def build_firm(st: Settings, store: Store) -> tuple[FirmGuard | None, DayClock]:
+    """Règles d'une société de financement (risk/prop.py) ; rien dans le .env -> le fonctionnement du démo."""
+    clock = DayClock.parse(st.firm_day_start)
+    rules = FirmRules(st.firm_initial_balance, st.firm_cut_day_pct, st.firm_cut_total_pct)
+    if (rules.cut_day_pct or rules.cut_total_pct) and rules.initial_balance <= 0:
+        raise ValueError("Coupe-circuit de la firme demandé sans capital de départ : ajoutez FXA_FIRM_INITIAL_BALANCE "
+                         "(ex. 25000) dans .env")
+    if rules.cut_day_pct and not clock.custom:
+        raise ValueError("Coupe-circuit de la journée sans l'heure de la firme : ajoutez FXA_FIRM_DAY_START "
+                         "(ex. 17:00 America/New_York) dans .env")
+    unknown = set(st.firm_risk) - set(RiskConfig().to_dict())
+    if unknown:
+        raise ValueError(f"FXA_FIRM_RISK : réglage(s) inconnu(s) {', '.join(sorted(unknown))}")
+    return (FirmGuard(rules, clock, store.get("firm")) if rules.enabled else None), clock
+
+
 def build(st: Settings | None = None):
     st = st or Settings()
     logging_setup.setup("logs")
@@ -92,11 +109,13 @@ def build(st: Settings | None = None):
     tg = TelegramBot(_secret(st.telegram_token), st.telegram_chat_ids, _secret(st.telegram_pin))
     cal = EconomicCalendar(st.calendar_url if st.calendar_enabled else None, st.news_block_minutes)
     risk = RiskEngine(RiskConfig.from_dict(store.get("risk_config")))
+    firm, day_clock = build_firm(st, store)
     rt = AgentRuntime(broker, store, brain, risk, tg, OrderFlowStore(), cal, st.symbols,
                       scan_tfs=st.scan_timeframes, loop_seconds=st.loop_seconds, auto_trading=st.auto_trading,
                       magic=st.magic, sim_minutes_per_cycle=st.paper_sim_minutes_per_cycle if st.broker == "paper" else 0,
                       backup_dir=st.backup_dir, backup_every_hours=st.backup_every_hours,
-                      trading_allowed=trading_allowed, active_mode=st.active_mode)
+                      trading_allowed=trading_allowed, active_mode=st.active_mode,
+                      day_clock=day_clock, firm=firm, firm_risk=st.firm_risk)
     rt.quantower_map = st.quantower_symbol_map
     rt.ignored_symbols = ignored
     app = create_app(rt, auth, _secret(st.quantower_token))

@@ -98,6 +98,30 @@ Voulu par l'utilisateur : plus de positions dans la journée, à condition de sa
 Suivi : `/status` sur Telegram, page Décisions de l'application, `diagnose.py` (section 1), `post_mortem.py` (par mode).
 Pour revenir tout de suite aux réglages normaux : `FXA_ACTIVE_MODE=false` dans `.env`, puis redémarrer l'agent.
 
+## Compte d'une société de financement (prop firm)
+
+Désactivé par défaut : sans ces lignes dans `.env`, l'agent fonctionne exactement comme sur le démo. Le cerveau, les
+recettes, le gardien, le panier, la discipline et la mise (~0,3 %) ne changent jamais ; seules les protections
+s'adaptent aux règles de la firme (`forex_agent/risk/prop.py`). Exemple : Funded Trader Markets, Instant Standard
+25 000 $ (limites de la firme : 3 % par jour et 5 % au total, du capital de départ ; FAQ lue le 14/12/2026).
+
+```
+FXA_FIRM_DAY_START=17:00 America/New_York      # leur journée : 17 h-17 h à New York (23 h à Paris)
+FXA_FIRM_INITIAL_BALANCE=25000
+FXA_FIRM_CUT_DAY_PCT=2.5                       # tout fermer à 625 $ de perte sur leur journée (leur ligne : 750 $)
+FXA_FIRM_CUT_TOTAL_PCT=4.5                     # tout fermer à 1 125 $ sous le plus haut solde (leur ligne : 1 250 $)
+FXA_FIRM_RISK={"max_drawdown_pct": 2, "max_total_risk_pct": 2.3}   # imposés à chaque démarrage
+```
+
+* **Journée à leur heure** : arrêt du jour du Risk Engine, « −2 R réalisés » du mode actif et discipline du jour
+  comptent de 17 h à 17 h (New York) ; la référence est le plus haut entre le solde et les fonds, comme chez eux.
+* **Coupe-circuit** : comme la firme, il regarde le solde ET les fonds (positions ouvertes comprises). Ligne du jour
+  touchée → positions de l'agent fermées, entrées bloquées jusqu'à leur journée suivante. Ligne totale (elle suit le
+  plus haut solde, comme chez eux) touchée → positions fermées, arrêt jusqu'à vérification ; tant que le compte reste
+  sous la ligne, l'arrêt revient même après `/reset`. Un retrait (versement de la firme) est détecté dans MT5 et remet
+  la ligne totale au solde du moment, comme chez eux. Les positions manuelles ne sont jamais touchées.
+* `/status` affiche la marge restante avant chaque ligne. Un compte = un MT5 = un agent (dossier, `.env` et base à part).
+
 ## Démarrage
 
 ```bash

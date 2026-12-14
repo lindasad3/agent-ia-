@@ -84,6 +84,14 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   Vu le 10/12 : compte démo réellement tombé à ~70 € par des tests extérieurs sur le même compte → l'arrêt de sécurité
   a eu raison. Le compte MT5 de l'agent est réservé à l'agent (tests manuels ou autres robots : un autre compte). `forex_agent/risk/engine.py` — gardien du
   risque : 10 positions au plus, ordre ≤ 50 % de la marge libre (`order_calc_margin` MT5), même marché refusé.
+- `forex_agent/risk/prop.py` — **compte d'une société de financement** (prop firm), désactivé par défaut (démo
+  inchangé) : `FXA_FIRM_DAY_START` (journée à leur heure, ex. 17:00 America/New_York, pour le Risk Engine, le −2 R du
+  mode actif et la discipline ; référence = plus haut entre solde et fonds), coupe-circuit `FXA_FIRM_CUT_DAY_PCT` /
+  `FXA_FIRM_CUT_TOTAL_PCT` (% du capital de départ `FXA_FIRM_INITIAL_BALANCE` ; ligne totale qui suit le plus haut solde,
+  remise au solde après un retrait détecté dans MT5) : ferme les positions de l'agent et bloque les entrées (jusqu'à
+  leur journée suivante, ou jusqu'à vérification), réarmé tant que le compte reste sous la ligne ; `FXA_FIRM_RISK`
+  impose des réglages du Risk Engine à chaque démarrage. Prévu pour Funded Trader Markets Instant Standard 25 000 $
+  (choix de l'utilisateur le 14/12 : 2,5 % / 4,5 %, arrêt à −2 %, risque ouvert 2,3 %). Le cerveau ne change pas.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
