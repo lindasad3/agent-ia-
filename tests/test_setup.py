@@ -85,3 +85,74 @@ def test_fx_market_hours():
     assert not fx_market_open(u(2026, 11, 27, 22, 30))       # vendredi soir : fermé
     assert not fx_market_open(u(2026, 11, 28, 12, 0))        # samedi : fermé
     assert fx_next_open(u(2026, 11, 28, 12, 0)) == u(2026, 11, 29, 22, 0)
+
+
+class _FakeBroker:
+    """Terminal MT5 factice : le compte de la firme est classé « RÉEL » par MT5."""
+    def __init__(self, login, password, server, path, allow_live=False, symbols=None):
+        from datetime import timedelta
+        self.allow_live, self.last_error = allow_live, ""
+        self.symbol_map, self.missing_symbols = {"XAUUSD": "XAUUSD"}, []
+        self.server_offset, self.offset_source = timedelta(hours=2), "non détecté (marché fermé ?)"
+
+    def connect(self):
+        if not self.allow_live:
+            self.last_error = "Compte RÉEL détecté : exécution refusée (FXA_ALLOW_LIVE_ACCOUNT=false)"
+        return self.allow_live
+
+    def verify_credentials(self):
+        return True, "ok"
+
+    def diagnostics(self):
+        return {"terminal": {"algo_trading_enabled": True}}
+
+    def account(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(login=357340, server="FirmServer", is_demo=False, balance=25_000.0, currency="USD",
+                               leverage=100)
+
+    def disconnect(self):
+        pass
+
+
+def test_prop_firm_account_needs_consent_then_gets_its_protections(tmp_path, monkeypatch):
+    import forex_agent.execution.mt5_broker as mb
+    from dotenv import dotenv_values
+    env = tmp_path / ".env"
+    env.write_text("FXA_MT5_LOGIN=116984955\nFXA_MT5_SERVER=MetaQuotes-Demo\nFXA_MT5_SERVER_UTC_OFFSET=2.0\n"
+                   "FXA_ALLOW_LIVE_ACCOUNT=false\n", encoding="utf-8")
+    db = tmp_path / "agent.db"
+    db.write_text("ancienne base", encoding="utf-8")
+    monkeypatch.setattr(setup, "ENV", env)
+    monkeypatch.setenv("FXA_DB_URL", f"sqlite:///{db.as_posix()}")
+    monkeypatch.setattr(mb, "MT5Broker", _FakeBroker)
+    answers = iter(["", "357340", "FirmServer", "o", "", "", ""])   # chemin, login, serveur, oui x3, capital proposé
+    monkeypatch.setattr("builtins.input", lambda *a: next(answers))
+    monkeypatch.setattr(setup.getpass, "getpass", lambda *a: "secret")
+    setup.setup_mt5()
+    v = dotenv_values(env)
+    assert v["FXA_ALLOW_LIVE_ACCOUNT"] == "true" and v["FXA_MT5_LOGIN"] == "357340"
+    assert v["FXA_FIRM_DAY_START"] == "17:00 America/New_York" and v["FXA_FIRM_INITIAL_BALANCE"] == "25000"
+    assert v["FXA_FIRM_CUT_DAY_PCT"] == "2.5" and v["FXA_FIRM_CUT_TOTAL_PCT"] == "4.5"
+    assert json.loads(v["FXA_FIRM_RISK"]) == {"max_drawdown_pct": 2, "max_total_risk_pct": 2.3}
+    assert "FXA_MT5_SERVER_UTC_OFFSET" not in v, "le décalage de l'ancien serveur ne doit pas rester"
+    assert not db.exists() and len(list(tmp_path.glob("agent-avant-*.db"))) == 1
+    from forex_agent.config import Settings
+    from forex_agent.main import build_firm
+    from forex_agent.storage.db import Store
+    st = Settings(_env_file=env)   # le .env écrit est bien lu par l'agent
+    firm, clock = build_firm(st, Store(f"sqlite:///{(tmp_path / 'neuve.db').as_posix()}"))
+    assert firm is not None and clock.custom and st.allow_live_account
+
+
+def test_real_account_refused_without_consent(tmp_path, monkeypatch):
+    import forex_agent.execution.mt5_broker as mb
+    from dotenv import dotenv_values
+    env = tmp_path / ".env"
+    monkeypatch.setattr(setup, "ENV", env)
+    monkeypatch.setattr(mb, "MT5Broker", _FakeBroker)
+    answers = iter(["", "357340", "FirmServer", ""])   # pas de réponse = non
+    monkeypatch.setattr("builtins.input", lambda *a: next(answers))
+    monkeypatch.setattr(setup.getpass, "getpass", lambda *a: "secret")
+    assert setup.setup_mt5() is False
+    assert dotenv_values(env).get("FXA_ALLOW_LIVE_ACCOUNT") != "true"

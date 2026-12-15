@@ -121,6 +121,10 @@ FXA_FIRM_RISK={"max_drawdown_pct": 2, "max_total_risk_pct": 2.3}   # imposés à
   sous la ligne, l'arrêt revient même après `/reset`. Un retrait (versement de la firme) est détecté dans MT5 et remet
   la ligne totale au solde du moment, comme chez eux. Les positions manuelles ne sont jamais touchées.
 * `/status` affiche la marge restante avant chaque ligne. Un compte = un MT5 = un agent (dossier, `.env` et base à part).
+* **Mise en place** : `python scripts/setup.py mt5` avec les identifiants de la firme. MT5 classe ce compte en
+  « RÉEL » : l'assistant demande votre accord (`FXA_ALLOW_LIVE_ACCOUNT=true`), écrit les lignes ci-dessus et propose
+  de mettre l'ancienne base de côté (le nouveau compte repart de zéro). Jamais de `--test-order` sur ce compte.
+  Pour seulement les protections : `python scripts/setup.py firm`.
 
 ## Démarrage
 

@@ -2,6 +2,7 @@
 
     python scripts/setup.py mt5        # identifiants MT5, test de connexion, détection des symboles
     python scripts/setup.py telegram   # token du bot, détection automatique du chat_id, message de test
+    python scripts/setup.py firm       # compte d'une société de financement : sa journée et le coupe-circuit
     python scripts/setup.py secrets    # mots de passe / jetons de l'application générés aléatoirement
     python scripts/setup.py all
 
@@ -37,6 +38,15 @@ def _quote(v: str) -> str:
     if "'" not in v:
         return f"'{v}'"
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def unset_env(key: str) -> None:
+    """Désactive une ligne du .env (mise en commentaire) : le réglage reprend sa valeur automatique."""
+    if not ENV.exists():
+        return
+    lines = ENV.read_text(encoding="utf-8").splitlines()
+    out = [f"# {line}  (désactivé : autre compte)" if line.split("=", 1)[0].strip() == key else line for line in lines]
+    ENV.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def read_env() -> dict[str, str]:
@@ -103,6 +113,59 @@ def yes(prompt: str, default: bool = True) -> bool:
     return default if not v else v in ("o", "oui", "y", "yes")
 
 
+# ---------------------------------------------------------------- société de financement
+FIRM_DEFAULTS = {"FXA_FIRM_DAY_START": "17:00 America/New_York", "FXA_FIRM_CUT_DAY_PCT": "2.5",
+                 "FXA_FIRM_CUT_TOTAL_PCT": "4.5",
+                 "FXA_FIRM_RISK": json.dumps({"max_drawdown_pct": 2, "max_total_risk_pct": 2.3})}
+
+
+def set_aside_db() -> None:
+    """Nouveau compte : l'historique de l'ancien (trades, plus haut du compte, essai du mode actif) est mis de côté."""
+    from forex_agent.config import Settings
+    url = Settings().db_url
+    if not url.startswith("sqlite:///"):
+        return
+    db = Path(url[len("sqlite:///"):])
+    if not db.exists():
+        return
+    if not yes(f"Mettre de côté la base actuelle ({db.name} : historique de l'ancien compte) pour que ce compte "
+               "reparte de zéro ?", True):
+        return
+    stamp = time.strftime("%Y%m%d-%H%M")
+    try:
+        for f in [db, db.with_name(db.name + "-wal"), db.with_name(db.name + "-shm")]:
+            if f.exists():
+                f.rename(f.with_name(f.name.replace(db.stem, f"{db.stem}-avant-{stamp}", 1)))
+        print(f"✔ Ancienne base gardée sous {db.stem}-avant-{stamp}{db.suffix} ; l'agent repartira d'une base neuve.")
+    except OSError as e:
+        print(f"✖ Base non déplacée ({e}) : l'agent tourne encore ? Arrêtez-le (deploy\\windows\\stop.ps1) puis "
+              "relancez : python scripts/setup.py firm")
+
+
+def setup_firm(balance: float | None = None) -> None:
+    """Compte d'une société de financement : sa journée et le coupe-circuit (forex_agent/risk/prop.py)."""
+    print("\n=== Compte d'une société de financement ===")
+    print("Protections prévues pour Funded Trader Markets, Instant Standard (leurs limites : 3 % par jour, 5 % au total) :")
+    print("  journée de 17 h à 17 h à New York (23 h à Paris) ; coupe-circuit qui ferme les positions de l'agent à 2,5 %")
+    print("  de perte sur la journée et à 4,5 % sous le plus haut solde ; arrêt de sécurité à -2 % ; risque ouvert 2,3 %.")
+    print("  Le cerveau, le gardien et la mise ne changent pas.")
+    if not yes("Appliquer ces protections à ce compte ?", True):
+        print("Aucune protection de firme ajoutée.")
+        return
+    env = read_env()
+    default = env.get("FXA_FIRM_INITIAL_BALANCE") or (f"{balance:.0f}" if balance else None)
+    init = ask("Capital de départ du compte, en dollars (ex. 25000)", default)
+    try:
+        if float(init) <= 0:
+            raise ValueError
+    except ValueError:
+        print("✖ Capital de départ invalide : relancez  python scripts/setup.py firm")
+        return
+    write_env({**FIRM_DEFAULTS, "FXA_FIRM_INITIAL_BALANCE": init})
+    print(f"✔ Protections enregistrées dans .env (capital de départ {init}).")
+    set_aside_db()
+
+
 # ---------------------------------------------------------------- secrets
 def setup_secrets(force: bool = False) -> None:
     env = read_env()
@@ -138,13 +201,24 @@ def setup_mt5() -> bool:
         return False
     values = {"FXA_BROKER": "mt5", "FXA_MT5_PATH": path, "FXA_MT5_LOGIN": login, "FXA_MT5_PASSWORD": password,
               "FXA_MT5_SERVER": server}
+    allow_live = env.get("FXA_ALLOW_LIVE_ACCOUNT", "").lower() == "true"
+    new_server = server != env.get("FXA_MT5_SERVER", server)
     try:
         from forex_agent.config import Settings
         from forex_agent.execution.mt5_broker import MT5Broker
         symbols = Settings().symbols
-        b = MT5Broker(int(login), password, server, path, allow_live=False, symbols=symbols)
+        b = MT5Broker(int(login), password, server, path, allow_live=allow_live, symbols=symbols)
         print("Connexion au terminal...")
-        if not b.connect():
+        ok = b.connect()
+        if not ok and "RÉEL" in (b.last_error or ""):
+            print("⚠ MT5 classe ce compte en « RÉEL ». C'est normal pour un compte de société de financement (prop firm) ;")
+            print("  l'agent refuse les comptes réels tant que vous ne l'autorisez pas vous-même.")
+            if yes("Est-ce bien le compte d'une société de financement que l'agent doit trader ?", False):
+                values["FXA_ALLOW_LIVE_ACCOUNT"] = "true"
+                b = MT5Broker(int(login), password, server, path, allow_live=True, symbols=symbols)
+                print("Connexion au terminal...")
+                ok = b.connect()
+        if not ok:
             print(f"✖ {b.last_error}")
             write_env(values)
             print("Identifiants enregistrés malgré tout ; corrigez puis relancez : python scripts/setup.py mt5")
@@ -169,11 +243,19 @@ def setup_mt5() -> bool:
         print(f"  Décalage heure serveur : {b.server_offset} ({b.offset_source})")
         if b.offset_source == "détecté":
             values["FXA_MT5_SERVER_UTC_OFFSET"] = str(b.server_offset.total_seconds() / 3600)
+        elif new_server and env.get("FXA_MT5_SERVER_UTC_OFFSET"):
+            unset_env("FXA_MT5_SERVER_UTC_OFFSET")   # celui de l'ancien serveur : l'agent le mesurera lui-même
         b.disconnect()
     except ImportError:
         print("⚠ Module MetaTrader5 absent : lancez d'abord deploy\\windows\\install.ps1 (ou pip install MetaTrader5).")
+        acc = None
     write_env(values)
-    print("✔ Configuration MT5 enregistrée dans .env. Test complet : python scripts/mt5_check.py --test-order")
+    if acc is not None and not acc.is_demo:
+        print("✔ Configuration MT5 enregistrée dans .env. Vérification : python scripts/mt5_check.py "
+              "(sans --test-order : jamais d'ordre de test sur ce compte)")
+        setup_firm(acc.balance)
+    else:
+        print("✔ Configuration MT5 enregistrée dans .env. Test complet : python scripts/mt5_check.py --test-order")
     return True
 
 
@@ -247,5 +329,7 @@ if __name__ == "__main__":
         setup_mt5()
     if step in ("telegram", "all"):
         setup_telegram()
-    if step not in ("secrets", "mt5", "telegram", "all"):
+    if step == "firm":
+        setup_firm()
+    if step not in ("secrets", "mt5", "telegram", "firm", "all"):
         print(__doc__)
