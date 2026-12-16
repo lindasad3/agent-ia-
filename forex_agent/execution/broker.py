@@ -44,6 +44,10 @@ class Broker(ABC):
         """Le terminal accepte-t-il les ordres automatiques ? None : inconnu (on ne bloque rien)."""
         return True
 
+    def account_trading(self) -> bool | None:
+        """Le broker autorise-t-il le trading automatique sur ce compte ? None : inconnu (on ne bloque rien)."""
+        return True
+
     def balance_operations(self) -> float | None:
         """Total des dépôts (+) et retraits (-) du compte depuis son ouverture ; None : inconnu."""
         return None

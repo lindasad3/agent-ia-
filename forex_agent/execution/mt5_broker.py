@@ -254,6 +254,18 @@ class MT5Broker(Broker):
         v = getattr(ti, "trade_allowed", None) if ti is not None else None
         return None if v is None else bool(v)
 
+    def account_trading(self) -> bool | None:
+        """Compte ouvert au trading automatique par le broker (trade_allowed et trade_expert d'account_info). Fermé :
+        vérification du compte pas terminée chez une firme, compte suspendu, ou mot de passe « investisseur »."""
+        try:
+            ai = self.mt5.account_info()
+        except Exception:  # noqa: BLE001
+            return None
+        if ai is None:
+            return None
+        flags = [getattr(ai, k, None) for k in ("trade_allowed", "trade_expert")]
+        return None if all(f is None for f in flags) else not any(f is False for f in flags)
+
     def balance_operations(self) -> float | None:
         """Total des opérations de solde (dépôts +, retraits -) depuis l'ouverture du compte : une baisse signale un
         retrait (versement de la firme), qui remet son plancher total au départ."""

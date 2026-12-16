@@ -372,3 +372,44 @@ def test_absurd_first_reading_after_restart_is_not_trusted(rt, tmp_path):
     r2.broker.account.value = None
     r2.cycle()
     assert not r2.halted and not r2.account_doubt and r2.store.get("risk_state")["last_equity"] == pytest.approx(eq)
+
+
+def test_account_not_yet_open_ideas_wait_and_trading_starts_alone(rt):
+    """Compte de la firme pas encore ouvert au trading (vérification en cours, vu le 15/12) : un seul message, aucun
+    ordre tenté, aucun marché mis de côté ; l'agent commence tout seul dès que le broker ouvre le compte."""
+    sent, calls = [], []
+    rt.telegram.send = lambda text, *a, **k: sent.append(text)
+    acc = {"on": False}
+    rt.broker.account_trading = lambda: acc["on"]
+    real = rt.broker.place_market
+    rt.broker.place_market = lambda req: (calls.append(req.symbol), real(req))[1]
+    rt.cycle()
+    rt.cycle()
+    assert rt.account_off and calls == [] and not rt.broker.positions(rt.magic) and not rt.no_trade
+    assert sum("pas encore le trading" in s for s in sent) == 1
+    board = rt.opportunity_board()
+    assert board and all(o["status"] == "bloquée" and "pas encore ouvert" in o["reason"] for o in board)
+    assert rt.status()["account_trading_off"]
+    acc["on"] = True
+    rt.cycle()
+    assert not rt.account_off and calls == ["EURUSD"] and len(rt.broker.positions(rt.magic)) == 1
+    assert sum("✅ Le compte est ouvert au trading" in s for s in sent) == 1
+
+
+def test_trade_disabled_refusal_for_whole_account_does_not_close_the_market(rt):
+    """Refus 10017 alors que tout le compte est fermé : l'instrument n'est pas mis de côté, l'idée attend."""
+    from forex_agent.models import OrderResult
+    acc = {"on": True}
+    rt.broker.account_trading = lambda: acc["on"]
+
+    def refused(req):
+        acc["on"] = False   # le broker ne le dit qu'au moment de l'ordre
+        return OrderResult(False, retcode=10017, message="Trade disabled")
+    rt.broker.place_market = refused
+    sent = []
+    rt.telegram.send = lambda text, *a, **k: sent.append(text)
+    rt.cycle()
+    rt.cycle()
+    assert rt.account_off and not rt.no_trade
+    assert sum("pas encore le trading" in s for s in sent) == 1 and not any("Erreur" in s for s in sent)
+    assert any(o["status"] == "bloquée" and "pas encore ouvert" in o["reason"] for o in rt.opportunity_board())

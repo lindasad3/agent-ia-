@@ -43,6 +43,7 @@ TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet in
 MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
 ALGO_OFF = 10027         # code MT5 : bouton « Algo Trading » coupé dans le terminal
 ALGO_WAIT = "Algo Trading coupé dans MT5 : l'idée attend sa réactivation (bouton « Algo Trading »)"
+ACCOUNT_WAIT = "compte pas encore ouvert au trading par le broker : l'idée attend son ouverture"
 # Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
 # redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
 # l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
@@ -129,6 +130,8 @@ class AgentRuntime:
         self._algo_seen_off = False         # ... confirmé par le terminal (sinon : refus du broker seulement)
         self._algo_retry_at = 0.0
         self._algo_alert_at = 0.0
+        self.account_off = False            # compte fermé au trading par le broker (vérification en cours chez la firme)
+        self._account_alert_at = 0.0
         # la sauvegarde suit la date de la dernière copie, pas le démarrage : sinon chaque mise à jour (redémarrage)
         # repoussait la sauvegarde de 24 h et il n'y en avait plus jamais. Aucune copie récente -> 10 min après le départ.
         self._last_backup = max(self._newest_backup(), time.time() - self.backup_every + 600)
@@ -290,6 +293,7 @@ class AgentRuntime:
                 self._risk_limits(acct)
                 self._firm_check(acct)
             self._check_algo()
+            self._check_account()
             rs = self.store.get("risk_state") or {}
             day_pnl = 100 * (acct.equity - rs.get("day_start_equity", acct.equity)) / rs.get("day_start_equity", acct.equity) \
                 if rs.get("day_start_equity") else 0.0
@@ -358,6 +362,30 @@ class AgentRuntime:
                 self._event("connexion", "✅ Algo Trading réactivé dans MT5 : l'agent reprend les ordres et la gestion "
                                          "des positions.", notify=True)
             self._algo_seen_off = False
+
+    def _check_account(self, on: bool | None = None) -> None:
+        """Compte fermé au trading par le broker (MT5 : trade_allowed=False ; vu le 15/12 sur le compte de la firme,
+        vérification pas terminée) : un seul message, aucun ordre tenté, les idées attendent ; dès que le broker ouvre
+        le compte, l'agent commence tout seul (sans redémarrage) et le dit. Avant : chaque ordre refusé (code 10017)
+        fermait l'instrument jusqu'au redémarrage."""
+        if on is None:
+            try:
+                on = self.broker.account_trading()
+            except Exception:  # noqa: BLE001
+                return
+        if on is None or on == (not self.account_off):
+            return
+        self.account_off = not on
+        if self.account_off:
+            if time.time() - self._account_alert_at > 3600:
+                self._account_alert_at = time.time()
+                self._event("connexion", "⏳ Le broker n'autorise pas encore le trading sur ce compte (vérification du "
+                                         "compte en cours chez la firme ?). Aucun ordre n'est tenté et les idées "
+                                         "attendent : l'agent commencera tout seul dès que le compte sera ouvert.",
+                            "warning", notify=True)
+        else:
+            self._account_alert_at = 0.0
+            self._event("connexion", "✅ Le compte est ouvert au trading : l'agent commence à trader.", notify=True)
 
     def _opposites(self, now: datetime) -> dict[str, list[dict]]:
         """Idées fraîches du cerveau, par instrument : le gardien y repère les signaux inverses à ses positions."""
@@ -598,6 +626,9 @@ class AgentRuntime:
             if blocked:
                 o.status, o.status_reason = "bloquée", blocked
                 continue
+            if self.account_off:   # compte pas encore ouvert par le broker : l'idée attend (prise à l'ouverture)
+                o.status, o.status_reason = "bloquée", ACCOUNT_WAIT
+                continue
             if self.algo_off:   # l'idée reste en attente (pas abandonnée) : prise dès la réactivation si encore valable
                 o.status, o.status_reason = "bloquée", ALGO_WAIT
                 continue
@@ -630,6 +661,8 @@ class AgentRuntime:
                 acted += 1
             elif res.get("algo_off"):
                 o.status, o.status_reason = "bloquée", ALGO_WAIT
+            elif res.get("account_off"):
+                o.status, o.status_reason = "bloquée", ACCOUNT_WAIT
             elif res.get("reasons"):
                 o.status, o.status_reason = "écartée", "Risk Engine : " + " | ".join(res["reasons"][:2])
             else:
@@ -720,6 +753,14 @@ class AgentRuntime:
                 if self._closed_day.get(sig.symbol) == day:
                     return {"status": "failed", "message": res.message}
                 self._closed_day[sig.symbol] = day   # plus d'essai sur cet instrument aujourd'hui (un seul message)
+            if res.retcode == TRADE_DISABLED:   # tout le compte fermé (et pas seulement cet instrument) ?
+                try:
+                    whole = self.broker.account_trading() is False
+                except Exception:  # noqa: BLE001
+                    whole = False
+                if whole:
+                    self._check_account(False)
+                    return {"status": "failed", "message": res.message, "account_off": True}
             self.telegram.send(fmt.error_msg(sig.symbol, f"{res.message} (code {res.retcode})"))
             if res.retcode == TRADE_DISABLED:
                 self._trading_disabled(sig.symbol, "ordre refusé par le broker")
@@ -938,7 +979,8 @@ class AgentRuntime:
         except Exception:  # noqa: BLE001
             n_open = 0
         return {"running": self.running, "paused": self.paused, "halted": self.halted, "halt_reason": self.halt_reason,
-                "algo_trading_off": self.algo_off, "account_doubt": self.account_doubt,
+                "algo_trading_off": self.algo_off, "account_trading_off": self.account_off,
+                "account_doubt": self.account_doubt,
                 "mode": "auto", "auto_trading": self.auto_trading, "simulation": self.simulation,
                 "trading_allowed": self.trading_allowed,
                 "broker": {"name": self.broker.name, "connected": self.broker.is_connected(),

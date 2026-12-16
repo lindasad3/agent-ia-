@@ -97,7 +97,8 @@ def status_msg(s: dict) -> str:
     return "\n".join([
         f"{tag(s.get('simulation', False))}🤖 <b>État de l'agent</b>",
         f"Fonctionnement : {'🟢 actif' if s['running'] else '🔴 arrêté'} · Entrées : {'⏸ en pause' if s['paused'] else '▶️ actives'}"
-        + (f" · ⛔ {s['halt_reason']}" if s.get("halted") else ""),
+        + (f" · ⛔ {s['halt_reason']}" if s.get("halted") else "")
+        + (" · ⏳ compte pas encore ouvert au trading par le broker" if s.get("account_trading_off") else ""),
         f"Exécution auto : <b>{'ON' if s['auto_trading'] else 'OFF'}</b> · Broker : {s['broker']['name']} "
         f"{'🟢' if s['broker']['connected'] else '🔴'} · Quantower : {'🟢' if s['quantower']['connected'] else '⚪'}",
         f"Solde : {a.get('balance', 0):,.2f} · Equity : {a.get('equity', 0):,.2f} {a.get('currency', '')}",
