@@ -60,6 +60,12 @@ class GuardianConfig:
     stop_buffer_atr: float = 0.25   # marge derrière un creux / une bougie (en volatilité)
     min_gap_atr: float = 0.2        # jamais de stop collé au prix
     min_move_r: float = 0.05        # ne modifie le stop que s'il gagne au moins 0,05 R
+    # gain devenu instable (choix de l'utilisateur le 17/12 : « si c'est instable, avant qu'il aille dans le rouge, monte
+    # le SL dans le positif ») : le trade a déjà gagné >= 0,2 R et une bougie clôture contre lui d'au moins 0,25 R ->
+    # stop au prix d'entrée + 0,05 R ; déjà retombé sous ce niveau -> sortie. Mesuré (2023-03 -> 2025-07, 8 instruments,
+    # 6 000 idées, bougies M15) : pertes pleines 32 % -> 20 %, moyenne -0,054 -> -0,058 R (quasi identique).
+    unstable_from_r: float = 0.2
+    unstable_bar_r: float = 0.25
     stall_bars: dict = field(default_factory=lambda: {"petit": 8, "moyen": 12, "grand": 20})
     stall_tighten_r: float = -0.5   # le trade n'avance pas : risque réduit de moitié
     stall_close_below_r: float = 0.3  # ... puis, après 2x ce délai, sortie s'il gagne moins de 0,3 R
@@ -233,6 +239,13 @@ class Guardian:
                    "le scénario n'est plus valable")
         if not why and opp is not None and prog >= cfg.opposite_take_r:
             why = f"signal inverse du cerveau ({opp.get('strategy')} {opp.get('tf')}, score {float(opp.get('score') or 0):.0f}) : gain encaissé"
+        unstable = (read is not None and new_bar and peak >= cfg.unstable_from_r and read.atr > 0
+                    and -read.bar_body_atr * read.atr / r0 >= cfg.unstable_bar_r
+                    and (opened is None or _aware(read.bar_time) is None
+                         or _aware(read.bar_time) + pd.Timedelta(minutes=TF_MINUTES.get(read.tf, 15)) > opened))
+        if not why and unstable and prog <= cfg.be_lock_r + gap_r:
+            why = (f"gain devenu instable (bougie contraire après +{peak:.1f} R) et déjà retombé : sortie avant de "
+                   "repasser dans le rouge")
         if not why and stall and fam != "grand" and age_bars >= 2 * stall and prog < cfg.stall_close_below_r:
             why = f"le trade n'avance pas depuis {age_bars:.0f} bougies : l'agent libère le capital"
         if why:
@@ -251,6 +264,9 @@ class Guardian:
             elif read.big_bar_against:
                 floors.append([r_of(under), f"Grosse bougie contraire ({abs(read.bar_body_atr):.1f} x la volatilité) : "
                                             "stop resserré derrière la bougie", True])
+        if unstable:
+            floors.append([cfg.be_lock_r, f"Gain devenu instable (bougie contraire après +{peak:.1f} R) : stop remonté "
+                                          "en positif avant le rouge", True])
         if opp is not None:
             st.setdefault("opp", []).append(opp.get("id"))
             floors.append([(cur_sl_r + prog) / 2, f"Signal inverse du cerveau ({opp.get('strategy')} {opp.get('tf')}) : "

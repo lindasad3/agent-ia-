@@ -44,7 +44,12 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
   TP repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle ; stagnation → risque ÷2 puis
-  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ; garde ≥ 50 % du sommet ;
+  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ;
+  **gain devenu instable** (demandé par l'utilisateur le 17/12 : « si c'est instable, avant qu'il aille dans le rouge, monte
+  le SL dans le positif ») : trade déjà à ≥ +0,2 R puis bougie clôturée contre lui d'au moins 0,25 R → stop à l'entrée
+  + 0,05 R, ou sortie s'il est déjà retombé près de l'entrée. Mesuré (2023-03 → 2025-07, 8 instruments, 6 000 idées,
+  M15) : pertes pleines 32 % → 20 %, moyenne −0,054 → −0,058 R (quasi identique ; or +0,027 → +0,015) : moins de grosses
+  pertes, pas plus de gains ; gardé sur décision de l'utilisateur, le compte juge ; garde ≥ 50 % du sommet ;
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
   **Panier protégé** (choix de l'utilisateur le 10/12, à la place de « fermer 4 positions dès +15 $ chacune », qui
   aurait coupé les gros gains à ~0,1 R) : ≥ 4 positions en gain ensemble et gain total ≥ +1 R (risque moyen) → le panier
