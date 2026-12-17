@@ -88,8 +88,9 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   `FXA_ALLOW_LIVE_ACCOUNT=true` avec l'accord de l'utilisateur) : l'agent y tourne avec exactement la version du démo
   (077ead9). Le coupe-circuit de la firme et la journée à leur heure (commits 22a986d → 8336b6e, `risk/prop.py`) ont été
   retirés le 17/12 sur décision de l'utilisateur (« reviens à la version précédente ») ; ils restent dans l'historique
-  git, ne pas les remettre sans son accord. Restent dans la base (`risk_config`), pas dans le code : arrêt à −2 % depuis
-  le plus haut et risque ouvert 2,3 % (modifiables dans l'application).
+  git, ne pas les remettre sans son accord. Le même jour, `risk_config` de la base a été remis à celui du démo (arrêt à
+  −10 % depuis le plus haut, risque ouvert 2,5 %) : l'utilisateur sait que la firme ferme le compte à −3 % sur la journée
+  et −5 % au total (FTM, 25 000 $ : 750 $ / 1 250 $), et a choisi le robot exactement comme sur le démo.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
