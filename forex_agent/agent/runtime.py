@@ -43,6 +43,10 @@ MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américai
 ALGO_OFF = 10027         # code MT5 : bouton « Algo Trading » coupé dans le terminal
 ALGO_WAIT = "Algo Trading coupé dans MT5 : l'idée attend sa réactivation (bouton « Algo Trading »)"
 SPREAD_WAIT = "spread au-dessus de la limite du Risk Engine : on attend qu'il se resserre"
+# /metaux on : nouvelles positions réservées à l'or et l'argent (choix de l'utilisateur le 17/12 sur le compte de la
+# firme : les devises perdent sur l'historique et prenaient les places de l'or). Les autres restent lus (fondamental).
+METALS = ("XAUUSD", "XAGUSD")
+METALS_ONLY = "réservé à l'or et l'argent (/metaux off pour reprendre tous les instruments)"
 # Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
 # redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
 # l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
@@ -98,6 +102,7 @@ class AgentRuntime:
         self.paused = st.get("paused", False)
         self.halted = st.get("halted", False)
         self.halt_reason = st.get("halt_reason", "")
+        self.metals_only = bool(st.get("metals_only", False))
         self.mode = "auto"  # l'agent épuré est toujours automatique ; /auto off coupe l'exécution
         self.trading_allowed = trading_allowed
         self.running = False
@@ -149,7 +154,12 @@ class AgentRuntime:
     # ---------- persistance ----------
     def _persist(self) -> None:
         self.store.set("runtime", {"auto_trading": self.auto_trading, "paused": self.paused,
-                                   "halted": self.halted, "halt_reason": self.halt_reason})
+                                   "halted": self.halted, "halt_reason": self.halt_reason,
+                                   "metals_only": self.metals_only})
+
+    def trades_on(self, sym: str) -> bool:
+        """L'agent peut-il ouvrir une nouvelle position sur cet instrument ? (lu dans tous les cas)"""
+        return sym not in self.no_trade and (not self.metals_only or sym in METALS)
 
     def _event(self, cat: str, msg: str, level: str = "info", data: Any = None, notify: bool = False) -> None:
         log.log(logging.WARNING if level in ("warning", "error") else logging.INFO, "[%s] %s", cat, msg)
@@ -206,7 +216,8 @@ class AgentRuntime:
         self._event("system", f"Agent démarré, version {code_version()} (broker {self.broker.name} "
                               f"{'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"auto {'ON' if self.auto_trading else 'OFF'}, {mode}, présent {'/'.join(self.scan_tfs)}, "
-                              f"instruments {', '.join(x + (' (lecture seule)' if x in self.no_trade else '') for x in self.symbols)}"
+                              f"instruments {', '.join(x + (' (lecture seule)' if not self.trades_on(x) else '') for x in self.symbols)}"
+                              f"{' — 🥇 or et argent seulement (/metaux off pour tout reprendre)' if self.metals_only else ''}"
                               f"{state})", notify=True)
         if background:
             self._thread = threading.Thread(target=self._loop, name="agent-loop", daemon=True)
@@ -492,7 +503,7 @@ class AgentRuntime:
                     continue
                 self.tf_last_bar[(sym, tf)] = bars.index[-1]
                 self.tf_features[(sym, tf)] = F
-                if sym in self.no_trade:
+                if not self.trades_on(sym):
                     continue
                 keys = {o.key for o in self.board.values()}
                 for o in self.brain.detect(sym, tf, F, F.n - 1, now):
@@ -526,6 +537,9 @@ class AgentRuntime:
         fam_counts = Counter((t.get("analysis") or {}).get("family", "moyen") for t in open_agent
                              if isinstance(t.get("analysis"), dict))
         for o in ranked:
+            if not self.trades_on(o.symbol):   # idée née avant /metaux on : abandonnée, jamais exécutée
+                o.status, o.status_reason = "écartée", METALS_ONLY if self.metals_only else "trading fermé sur cet instrument"
+                continue
             if blocked:
                 o.status, o.status_reason = "bloquée", blocked
                 continue
@@ -674,7 +688,8 @@ class AgentRuntime:
                               mode="auto", broker=self.broker.name,
                               analysis={"explanation": sig.explanation, "reasons": sig.reasons, "score": sig.score,
                                         "family": (sig.analysis or {}).get("family", "moyen"),
-                                        "mode": (sig.analysis or {}).get("mode", "normal")},
+                                        "mode": (sig.analysis or {}).get("mode", "normal"),
+                                        **({"metals_only": True} if self.metals_only else {})},
                               market_conditions=sig.analysis, trail=sig.trail, events=[])
         self.store.update_signal(sig.id, status="executed", trade_ticket=res.ticket)
         self._event("exécution", f"{sig.symbol} {sig.direction} {res.volume:.2f} lot exécuté @ {res.price} "
@@ -754,7 +769,7 @@ class AgentRuntime:
     def force_best(self, by: str = "user") -> str:
         """La meilleure idée prête du moment, taille minimale, Risk Engine inchangé."""
         with self.lock:
-            ready = [o for o in self.board.values() if o.status == "prête"]
+            ready = [o for o in self.board.values() if o.status == "prête" and self.trades_on(o.symbol)]
             ready.sort(key=lambda o: o.score + 8 * o.tilt, reverse=True)
             if not ready:
                 return ("Aucune idée prête en ce moment (marché calme, fermé ou spreads larges) : "
@@ -782,6 +797,19 @@ class AgentRuntime:
         self._persist()
         self._event("contrôle", f"Exécution automatique {'ON' if on else 'OFF'} ({by})", notify=True)
         return f"Exécution automatique {'ON' if on else 'OFF'}"
+
+    def set_metals_only(self, on: bool, by: str = "user") -> str:
+        """/metaux on|off : nouvelles positions sur l'or et l'argent seulement, ou sur tous les instruments (comme avant).
+        Les autres instruments restent lus (fondamental : force du dollar, humeur risque/refuge) ; les positions déjà
+        ouvertes restent gérées par le gardien jusqu'à leur sortie."""
+        self.metals_only = on
+        self._persist()
+        msg = ("🥇 Or et argent seulement : plus aucune nouvelle position sur les devises ni le NASDAQ (ils restent lus "
+               "pour le fondamental). Les positions déjà ouvertes restent gérées par le gardien jusqu'à leur sortie. "
+               "/metaux off pour tout reprendre." if on else
+               "Tous les instruments sont de nouveau tradés, comme avant (/metaux on pour l'or et l'argent seulement).")
+        self._event("contrôle", f"{msg} ({by})", notify=True)
+        return msg
 
     def pause(self, by: str = "user") -> str:
         self.paused = True
@@ -887,6 +915,7 @@ class AgentRuntime:
                 "calendar": {"events": len(self.calendar.events), "error": self.calendar.error},
                 "account": acct, "pnl_today": round(pnl_today, 2), "pnl_week": round(pnl_week, 2),
                 "open_positions": n_open, "symbols": self.symbols, "no_trade": sorted(self.no_trade),
+                "metals_only": self.metals_only,
                 "scan_tfs": self.scan_tfs,
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
@@ -904,7 +933,7 @@ class AgentRuntime:
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
             "/help": lambda a: ("Agent IA Forex — /status /positions /performance /pause /resume /reset /auto /go "
-                                "/stop /close /utilisateurs"),
+                                "/stop /close /metaux /utilisateurs"),
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
@@ -916,6 +945,8 @@ class AgentRuntime:
             "/go": lambda a: self.force_best("telegram"),
             "/stop": lambda a: self.emergency_stop(True, "telegram"),
             "/close": lambda a: self.close_position(int(a[0]), "telegram") if a else "Usage : /close <ticket>",
+            "/metaux": lambda a: self.set_metals_only(a[0].lower() == "on", "telegram") if a
+            else f"Or et argent seulement : {'ON' if self.metals_only else 'OFF'} (/metaux on|off)",
         }
         tg.on_security = lambda m: self._event("sécurité", m, "warning")
         if hasattr(tg, "load_members"):

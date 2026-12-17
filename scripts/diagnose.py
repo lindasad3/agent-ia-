@@ -58,6 +58,8 @@ def main() -> int:
     rt = store.get("runtime") or {}
     p(f"   auto {'ON' if rt.get('auto_trading', True) else 'OFF'} · pause {rt.get('paused', False)} · "
       f"blocage {rt.get('halted', False)} {rt.get('halt_reason', '')}")
+    if rt.get("metals_only"):
+        p("   🥇 or et argent seulement (/metaux on) : aucune nouvelle position sur les autres instruments")
     rs = store.get("risk_state") or {}
     p(f"   équité début de jour {rs.get('day_start_equity')} · semaine {rs.get('week_start_equity')} · "
       f"plus haut {rs.get('peak_equity')}")

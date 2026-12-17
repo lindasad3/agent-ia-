@@ -389,3 +389,42 @@ def test_spread_refused_by_risk_engine_keeps_the_idea_waiting(rt):
     rt.risk.cfg.max_spread_pips["EURUSD"] = 2.5
     rt.cycle()
     assert calls == ["EURUSD"] and len(rt.broker.positions(rt.magic)) == 1
+
+
+def test_metals_only_switch(rt, monkeypatch):
+    """/metaux on (choix de l'utilisateur le 17/12, compte de la firme) : nouvelles positions sur l'or et l'argent
+    seulement ; les autres instruments restent lus, une idée née avant est abandonnée ; /metaux off : comme avant."""
+    from forex_agent.agent import runtime as rmod
+    from forex_agent.notify import formatter as fmt
+    from forex_agent.notify.telegram import SENSITIVE
+    assert "/metaux" in SENSITIVE, "change le trading : code PIN comme /auto"
+    assert not rt.metals_only and rt.trades_on("EURUSD"), "éteint par défaut : rien ne change"
+    rt.set_auto(False)
+    rt.cycle()
+    assert rt.board and not rt.broker.positions(rt.magic)
+    assert "Or et argent seulement" in rt.telegram.handlers["/metaux"](["on"])
+    assert rt.metals_only and rt.store.get("runtime")["metals_only"] is True
+    assert rt.trades_on("XAUUSD") and rt.trades_on("XAGUSD") and not rt.trades_on("EURUSD")
+    rt.set_auto(True)
+    n_features = len(rt.tf_features)
+    rt.sim_minutes = 0   # même prix : l'idée née avant /metaux on serait prise sans l'interrupteur
+    rt.cycle()
+    assert not rt.broker.positions(rt.magic), "aucune position hors or et argent"
+    assert all(o["status"] == "écartée" and "or et l'argent" in o["reason"] for o in rt.opportunity_board())
+    rt.sim_minutes = 60
+    rt.broker.market.advance(60)
+    rt.cycle()
+    assert not rt.broker.positions(rt.magic)
+    assert len(rt.tf_features) >= n_features and ("EURUSD", "H1") in rt.tf_features, "toujours lu (fondamental)"
+    assert "or et argent seulement" in fmt.status_msg(rt.status())
+    again = AgentRuntime(rt.broker, rt.store, rt.brain, symbols=["EURUSD"], scan_tfs=["H1"])
+    assert again.metals_only, "gardé après un redémarrage"
+    # un instrument autorisé est tradé, et ses trades sont marqués pour juger l'essai
+    monkeypatch.setattr(rmod, "METALS", ("EURUSD",))
+    rt.broker.market.advance(60)
+    rt.cycle()
+    pos = rt.broker.positions(rt.magic)
+    assert len(pos) == 1 and rt.store.trade_by_ticket(pos[0].ticket)["analysis"]["metals_only"] is True
+    monkeypatch.setattr(rmod, "METALS", ("XAUUSD", "XAGUSD"))
+    rt.telegram.handlers["/metaux"](["off"])
+    assert not rt.metals_only and rt.trades_on("EURUSD") and not rt.store.get("runtime")["metals_only"]

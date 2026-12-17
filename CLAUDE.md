@@ -108,6 +108,15 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   Pourquoi c'est important (17/12) : chez la firme l'or a été bloqué 447 fois et l'agent n'a presque tradé que des devises
   (12 trades sur 13, −97 $) ; mesuré 2023-03 → 2025-07 (frais compris, sans gardien) : or H1 +0,18 R/idée (863), or H4
   +0,05 R, devises H1 −0,12 R (4 067), devises H4 −0,04 R. Sur le démo, les devises ont gagné cette semaine-là (+1 681 $).
+  **Interrupteur `/metaux on|off`** (Telegram, PIN ; aussi `/api/control/metals_on|metals_off`), voulu par l'utilisateur le
+  17/12 après 2 jours à la firme (devises 17 trades sur 19, −214,57 $ sur −219,56 $) : nouvelles positions sur l'or et
+  l'argent seulement (`runtime.METALS`, `trades_on`) ; les autres instruments restent lus (fondamental), une idée née avant
+  est écartée, les positions ouvertes restent au gardien. Éteint par défaut (= comportement de fa79950), état dans la clé
+  `runtime`, trades marqués `analysis.metals_only`. Mesuré (OANDA 5 min, 2023-03 → 2026-11, frais compris, chaque idée
+  prise, sorties simplifiées sans gardien) : devises −0,06 R/idée (10 140, négatives chaque année, seul USDCHF ≈ 0) ;
+  or +0,04 (H1 +0,13, H4 +0,18, M15 −0,03) ; argent +0,05 (H1 +0,12, H4 +0,05, M15 −0,01) ; mais or et argent ≈ 0 ou
+  négatifs en 2023-2024, positifs en 2025-2026 (tendance des métaux). Mois positifs : métaux 51 %, tout 31 % ; pire mois
+  −36 R contre −106 R. Le compte juge.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
