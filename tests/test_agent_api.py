@@ -372,3 +372,20 @@ def test_absurd_first_reading_after_restart_is_not_trusted(rt, tmp_path):
     r2.broker.account.value = None
     r2.cycle()
     assert not r2.halted and not r2.account_doubt and r2.store.get("risk_state")["last_equity"] == pytest.approx(eq)
+
+
+def test_spread_refused_by_risk_engine_keeps_the_idea_waiting(rt):
+    """Le cerveau suit le spread habituel du broker (firme, 17/12) ; si le Risk Engine refuse encore ce spread, l'idée
+    attend qu'il se resserre au lieu d'être perdue. Le Risk Engine reste seul juge : aucun ordre tant qu'il refuse."""
+    calls = []
+    real = rt.broker.place_market
+    rt.broker.place_market = lambda req: (calls.append(req.symbol), real(req))[1]
+    rt.risk.cfg.max_spread_pips["EURUSD"] = 0.01
+    rt.cycle()
+    rt.cycle()
+    assert calls == [] and not rt.broker.positions(rt.magic)
+    board = rt.opportunity_board()
+    assert board and all(o["status"] == "bloquée" and "spread" in o["reason"] for o in board), "en attente, pas perdue"
+    rt.risk.cfg.max_spread_pips["EURUSD"] = 2.5
+    rt.cycle()
+    assert calls == ["EURUSD"] and len(rt.broker.positions(rt.magic)) == 1

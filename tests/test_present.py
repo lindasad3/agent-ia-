@@ -190,3 +190,24 @@ def test_env_symbol_list_follows_exactly_the_agent_instruments():
     five = ["XAUUSD", "NAS100", "EURUSD", "EURJPY", "USDCHF"]   # .env de la version à 5 instruments
     kept, ignored = effective_symbols(Settings(_env_file=None, symbols=five, priority_symbols=["XAUUSD", "NAS100"]))
     assert set(kept) == set(INSTRUMENTS) and not ignored, "tous les instruments sont suivis, même avec un ancien .env"
+
+
+def test_gold_waits_only_for_a_real_spread_spike_at_a_wider_broker():
+    """Firme (16/12) : or à 0,35-0,45 $ d'habitude. Avec le spread habituel du broker (3,8 pips), un spread normal
+    passe ; un vrai pic attend toujours."""
+    from dataclasses import replace
+    b = brain()
+    o = opp(symbol="XAUUSD", entry=3630.0, sl=3597.0, tp=3729.0, family="grand", tf="H1", strategy="trend_trail",
+            now=TUE_15)
+    spec = replace(get_spec("XAUUSD"), typical_spread_pips=3.8)
+    b.evaluate(o, 3630.0, 3630.45, spec, 100.0, 75.0, MacroView(), TUE_15)
+    assert o.status == "prête", o.status_reason
+    o = opp(symbol="XAUUSD", entry=3630.0, sl=3597.0, tp=3729.0, family="grand", tf="H1", strategy="trend_trail",
+            now=TUE_15)
+    b.evaluate(o, 3630.0, 3630.70, spec, 100.0, 75.0, MacroView(), TUE_15)
+    assert o.status == "bloquée" and "spread" in o.status_reason
+    # avec le spread du démo (2,5 pips), le même spread normal bloquait l'or
+    o = opp(symbol="XAUUSD", entry=3630.0, sl=3597.0, tp=3729.0, family="grand", tf="H1", strategy="trend_trail",
+            now=TUE_15)
+    b.evaluate(o, 3630.0, 3630.45, get_spec("XAUUSD"), 100.0, 75.0, MacroView(), TUE_15)
+    assert o.status == "bloquée"

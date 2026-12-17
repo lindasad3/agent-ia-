@@ -91,6 +91,13 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   git, ne pas les remettre sans son accord. Le même jour, `risk_config` de la base a été remis à celui du démo (arrêt à
   −10 % depuis le plus haut, risque ouvert 2,5 %) : l'utilisateur sait que la firme ferme le compte à −3 % sur la journée
   et −5 % au total (FTM, 25 000 $ : 750 $ / 1 250 $), et a choisi le robot exactement comme sur le démo.
+  Deux réglages propres au serveur de la firme, acceptés le 17/12 (« corriger les deux », vus dans `diagnose.py`) :
+  (1) le serveur montre encore la position juste après une clôture → `mt5_broker.close` attend jusqu'à 2 s qu'elle
+  disparaisse, et une clôture exécutée (10009/10010) reste marquée « gardien » (avant : prise pour une clôture à la
+  main → pause de 2 h, 208 refus USDCAD) ; (2) l'or y a un spread normal de 0,35-0,45 $ → le spread habituel est
+  mesuré sur les bougies M15 du broker (médiane sur 24 h, jamais sous la valeur du code) au lieu du chiffre du démo ;
+  l'idée attend toujours quand le spread s'envole (> 1,6 × l'habituel), filtre des frais inchangé, et un refus du
+  Risk Engine pour le seul spread laisse l'idée en attente au lieu de la perdre.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →

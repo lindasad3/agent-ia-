@@ -248,3 +248,75 @@ def test_account_of_another_login_is_never_used():
         b.account()
     assert not b.is_connected(), "la boucle se reconnecte au bon compte au cycle suivant"
     assert b.connect() and b.account().login == 123 and b.mt5.login_calls == [123]
+
+
+# ---------- serveur d'une firme (vu le 16/12) ----------
+class SlowCloseMT5(FakeMT5):
+    """La position reste visible quelques lectures après une clôture exécutée (serveur plus lent que le démo)."""
+
+    def __init__(self, lag=3, **kw):
+        super().__init__(**kw)
+        self.lag, self.ghost = lag, {}
+
+    def order_send(self, r):
+        if "position" in r and r["action"] != self.TRADE_ACTION_SLTP:
+            self.ghost[r["position"]] = [self.positions[r["position"]], self.lag]
+        return super().order_send(r)
+
+    def positions_get(self, ticket=None):
+        if ticket in self.ghost and self.ghost[ticket][1] > 0:
+            self.ghost[ticket][1] -= 1
+            return [self.ghost[ticket][0]]
+        return super().positions_get(ticket)
+
+
+def test_close_waits_for_a_slow_server_before_concluding(monkeypatch):
+    monkeypatch.setattr("forex_agent.execution.mt5_broker.time.sleep", lambda s: None)
+    b = MT5Broker(123, "x", "Demo", mt5_module=SlowCloseMT5(lag=4))
+    assert b.connect()
+    c = b.close(b.place_market(req()).ticket)
+    assert c.ok and c.verified and c.message == "Position clôturée et vérifiée"
+    # position toujours là après l'attente : pas de fausse victoire, le gardien réessaiera
+    b = MT5Broker(123, "x", "Demo", mt5_module=SlowCloseMT5(lag=1000))
+    assert b.connect()
+    c = b.close(b.place_market(req()).ticket)
+    assert not c.ok and c.retcode == 10009 and c.message == "Clôture partielle"
+
+
+class GoldMT5(FakeMT5):
+    """Or chez un broker dont on lit le spread des bougies M15 (en points de 0,01 $)."""
+    TIMEFRAME_M15 = 15
+
+    def __init__(self, spread_points, **kw):
+        super().__init__(**kw)
+        self.spread_points = spread_points
+        self.rate_calls = 0
+
+    def symbol_info(self, s):
+        i = super().symbol_info(s)
+        if i is not None and s == "XAUUSD":
+            i.digits, i.point, i.trade_contract_size = 2, 0.01, 100
+        return i
+
+    def copy_rates_from_pos(self, s, tf, start, n):
+        import numpy as np
+        self.rate_calls += 1
+        dt = [("time", "i8"), ("open", "f8"), ("high", "f8"), ("low", "f8"), ("close", "f8"),
+              ("tick_volume", "i8"), ("spread", "i4"), ("real_volume", "i8")]
+        return np.array([(1_700_000_000 + 900 * k, 1.0, 1.0, 1.0, 1.0, 10, self.spread_points, 0) for k in range(n)],
+                        dtype=dt)
+
+
+def test_usual_spread_follows_a_wider_broker_but_never_narrows():
+    # firme : or à 0,38 $ d'habitude -> le spread « normal » devient 3,8 pips (au lieu des 2,5 du démo)
+    wide = MT5Broker(123, "x", "Demo", mt5_module=GoldMT5(spread_points=38))
+    assert wide.connect()
+    assert abs(wide.symbol_spec("XAUUSD").typical_spread_pips - 3.8) < 1e-9
+    wide.symbol_spec("XAUUSD")
+    assert wide.mt5.rate_calls == 1, "mesuré une fois par heure, pas à chaque cycle"
+    # broker aussi serré que le démo : rien ne change
+    tight = MT5Broker(123, "x", "Demo", mt5_module=GoldMT5(spread_points=12))
+    assert tight.connect()
+    assert tight.symbol_spec("XAUUSD").typical_spread_pips == 2.5
+    # mesure impossible : le spread habituel du code s'applique
+    assert broker().symbol_spec("XAUUSD").typical_spread_pips == 2.5
