@@ -79,22 +79,17 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   aucune entrée ni ordre dimensionné dessus tant qu'elle n'est pas confirmée ~5 min ; confirmée, elle compte (une vraie
   chute déclenche l'arrêt de sécurité). Autre login dans le terminal → jamais lu, reconnexion. Bouton « Algo Trading » de MT5 coupé (code 10027, souvent après un changement de
   compte) → un seul message Telegram, aucun ordre tenté, les idées restent en attente et sont prises dès sa
-  réactivation si elles sont encore valables (avant le 10/12 : chaque idée était annoncée, refusée puis perdue).
-  Compte fermé au trading par le broker (MT5 `trade_allowed=False`, vu le 15/12 : compte de la firme en cours de
-  vérification) → même principe : un message, aucun ordre, idées en attente, l'agent commence seul à l'ouverture
-  (un refus 10017 du compte entier ne met plus l'instrument de côté). Après un arrêt de
+  réactivation si elles sont encore valables (avant le 10/12 : chaque idée était annoncée, refusée puis perdue). Après un arrêt de
   sécurité : `/reset` sur Telegram (ou bouton de l'application), seulement après vérification du compte dans MT5.
   Vu le 10/12 : compte démo réellement tombé à ~70 € par des tests extérieurs sur le même compte → l'arrêt de sécurité
   a eu raison. Le compte MT5 de l'agent est réservé à l'agent (tests manuels ou autres robots : un autre compte). `forex_agent/risk/engine.py` — gardien du
   risque : 10 positions au plus, ordre ≤ 50 % de la marge libre (`order_calc_margin` MT5), même marché refusé.
-- `forex_agent/risk/prop.py` — **compte d'une société de financement** (prop firm), désactivé par défaut (démo
-  inchangé) : `FXA_FIRM_DAY_START` (journée à leur heure, ex. 17:00 America/New_York, pour le Risk Engine, le −2 R du
-  mode actif et la discipline ; référence = plus haut entre solde et fonds), coupe-circuit `FXA_FIRM_CUT_DAY_PCT` /
-  `FXA_FIRM_CUT_TOTAL_PCT` (% du capital de départ `FXA_FIRM_INITIAL_BALANCE` ; ligne totale qui suit le plus haut solde,
-  remise au solde après un retrait détecté dans MT5) : ferme les positions de l'agent et bloque les entrées (jusqu'à
-  leur journée suivante, ou jusqu'à vérification), réarmé tant que le compte reste sous la ligne ; `FXA_FIRM_RISK`
-  impose des réglages du Risk Engine à chaque démarrage. Prévu pour Funded Trader Markets Instant Standard 25 000 $
-  (choix de l'utilisateur le 14/12 : 2,5 % / 4,5 %, arrêt à −2 %, risque ouvert 2,3 %). Le cerveau ne change pas.
+- **Compte d'une société de financement** (Funded Trader Markets, Instant Standard 25 000 $, ouvert le 16/12/2026,
+  `FXA_ALLOW_LIVE_ACCOUNT=true` avec l'accord de l'utilisateur) : l'agent y tourne avec exactement la version du démo
+  (077ead9). Le coupe-circuit de la firme et la journée à leur heure (commits 22a986d → 8336b6e, `risk/prop.py`) ont été
+  retirés le 17/12 sur décision de l'utilisateur (« reviens à la version précédente ») ; ils restent dans l'historique
+  git, ne pas les remettre sans son accord. Restent dans la base (`risk_config`), pas dans le code : arrêt à −2 % depuis
+  le plus haut et risque ouvert 2,3 % (modifiables dans l'application).
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →

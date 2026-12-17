@@ -254,30 +254,6 @@ class MT5Broker(Broker):
         v = getattr(ti, "trade_allowed", None) if ti is not None else None
         return None if v is None else bool(v)
 
-    def account_trading(self) -> bool | None:
-        """Compte ouvert au trading automatique par le broker (trade_allowed et trade_expert d'account_info). Fermé :
-        vérification du compte pas terminée chez une firme, compte suspendu, ou mot de passe « investisseur »."""
-        try:
-            ai = self.mt5.account_info()
-        except Exception:  # noqa: BLE001
-            return None
-        if ai is None:
-            return None
-        flags = [getattr(ai, k, None) for k in ("trade_allowed", "trade_expert")]
-        return None if all(f is None for f in flags) else not any(f is False for f in flags)
-
-    def balance_operations(self) -> float | None:
-        """Total des opérations de solde (dépôts +, retraits -) depuis l'ouverture du compte : une baisse signale un
-        retrait (versement de la firme), qui remet son plancher total au départ."""
-        try:
-            deals = self.mt5.history_deals_get(datetime(2000, 1, 1), datetime.now(timezone.utc) + timedelta(days=2))
-        except Exception:  # noqa: BLE001
-            return None
-        if deals is None:
-            return None
-        kind = getattr(self.mt5, "DEAL_TYPE_BALANCE", 2)
-        return round(float(sum(d.profit for d in deals if d.type == kind)), 2)
-
     def diagnostics(self) -> dict[str, Any]:
         """État du terminal et du compte : utile pour comprendre un refus d'ordre."""
         out: dict[str, Any] = {"connected": self.is_connected(), "server_offset_h": self.server_offset.total_seconds() / 3600,

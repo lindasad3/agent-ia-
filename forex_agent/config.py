@@ -44,14 +44,6 @@ class Settings(BaseSettings):
     # arrêt de la journée à +3 R / -2 R ; retour automatique aux réglages normaux si l'essai est négatif
     active_mode: bool = True
 
-    # Compte d'une société de financement (prop firm, risk/prop.py). Vide / 0 = désactivé : le démo ne change pas.
-    firm_day_start: str = ""             # ex. "17:00 America/New_York" : journée de trading comptée à leur heure
-    firm_initial_balance: float = 0.0    # capital de départ du compte de la firme
-    firm_cut_day_pct: float = 0.0        # coupe-circuit : tout fermer à cette perte sur leur journée (% du départ)
-    firm_cut_total_pct: float = 0.0      # coupe-circuit : tout fermer à cet écart sous le plus haut solde (% du départ)
-    firm_risk: dict[str, float] = Field(default_factory=dict)  # réglages du Risk Engine imposés à chaque démarrage,
-    # ex. {"max_drawdown_pct": 2, "max_total_risk_pct": 2.3}
-
     # Telegram
     telegram_token: SecretStr | None = None
     telegram_chat_ids: list[int] = Field(default_factory=list)

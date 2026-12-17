@@ -97,8 +97,7 @@ def status_msg(s: dict) -> str:
     return "\n".join([
         f"{tag(s.get('simulation', False))}🤖 <b>État de l'agent</b>",
         f"Fonctionnement : {'🟢 actif' if s['running'] else '🔴 arrêté'} · Entrées : {'⏸ en pause' if s['paused'] else '▶️ actives'}"
-        + (f" · ⛔ {s['halt_reason']}" if s.get("halted") else "")
-        + (" · ⏳ compte pas encore ouvert au trading par le broker" if s.get("account_trading_off") else ""),
+        + (f" · ⛔ {s['halt_reason']}" if s.get("halted") else ""),
         f"Exécution auto : <b>{'ON' if s['auto_trading'] else 'OFF'}</b> · Broker : {s['broker']['name']} "
         f"{'🟢' if s['broker']['connected'] else '🔴'} · Quantower : {'🟢' if s['quantower']['connected'] else '⚪'}",
         f"Solde : {a.get('balance', 0):,.2f} · Equity : {a.get('equity', 0):,.2f} {a.get('currency', '')}",
@@ -106,19 +105,8 @@ def status_msg(s: dict) -> str:
         f"· Positions : {s.get('open_positions', 0)}",
         f"Fondamental : {macro}" if macro else "",
         active_line(s.get("active_mode") or {}),
-        firm_line(s.get("firm"), a),
         f"Dernier cycle : {s.get('last_cycle') or '-'} · Version : {s.get('version') or '-'}",
     ])
-
-
-def firm_line(f: dict | None, a: dict) -> str:
-    """Compte d'une société de financement : marge restante avant chaque ligne du coupe-circuit."""
-    if not f or not a:
-        return ""
-    low = min(a.get("balance") or 0, a.get("equity") or 0)
-    names = {"day": "du jour", "total": "totale"}
-    parts = [f"marge {names[k]} {low - v:,.0f} (ligne {v:,.0f})" for k, v in (f.get("lines") or {}).items() if k in names]
-    return "🏦 Coupe-circuit de la firme : " + " · ".join(parts) if parts else ""
 
 
 def active_line(m: dict) -> str:

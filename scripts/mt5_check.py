@@ -36,7 +36,7 @@ def main() -> int:
     if st.broker != "mt5":
         print(f"{WARN} FXA_BROKER={st.broker} dans .env : lancez d'abord  python scripts/setup.py mt5")
     b = MT5Broker(st.mt5_login, st.mt5_password.get_secret_value() if st.mt5_password else None, st.mt5_server,
-                  st.mt5_path, allow_live=st.allow_live_account, symbol_suffix=st.mt5_symbol_suffix, magic=st.magic,
+                  st.mt5_path, allow_live=False, symbol_suffix=st.mt5_symbol_suffix, magic=st.magic,
                   symbol_map=st.mt5_symbol_map, server_utc_offset=st.mt5_server_utc_offset, symbols=st.symbols)
     print("1. Connexion au terminal MT5...")
     if not b.connect():

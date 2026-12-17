@@ -32,7 +32,6 @@ from ..notify import formatter as fmt
 from ..notify.telegram import TelegramBot
 from ..performance.metrics import compute
 from ..risk.engine import RiskConfig, RiskEngine, RiskState
-from ..risk.prop import DayClock, FirmGuard
 from ..storage.db import Store
 from ..strategies.base import FeatureView
 from ..symbols import fx_market_open
@@ -43,7 +42,6 @@ TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet in
 MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
 ALGO_OFF = 10027         # code MT5 : bouton « Algo Trading » coupé dans le terminal
 ALGO_WAIT = "Algo Trading coupé dans MT5 : l'idée attend sa réactivation (bouton « Algo Trading »)"
-ACCOUNT_WAIT = "compte pas encore ouvert au trading par le broker : l'idée attend son ouverture"
 # Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
 # redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
 # l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
@@ -74,8 +72,7 @@ class AgentRuntime:
                  scan_tfs: list[str] | None = None, loop_seconds: float = 20.0, auto_trading: bool = True,
                  magic: int = 770077, sim_minutes_per_cycle: int = 0, backup_dir: str = "backups",
                  backup_every_hours: float = 24.0, trading_allowed: bool = True,
-                 guardian: Guardian | None = None, discipline: Discipline | None = None, active_mode: bool = False,
-                 day_clock: DayClock | None = None, firm: FirmGuard | None = None, firm_risk: dict | None = None):
+                 guardian: Guardian | None = None, discipline: Discipline | None = None, active_mode: bool = False):
         self.broker, self.store, self.brain = broker, store, brain
         self.risk = risk or RiskEngine(RiskConfig.from_dict(store.get("risk_config")))
         self.telegram = telegram or TelegramBot(None, [])
@@ -95,14 +92,6 @@ class AgentRuntime:
         self._closing: set[str] = set()   # positions fermées chez le broker, clôture pas encore enregistrée
         self._closed_day: dict[str, str] = {}  # instrument -> jour où le broker a répondu « marché fermé »
         self.guardian = guardian or Guardian(broker, store, self.calendar, event=self._event)
-        # compte d'une société de financement (risk/prop.py) : sa journée et son coupe-circuit ; rien -> démo inchangé
-        self.day_clock = day_clock or DayClock()
-        self.discipline.day_of = self.active.day_of = self.day_clock.day
-        self.firm = firm
-        self.firm_risk = dict(firm_risk or {})
-        self._firm_cut = ""
-        self._firm_ops: float | None = None
-        self._firm_ops_at = 0.0
         st = store.get("runtime") or {}
         self.auto_trading = st.get("auto_trading", auto_trading)
         self.paused = st.get("paused", False)
@@ -130,8 +119,6 @@ class AgentRuntime:
         self._algo_seen_off = False         # ... confirmé par le terminal (sinon : refus du broker seulement)
         self._algo_retry_at = 0.0
         self._algo_alert_at = 0.0
-        self.account_off = False            # compte fermé au trading par le broker (vérification en cours chez la firme)
-        self._account_alert_at = 0.0
         # la sauvegarde suit la date de la dernière copie, pas le démarrage : sinon chaque mise à jour (redémarrage)
         # repoussait la sauvegarde de 24 h et il n'y en avait plus jamais. Aucune copie récente -> 10 min après le départ.
         self._last_backup = max(self._newest_backup(), time.time() - self.backup_every + 600)
@@ -191,18 +178,6 @@ class AgentRuntime:
             self.store.set("brain_version", "present-1")
             self._event("system", "Agent épuré activé : analyse du présent, 3 familles de gains, gardien de trade, "
                                   "stops et objectifs resserrés", notify=True)
-        if self.firm_risk:   # compte de la firme : ses réglages de risque (.env) priment à chaque démarrage
-            cfg = RiskConfig.from_dict({**self.risk.cfg.to_dict(), **self.firm_risk})
-            self.risk.cfg = cfg
-            self.store.set("risk_config", cfg.to_dict())
-        if self.firm is not None or self.day_clock.custom:
-            c, f = self.risk.cfg, self.firm
-            cut = (f"coupe-circuit : tout fermer à {f.rules.cut_day_pct:g} % de perte sur leur journée et à "
-                   f"{f.rules.cut_total_pct:g} % sous le plus haut solde (capital de départ "
-                   f"{f.rules.initial_balance:g})" if f is not None else "sans coupe-circuit")
-            self._event("system", f"Compte d'une société de financement : journée comptée à partir de "
-                                  f"{self.day_clock.label()}, {cut} ; arrêt de sécurité à -{c.max_drawdown_pct:g} % "
-                                  f"depuis le plus haut, risque ouvert maximum {c.max_total_risk_pct:g} %.", notify=True)
         missing = list(getattr(self.broker, "missing_symbols", []) or [])
         if missing:
             self.symbols = [x for x in self.symbols if x not in missing]
@@ -291,9 +266,7 @@ class AgentRuntime:
             acct = self.broker.account()
             if self._account_ok(acct):
                 self._risk_limits(acct)
-                self._firm_check(acct)
             self._check_algo()
-            self._check_account()
             rs = self.store.get("risk_state") or {}
             day_pnl = 100 * (acct.equity - rs.get("day_start_equity", acct.equity)) / rs.get("day_start_equity", acct.equity) \
                 if rs.get("day_start_equity") else 0.0
@@ -363,30 +336,6 @@ class AgentRuntime:
                                          "des positions.", notify=True)
             self._algo_seen_off = False
 
-    def _check_account(self, on: bool | None = None) -> None:
-        """Compte fermé au trading par le broker (MT5 : trade_allowed=False ; vu le 15/12 sur le compte de la firme,
-        vérification pas terminée) : un seul message, aucun ordre tenté, les idées attendent ; dès que le broker ouvre
-        le compte, l'agent commence tout seul (sans redémarrage) et le dit. Avant : chaque ordre refusé (code 10017)
-        fermait l'instrument jusqu'au redémarrage."""
-        if on is None:
-            try:
-                on = self.broker.account_trading()
-            except Exception:  # noqa: BLE001
-                return
-        if on is None or on == (not self.account_off):
-            return
-        self.account_off = not on
-        if self.account_off:
-            if time.time() - self._account_alert_at > 3600:
-                self._account_alert_at = time.time()
-                self._event("connexion", "⏳ Le broker n'autorise pas encore le trading sur ce compte (vérification du "
-                                         "compte en cours chez la firme ?). Aucun ordre n'est tenté et les idées "
-                                         "attendent : l'agent commencera tout seul dès que le compte sera ouvert.",
-                            "warning", notify=True)
-        else:
-            self._account_alert_at = 0.0
-            self._event("connexion", "✅ Le compte est ouvert au trading : l'agent commence à trader.", notify=True)
-
     def _opposites(self, now: datetime) -> dict[str, list[dict]]:
         """Idées fraîches du cerveau, par instrument : le gardien y repère les signaux inverses à ses positions."""
         out: dict[str, list[dict]] = {}
@@ -437,11 +386,9 @@ class AgentRuntime:
         now = self.clock()
         rs = self.store.get("risk_state") or {}
         rs["last_equity"] = acct.equity
-        day, week = self.day_clock.day(now).isoformat(), "%d-W%02d" % now.isocalendar()[:2]
+        day, week = now.strftime("%Y-%m-%d"), "%d-W%02d" % now.isocalendar()[:2]
         if rs.get("day") != day:
-            # compte d'une firme : comme elle, la journée part du plus haut entre le solde et les fonds
-            rs["day"], rs["day_start_equity"] = day, (max(acct.balance, acct.equity) if self.day_clock.custom
-                                                      else acct.equity)
+            rs["day"], rs["day_start_equity"] = day, acct.equity
             if self.paused and self.halt_reason.startswith("Limite journalière"):
                 self.paused, self.halted, self.halt_reason = False, False, ""
                 self._event("risque", "Nouvelle journée : reprise des entrées après limite journalière", notify=True)
@@ -479,51 +426,6 @@ class AgentRuntime:
         return RiskState(rs.get("day_start_equity", eq), rs.get("week_start_equity", eq), rs.get("peak_equity", eq),
                          self.halted, self.halt_reason)
 
-    def _firm_check(self, acct) -> None:
-        """Coupe-circuit du compte d'une firme (risk/prop.py) : sa ligne du jour ou sa ligne totale est touchée ->
-        les positions de l'agent sont fermées (jamais les positions manuelles) et les entrées bloquées : jusqu'à leur
-        prochaine journée pour la ligne du jour, jusqu'à vérification (/reset) pour la ligne totale. Tant que le
-        compte reste sous la ligne, l'arrêt revient, même après /reset."""
-        if self.firm is None:
-            return
-        if time.time() - self._firm_ops_at > 300:   # dépôts et retraits : lus toutes les 5 min
-            self._firm_ops_at = time.time()
-            try:
-                self._firm_ops = self.broker.balance_operations()
-            except Exception:  # noqa: BLE001
-                pass
-        kind, why = self.firm.check(acct.balance, acct.equity, self.clock(), acct.login, self._firm_ops)
-        for note in self.firm.state.pop("notes", []):
-            self._event("sécurité", f"Compte de la firme : {note}", "warning", notify=True)
-        self.store.set("firm", self.firm.state)
-        if not kind:
-            self._firm_cut = ""
-            return
-        key = f"{kind}:{self.firm.state.get('day')}"
-        mine = list(self.broker.positions(self.magic))
-        if key == self._firm_cut and self.halted and not mine:
-            return
-        was_halted, done = self.halted, []
-        for p in mine:
-            r = self.broker.close(p.ticket)
-            if r.ok:
-                self.store.add_trade_event(p.ticket, f"Coupe-circuit de la firme ({'journée' if kind == 'day' else 'total'})")
-            done.append(f"{p.symbol} #{p.ticket} {'fermée' if r.ok else 'non fermée : ' + r.message}")
-        reason = (f"Limite journalière de la firme : coupe-circuit ({why})" if kind == "day"
-                  else f"Drawdown de la firme : coupe-circuit ({why})")
-        # un arrêt déjà en place (semaine, drawdown, arrêt d'urgence) n'est jamais remplacé par celui de la journée,
-        # qui reprend seul le lendemain ; la ligne totale remplace tout, sauf elle-même
-        if not self.halted or (kind == "total" and not self.halt_reason.startswith("Drawdown de la firme")):
-            self.halted, self.paused, self.halt_reason = True, True, reason
-            self._persist()
-        if key != self._firm_cut or done or not was_halted:
-            after = ("Reprise automatique au début de leur prochaine journée." if kind == "day" else
-                     "Le compte est tout près de la limite de la firme : vérifiez la marge restante avant tout /reset "
-                     "(l'arrêt revient tant que le compte reste sous la ligne).")
-            self._event("sécurité", f"🛑 {reason}. Positions de l'agent : {', '.join(done) or 'aucune ouverte'}. {after}",
-                        "error", notify=True)
-        self._firm_cut = key
-
     def _halt(self, reason: str) -> None:
         self.halted, self.paused, self.halt_reason = True, True, reason
         self._persist()
@@ -554,7 +456,7 @@ class AgentRuntime:
         unit = (rs.get("day_start_equity") or acct.equity) * self.risk.cfg.risk_per_trade_pct \
             * self.active.cfg.risk_frac / 100
         why = self.active.day_stop(closed, now, unit)
-        day = self.day_clock.day(now).isoformat()
+        day = now.date().isoformat()
         if why and self._day_stop_noted != day:
             self._day_stop_noted = day
             self._event("discipline", why[0].upper() + why[1:] + " ; les positions ouvertes restent gérées par le gardien",
@@ -626,9 +528,6 @@ class AgentRuntime:
             if blocked:
                 o.status, o.status_reason = "bloquée", blocked
                 continue
-            if self.account_off:   # compte pas encore ouvert par le broker : l'idée attend (prise à l'ouverture)
-                o.status, o.status_reason = "bloquée", ACCOUNT_WAIT
-                continue
             if self.algo_off:   # l'idée reste en attente (pas abandonnée) : prise dès la réactivation si encore valable
                 o.status, o.status_reason = "bloquée", ALGO_WAIT
                 continue
@@ -661,8 +560,6 @@ class AgentRuntime:
                 acted += 1
             elif res.get("algo_off"):
                 o.status, o.status_reason = "bloquée", ALGO_WAIT
-            elif res.get("account_off"):
-                o.status, o.status_reason = "bloquée", ACCOUNT_WAIT
             elif res.get("reasons"):
                 o.status, o.status_reason = "écartée", "Risk Engine : " + " | ".join(res["reasons"][:2])
             else:
@@ -753,14 +650,6 @@ class AgentRuntime:
                 if self._closed_day.get(sig.symbol) == day:
                     return {"status": "failed", "message": res.message}
                 self._closed_day[sig.symbol] = day   # plus d'essai sur cet instrument aujourd'hui (un seul message)
-            if res.retcode == TRADE_DISABLED:   # tout le compte fermé (et pas seulement cet instrument) ?
-                try:
-                    whole = self.broker.account_trading() is False
-                except Exception:  # noqa: BLE001
-                    whole = False
-                if whole:
-                    self._check_account(False)
-                    return {"status": "failed", "message": res.message, "account_off": True}
             self.telegram.send(fmt.error_msg(sig.symbol, f"{res.message} (code {res.retcode})"))
             if res.retcode == TRADE_DISABLED:
                 self._trading_disabled(sig.symbol, "ordre refusé par le broker")
@@ -979,8 +868,7 @@ class AgentRuntime:
         except Exception:  # noqa: BLE001
             n_open = 0
         return {"running": self.running, "paused": self.paused, "halted": self.halted, "halt_reason": self.halt_reason,
-                "algo_trading_off": self.algo_off, "account_trading_off": self.account_off,
-                "account_doubt": self.account_doubt,
+                "algo_trading_off": self.algo_off, "account_doubt": self.account_doubt,
                 "mode": "auto", "auto_trading": self.auto_trading, "simulation": self.simulation,
                 "trading_allowed": self.trading_allowed,
                 "broker": {"name": self.broker.name, "connected": self.broker.is_connected(),
@@ -995,7 +883,6 @@ class AgentRuntime:
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
                 "active_mode": self.active.summary(),
-                "day_start": self.day_clock.label(), "firm": self.firm.summary() if self.firm is not None else None,
                 "macro": {"usd": self.macro.usd, "risk": self.macro.risk, "text": self.macro.text},
                 "guardian": self.guardian.snapshot(), "version": code_version(),
                 "last_cycle": self.last_cycle.isoformat() if self.last_cycle else None,
