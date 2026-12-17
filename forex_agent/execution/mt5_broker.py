@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ..models import AccountInfo, ClosedDeal, OrderRequest, OrderResult, Position, Tick
@@ -345,7 +346,9 @@ class MT5Broker(Broker):
             return base
 
     def _broker_spread_pips(self, symbol: str, info, pip: float) -> float:
-        """Spread habituel de CE broker (médiane des 96 dernières bougies M15, soit une journée), relu toutes les heures.
+        """Spread habituel de CE broker, relu toutes les heures : médiane des écarts achat-vente de ses vrais prix
+        (ticks) des 6 dernières heures ; à défaut, médiane des bougies M15 du jour (qui gardent souvent le spread le plus
+        bas de chaque bougie, donc une mesure trop basse).
 
         Le spread « habituel » du code vient du démo ; chez un broker plus large (firme : or à 0,35-0,45 $ contre
         0,25 $), un spread normal passait pour anormal et l'or attendait des heures. On garde le plus large des deux :
@@ -355,13 +358,24 @@ class MT5Broker(Broker):
         if hit and now - hit[0] < 3600:
             return hit[1]
         pips = 0.0
-        try:
-            rates = self.mt5.copy_rates_from_pos(self._s(symbol), self.mt5.TIMEFRAME_M15, 1, 96)
-            if rates is not None and len(rates) >= 20 and pip > 0:
-                med = float(pd.DataFrame(rates)["spread"].median())
-                pips = med * float(info.point) / pip
-        except Exception:  # noqa: BLE001 - sans mesure, le spread habituel du code s'applique
-            pips = 0.0
+        if pip > 0:
+            try:
+                since = datetime.now(timezone.utc) - timedelta(hours=6)
+                ticks = self.mt5.copy_ticks_from(self._s(symbol), since, 200_000, self.mt5.COPY_TICKS_INFO)
+                if ticks is not None and len(ticks) >= 200:
+                    bid, ask = np.asarray(ticks["bid"], float), np.asarray(ticks["ask"], float)
+                    ok = (bid > 0) & (ask > bid)
+                    if ok.sum() >= 200:
+                        pips = float(np.median(ask[ok] - bid[ok])) / pip
+            except Exception:  # noqa: BLE001 - pas de ticks : on lit les bougies
+                pips = 0.0
+            if pips <= 0:
+                try:
+                    rates = self.mt5.copy_rates_from_pos(self._s(symbol), self.mt5.TIMEFRAME_M15, 1, 96)
+                    if rates is not None and len(rates) >= 20:
+                        pips = float(pd.DataFrame(rates)["spread"].median()) * float(info.point) / pip
+                except Exception:  # noqa: BLE001 - sans mesure, le spread habituel du code s'applique
+                    pips = 0.0
         self._spread_cache[symbol] = (now, pips)
         return pips
 

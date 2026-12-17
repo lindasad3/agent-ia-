@@ -96,9 +96,13 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   (1) le serveur montre encore la position juste après une clôture → `mt5_broker.close` attend jusqu'à 2 s qu'elle
   disparaisse, et une clôture exécutée (10009/10010) reste marquée « gardien » (avant : prise pour une clôture à la
   main → pause de 2 h, 208 refus USDCAD) ; (2) l'or y a un spread normal de 0,35-0,45 $ → le spread habituel est
-  mesuré sur les bougies M15 du broker (médiane sur 24 h, jamais sous la valeur du code) au lieu du chiffre du démo ;
+  mesuré sur les vrais prix du broker (médiane achat-vente des ticks des 6 dernières heures ; à défaut, bougies M15, qui
+  gardent souvent le spread le plus bas de chaque bougie), jamais sous la valeur du code, au lieu du chiffre du démo ;
   l'idée attend toujours quand le spread s'envole (> 1,6 × l'habituel), filtre des frais inchangé, et un refus du
   Risk Engine pour le seul spread laisse l'idée en attente au lieu de la perdre.
+  Pourquoi c'est important (17/12) : chez la firme l'or a été bloqué 447 fois et l'agent n'a presque tradé que des devises
+  (12 trades sur 13, −97 $) ; mesuré 2023-03 → 2025-07 (frais compris, sans gardien) : or H1 +0,18 R/idée (863), or H4
+  +0,05 R, devises H1 −0,12 R (4 067), devises H4 −0,04 R. Sur le démo, les devises ont gagné cette semaine-là (+1 681 $).
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →

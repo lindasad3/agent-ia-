@@ -320,3 +320,29 @@ def test_usual_spread_follows_a_wider_broker_but_never_narrows():
     assert tight.symbol_spec("XAUUSD").typical_spread_pips == 2.5
     # mesure impossible : le spread habituel du code s'applique
     assert broker().symbol_spec("XAUUSD").typical_spread_pips == 2.5
+
+
+class GoldTicksMT5(GoldMT5):
+    """Firme : les bougies gardent le spread le plus bas (0,25 $), les vrais prix montrent 0,40 $ d'écart d'habitude."""
+    COPY_TICKS_INFO = 2
+
+    def __init__(self, tick_spread, n_ticks=5000, **kw):
+        super().__init__(spread_points=25, **kw)
+        self.tick_spread, self.n_ticks = tick_spread, n_ticks
+
+    def copy_ticks_from(self, s, since, count, flags):
+        import numpy as np
+        dt = [("time", "i8"), ("bid", "f8"), ("ask", "f8"), ("last", "f8"), ("volume", "i8")]
+        sp = [self.tick_spread] * (self.n_ticks - 50) + [2.0] * 50          # quelques pics ne déplacent pas la médiane
+        return np.array([(1_700_000_000 + k, 2000.0, 2000.0 + x, 0.0, 0) for k, x in enumerate(sp)], dtype=dt)
+
+
+def test_usual_spread_is_read_on_real_prices_not_on_bar_minimums():
+    b = MT5Broker(123, "x", "Demo", mt5_module=GoldTicksMT5(tick_spread=0.40))
+    assert b.connect()
+    assert abs(b.symbol_spec("XAUUSD").typical_spread_pips - 4.0) < 1e-6, "0,40 $ = 4 pips, pas les 2,5 des bougies"
+    assert b.mt5.rate_calls == 0
+    # trop peu de prix (marché fermé) : on retombe sur les bougies
+    few = MT5Broker(123, "x", "Demo", mt5_module=GoldTicksMT5(tick_spread=0.40, n_ticks=100))
+    assert few.connect()
+    assert few.symbol_spec("XAUUSD").typical_spread_pips == 2.5
