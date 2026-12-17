@@ -58,8 +58,6 @@ def main() -> int:
     rt = store.get("runtime") or {}
     p(f"   auto {'ON' if rt.get('auto_trading', True) else 'OFF'} · pause {rt.get('paused', False)} · "
       f"blocage {rt.get('halted', False)} {rt.get('halt_reason', '')}")
-    if rt.get("metals_only"):
-        p("   🥇 or et argent seulement (/metaux on) : aucune nouvelle position sur les autres instruments")
     rs = store.get("risk_state") or {}
     p(f"   équité début de jour {rs.get('day_start_equity')} · semaine {rs.get('week_start_equity')} · "
       f"plus haut {rs.get('peak_equity')}")
@@ -97,24 +95,6 @@ def main() -> int:
         p("   motifs les plus fréquents (instrument · motif) :")
         for r, n in reasons.most_common(12):
             p(f"     {n:>3} × {r}")
-    # par instrument : un marché qui ne trade jamais (ex. l'argent chez un nouveau broker) se voit ici, même noyé
-    by_sym: dict[str, Counter] = {}
-    seen_sym: dict[str, set] = {}
-    for e in dec:
-        m = e["message"]
-        sym = m.split(" ", 1)[0]
-        seen_sym.setdefault(sym, set()).add((e.get("data") or {}).get("id") or m.split(" — ")[0])
-        for sep in ("écartée : ", "en attente : "):
-            if sep in m:
-                by_sym.setdefault(sym, Counter())[m.split(sep, 1)[1][:70]] += 1
-        if "✅ ordre exécuté" in m:
-            by_sym.setdefault(sym, Counter())["✅ ordre exécuté"] += 1
-    from forex_agent.config import INSTRUMENTS
-    p("   par instrument (idées vues · motif principal) :")
-    for sym in list(dict.fromkeys([*INSTRUMENTS, *sorted(seen_sym)])):
-        top = by_sym.get(sym, Counter()).most_common(1)
-        n = len(seen_sym.get(sym, ()))
-        p(f"     {sym:<7} {n:>3} idées · " + (f"{top[0][0]} ({top[0][1]})" if top else "aucune idée sur la période" if not n else "-"))
 
     warn = [e for e in evs if e["level"] in ("warning", "error")
             and e["category"] in ("analyse", "connexion", "erreur", "gestion", "exécution", "system")]

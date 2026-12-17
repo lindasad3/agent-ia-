@@ -44,12 +44,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
   TP repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle ; stagnation → risque ÷2 puis
-  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ;
-  **gain devenu instable** (demandé par l'utilisateur le 17/12 : « si c'est instable, avant qu'il aille dans le rouge, monte
-  le SL dans le positif ») : trade déjà à ≥ +0,2 R puis bougie clôturée contre lui d'au moins 0,25 R → stop à l'entrée
-  + 0,05 R, ou sortie s'il est déjà retombé près de l'entrée. Mesuré (2023-03 → 2025-07, 8 instruments, 6 000 idées,
-  M15) : pertes pleines 32 % → 20 %, moyenne −0,054 → −0,058 R (quasi identique ; or +0,027 → +0,015) : moins de grosses
-  pertes, pas plus de gains ; gardé sur décision de l'utilisateur, le compte juge ; garde ≥ 50 % du sommet ;
+  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ; garde ≥ 50 % du sommet ;
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
   **Panier protégé** (choix de l'utilisateur le 10/12, à la place de « fermer 4 positions dès +15 $ chacune », qui
   aurait coupé les gros gains à ~0,1 R) : ≥ 4 positions en gain ensemble et gain total ≥ +1 R (risque moyen) → le panier
@@ -72,8 +67,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   familles sur un instrument faisait mieux (−52 R contre −87 R ; sans les petits +24 R contre +0 R) car un petit gain
   or occupe la place de l'or et bloque un gros gain ; choix de l'utilisateur gardé, le démo juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
-  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ; clôture manuelle (MT5, `/close`, `/stop`) → pause 2 h sur l'instrument, sans compter dans les pertes de la
-  stratégie (choix de l'utilisateur le 17/12 : son `/stop` du matin avait arrêté la recette des gros gains pour la journée) ;
+  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ; clôture manuelle → pause 2 h ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
   discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.
@@ -90,33 +84,16 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   Vu le 10/12 : compte démo réellement tombé à ~70 € par des tests extérieurs sur le même compte → l'arrêt de sécurité
   a eu raison. Le compte MT5 de l'agent est réservé à l'agent (tests manuels ou autres robots : un autre compte). `forex_agent/risk/engine.py` — gardien du
   risque : 10 positions au plus, ordre ≤ 50 % de la marge libre (`order_calc_margin` MT5), même marché refusé.
-- **Compte d'une société de financement** (Funded Trader Markets, Instant Standard 25 000 $, ouvert le 16/12/2026,
-  `FXA_ALLOW_LIVE_ACCOUNT=true` avec l'accord de l'utilisateur) : l'agent y tourne avec exactement la version du démo
-  (077ead9). Le coupe-circuit de la firme et la journée à leur heure (commits 22a986d → 8336b6e, `risk/prop.py`) ont été
-  retirés le 17/12 sur décision de l'utilisateur (« reviens à la version précédente ») ; ils restent dans l'historique
-  git, ne pas les remettre sans son accord. Le même jour, `risk_config` de la base a été remis à celui du démo (arrêt à
-  −10 % depuis le plus haut, risque ouvert 2,5 %) : l'utilisateur sait que la firme ferme le compte à −3 % sur la journée
-  et −5 % au total (FTM, 25 000 $ : 750 $ / 1 250 $), et a choisi le robot exactement comme sur le démo.
-  Deux réglages propres au serveur de la firme, acceptés le 17/12 (« corriger les deux », vus dans `diagnose.py`) :
-  (1) le serveur montre encore la position juste après une clôture → `mt5_broker.close` attend jusqu'à 2 s qu'elle
-  disparaisse, et une clôture exécutée (10009/10010) reste marquée « gardien » (avant : prise pour une clôture à la
-  main → pause de 2 h, 208 refus USDCAD) ; (2) l'or y a un spread normal de 0,35-0,45 $ → le spread habituel est
-  mesuré sur les vrais prix du broker (médiane achat-vente des ticks des 6 dernières heures ; à défaut, bougies M15, qui
-  gardent souvent le spread le plus bas de chaque bougie), jamais sous la valeur du code, au lieu du chiffre du démo ;
-  l'idée attend toujours quand le spread s'envole (> 1,6 × l'habituel), filtre des frais inchangé, et un refus du
-  Risk Engine pour le seul spread laisse l'idée en attente au lieu de la perdre.
-  Pourquoi c'est important (17/12) : chez la firme l'or a été bloqué 447 fois et l'agent n'a presque tradé que des devises
-  (12 trades sur 13, −97 $) ; mesuré 2023-03 → 2025-07 (frais compris, sans gardien) : or H1 +0,18 R/idée (863), or H4
-  +0,05 R, devises H1 −0,12 R (4 067), devises H4 −0,04 R. Sur le démo, les devises ont gagné cette semaine-là (+1 681 $).
-  **Interrupteur `/metaux on|off`** (Telegram, PIN ; aussi `/api/control/metals_on|metals_off`), voulu par l'utilisateur le
-  17/12 après 2 jours à la firme (devises 17 trades sur 19, −214,57 $ sur −219,56 $) : nouvelles positions sur l'or et
-  l'argent seulement (`runtime.METALS`, `trades_on`) ; les autres instruments restent lus (fondamental), une idée née avant
-  est écartée, les positions ouvertes restent au gardien. Éteint par défaut (= comportement de fa79950), état dans la clé
-  `runtime`, trades marqués `analysis.metals_only`. Mesuré (OANDA 5 min, 2023-03 → 2026-11, frais compris, chaque idée
-  prise, sorties simplifiées sans gardien) : devises −0,06 R/idée (10 140, négatives chaque année, seul USDCHF ≈ 0) ;
-  or +0,04 (H1 +0,13, H4 +0,18, M15 −0,03) ; argent +0,05 (H1 +0,12, H4 +0,05, M15 −0,01) ; mais or et argent ≈ 0 ou
-  négatifs en 2023-2024, positifs en 2025-2026 (tendance des métaux). Mois positifs : métaux 51 %, tout 31 % ; pire mois
-  −36 R contre −106 R. Le compte juge.
+- **Retour au 11/12 (décision de l'utilisateur le 17/12)** : le code est exactement celui de 077ead9, la version que
+  l'utilisateur a validée le 11/12 (« il est top l'agent… laissons-le comme ça, ne touchons à rien »). Il la teste sur un
+  nouveau compte démo de 25 000 pour savoir si les pertes chez la firme (Funded Trader Markets, 16-17/12 : 19 trades,
+  −219,56 $, dont 17 sur des devises pour −214,57 $) venaient de la taille du compte, du robot ou des journées.
+  Tout ce qui a été fait après (commits 22a986d → 36c41e1 : coupe-circuit de la firme, clôtures du gardien reconnues,
+  spread habituel lu sur les ticks du broker, clôtures de l'utilisateur hors des pertes de la recette, « gain devenu
+  instable », diagnostic par instrument, interrupteur `/metaux`) reste dans l'historique git : ne rien remettre sans son
+  accord. Mesuré le 17/12 (OANDA 5 min, 2023-03 → 2026-11, frais compris, chaque idée prise, sans gardien) : devises
+  −0,06 R/idée (négatives chaque année), or +0,04 R, argent +0,05 R (métaux ≈ 0 ou négatifs en 2023-2024, positifs
+  en 2025-2026).
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →

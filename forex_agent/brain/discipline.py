@@ -3,9 +3,7 @@
 Règles, reconstruites à chaque cycle à partir des trades enregistrés :
   * après une perte sur un instrument : pause (45 min), puis prochaine taille réduite de moitié jusqu'à un gain ;
   * la même stratégie perd 2 fois de suite dans la journée : stoppée jusqu'au lendemain ;
-  * l'utilisateur ferme une position à la main : pas de nouvelle entrée sur cet instrument pendant 2 h ; cette clôture
-    (MT5, /close, /stop) ne compte pas dans les pertes de la stratégie : c'est sa décision, pas un échec de la recette
-    (choix de l'utilisateur le 17/12, après un /stop qui avait arrêté la recette des gros gains pour la journée) ;
+  * l'utilisateur ferme une position à la main : pas de nouvelle entrée sur cet instrument pendant 2 h ;
   * journée déjà bien gagnante (>= +1,5 %) : tailles réduites de moitié pour ne pas rendre les gains ;
   * journée déjà en perte (<= -1,5 %) : tailles réduites de moitié avant la limite de sécurité (3 %).
 """
@@ -53,7 +51,7 @@ class Discipline:
                 continue
             t = {**t, "_ct": ct}
             per_symbol.setdefault(t["symbol"], []).append(t)
-            if ct.date() == today and t.get("strategy") and not self._closed_manually(t):
+            if ct.date() == today and t.get("strategy"):
                 per_strategy.setdefault(t["strategy"], []).append(t)
         for sym, ts in per_symbol.items():
             ts.sort(key=lambda x: x["_ct"])

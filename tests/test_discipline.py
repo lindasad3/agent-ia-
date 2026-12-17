@@ -47,21 +47,6 @@ def test_manual_close_respected_two_hours():
     assert d.check("EURUSD", "momentum", NOW)[0]
 
 
-def test_user_closes_do_not_stop_the_strategy():
-    """Choix de l'utilisateur (17/12) : un /stop qui ferme des positions en perte ne compte pas comme des pertes de la
-    recette (sinon elle est arrêtée pour la journée) ; la pause de 2 h sur l'instrument reste."""
-    d = Discipline()
-    mine = [t(symbol=s, pnl=-20, minutes_ago=60, close_reason="client") for s in ("GBPUSD", "USDJPY", "USDCAD")]
-    d.rebuild(mine, 0.0, NOW)
-    assert d.check("EURUSD", "momentum", NOW)[0], "la recette continue ailleurs"
-    ok, why = d.check("GBPUSD", "momentum", NOW)
-    assert not ok and "à la main" in why, "l'instrument fermé à la main reste en pause 2 h"
-    # les pertes de la recette (stop touché, clôture du gardien) comptent toujours, sans être remises à zéro
-    d.rebuild([t(pnl=-20, minutes_ago=300), *mine, t(symbol="XAUUSD", pnl=-15, minutes_ago=30, close_reason="client",
-                                                       closed_by="gardien")], 0.0, NOW)
-    assert not d.check("EURUSD", "momentum", NOW)[0]
-
-
 def test_day_guard_reduces_size_both_ways():
     d = Discipline()
     d.rebuild([], 2.0, NOW)

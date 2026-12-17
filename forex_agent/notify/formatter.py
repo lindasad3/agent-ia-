@@ -104,7 +104,6 @@ def status_msg(s: dict) -> str:
         f"Résultat du jour : {s.get('pnl_today', 0):+.2f} · de la semaine : {s.get('pnl_week', 0):+.2f} "
         f"· Positions : {s.get('open_positions', 0)}",
         f"Fondamental : {macro}" if macro else "",
-        "Instruments : 🥇 or et argent seulement (/metaux off pour tout reprendre)" if s.get("metals_only") else "",
         active_line(s.get("active_mode") or {}),
         f"Dernier cycle : {s.get('last_cycle') or '-'} · Version : {s.get('version') or '-'}",
     ])
