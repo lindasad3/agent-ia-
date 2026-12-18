@@ -94,6 +94,15 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   accord. Mesuré le 17/12 (OANDA 5 min, 2023-03 → 2026-11, frais compris, chaque idée prise, sans gardien) : devises
   −0,06 R/idée (négatives chaque année), or +0,04 R, argent +0,05 R (métaux ≈ 0 ou négatifs en 2023-2024, positifs
   en 2025-2026).
+  **Seul ajout depuis, `/soir on|off`** (Telegram, PIN ; `/api/control/evening_on|evening_off` ; allumé par défaut, état
+  dans la clé `runtime`) : le 17/12 au soir le robot n'a vu aucune idée et l'utilisateur a choisi « débloque-le quand
+  même ». Petits gains de l'or, de l'argent et des devises jusqu'à 20:30 UTC (≈ 21 h 30 Paris) au lieu de 16:30
+  (`present.EVENING_END`, `in_window(..., evening)` dans le cerveau et le gardien ; NASDAQ/QQQM inchangés).
+  `/soir off` = exactement 077ead9. Mesuré avant (mode actif, OANDA 2023-03 → 2026-11, frais habituels, sans gardien) :
+  la note minimale ne bloque rien (toutes les idées des recettes ont ≥ 55, seuil 50) ; le soir ajoute +1,5 idée/jour à
+  −0,068 R (métaux −0,052, devises −0,078) contre −0,038 R pour les idées déjà prises : ne passe pas la règle fixée
+  avant (ne pas faire baisser la moyenne), activé sur décision de l'utilisateur ; le vrai spread du soir est plus large
+  (le filtre des frais en refusera une partie). Le démo juge.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →

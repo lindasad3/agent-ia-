@@ -44,15 +44,22 @@ INTRADAY_ONLY = {"QQQM"}
 # Devises : petits gains seulement pendant l'essai libéré (mode actif), aux heures de Londres + New York
 FX_WINDOW = (time(7, 0), time(16, 30))
 ROLLOVER = (time(21, 55), time(23, 5))       # changement de jour : spreads énormes, aucune entrée
+# /soir on (choix de l'utilisateur le 18/12, « débloque-le quand même » : il n'ouvrait rien le soir) : les petits gains
+# de l'or, de l'argent et des devises continuent jusqu'à 20:30 UTC (≈ 21 h 30 Paris) au lieu de 16:30. Mesuré
+# (2023-03 -> 2026-11, mode actif, frais habituels, sans gardien) : +1,5 idée/jour, moyenne -0,068 R contre -0,038 R
+# pour les idées déjà prises (métaux -0,052, devises -0,078) : un peu moins bon, gardé sur décision de l'utilisateur.
+EVENING_END = time(20, 30)
 
 
-def in_window(sym: str, now: datetime) -> bool:
+def in_window(sym: str, now: datetime, evening: bool = False) -> bool:
     w = WINDOWS.get(sym)
     if w is None:
         try:
             w = FX_WINDOW if get_spec(sym).asset == "fx" else None
         except Exception:  # noqa: BLE001 - instrument inconnu : pas de fenêtre
             w = None
+    if w and evening and (sym in ("XAUUSD", "XAGUSD") or w is FX_WINDOW):
+        w = (w[0], EVENING_END)   # NASDAQ / QQQM : séance américaine inchangée
     return bool(w and w[0] <= now.time() <= w[1])
 
 
@@ -140,6 +147,7 @@ class PresentBrain:
         self.strategies = [s for s in strategies if s.enabled]
         self.cfg = cfg or PresentConfig()
         self.active: ActiveConfig | None = None   # réglages du mode actif quand il est en marche (posé par la boucle)
+        self.evening = False                       # /soir on : petits gains jusqu'à 20:30 UTC (posé par la boucle)
 
     # ---------- détection (à chaque bougie clôturée) ----------
     def detect(self, symbol: str, tf: str, F: FeatureView, i: int, now: datetime) -> list[Opportunity]:
@@ -156,7 +164,7 @@ class PresentBrain:
         for st in self.strategies:
             # M15 = petits gains : seulement les instruments qui ont une fenêtre de session (or, argent, NASDAQ) ;
             # sur les devises, spread + commission mangent un petit gain (testé : 49 % des idées refusées pour frais)
-            if tf == "M15" and not in_window(symbol, now):
+            if tf == "M15" and not in_window(symbol, now, self.evening):
                 continue
             if st.name == "session_breakout" and tf != "M15":
                 continue
@@ -203,7 +211,7 @@ class PresentBrain:
         if in_rollover(now):
             o.status, o.status_reason = "bloquée", "heure de rollover (spreads énormes) : aucune entrée 23h-minuit"
             return
-        if o.family == "petit" and not in_window(o.symbol, now):
+        if o.family == "petit" and not in_window(o.symbol, now, self.evening):
             o.status, o.status_reason = "écartée", "fenêtre de session terminée pour un petit gain"
             return
         price = ask if o.direction == "BUY" else bid

@@ -97,6 +97,7 @@ class Guardian:
         self.currency = ""                           # devise du compte (messages), donnée par la boucle
         self.basket: dict = store.get("basket") or {}  # panier protégé en cours (survit à un redémarrage)
         self._closed_now: set[int] = set()
+        self.evening = False                         # /soir on : la fenêtre des petits gains finit à 20:30 UTC
 
     def _save(self) -> None:
         self.store.set("guardian", self.state)
@@ -350,7 +351,7 @@ class Guardian:
         cfg = self.cfg
         if peak >= cfg.fade_min_peak_r and prog <= peak - cfg.fade_drop_r:
             return f"le gain s'essoufflait ({peak:.1f} R au mieux, retombé à {prog:.1f} R) : l'agent encaisse"
-        if fam == "petit" and not in_window(t["symbol"], now):
+        if fam == "petit" and not in_window(t["symbol"], now, self.evening):
             return "fin de la fenêtre de session : un petit gain ne traîne pas"
         friday = now.weekday() == 4 and (now.hour, now.minute) >= (cfg.friday_close_hour_utc, cfg.friday_close_minute)
         if friday and fam in ("petit", "moyen"):

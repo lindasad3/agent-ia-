@@ -372,3 +372,33 @@ def test_absurd_first_reading_after_restart_is_not_trusted(rt, tmp_path):
     r2.broker.account.value = None
     r2.cycle()
     assert not r2.halted and not r2.account_doubt and r2.store.get("risk_state")["last_equity"] == pytest.approx(eq)
+
+
+def test_evening_small_gains_switch(rt, tmp_path):
+    """/soir (choix de l'utilisateur le 18/12, « débloque-le quand même ») : petits gains de l'or, de l'argent et des
+    devises jusqu'à 20:30 UTC au lieu de 16:30 ; NASDAQ inchangé ; allumé par défaut ; /soir off = robot du 11/12."""
+    from datetime import datetime, timezone
+    from forex_agent.brain.guardian import Guardian
+    from forex_agent.brain.present import in_window
+    from forex_agent.data.calendar import EconomicCalendar
+    from forex_agent.notify import formatter as fmt
+    from forex_agent.notify.telegram import SENSITIVE
+    at = lambda h, m=0: datetime(2026, 12, 17, h, m, tzinfo=timezone.utc)  # noqa: E731
+    for sym in ("XAUUSD", "XAGUSD", "EURUSD"):
+        assert not in_window(sym, at(18)) and in_window(sym, at(18), True) and in_window(sym, at(20, 30), True)
+        assert not in_window(sym, at(20, 31), True) and not in_window(sym, at(6, 59), True)
+    assert in_window("QQQM", at(15), True) and not in_window("QQQM", at(18), True), "séance américaine inchangée"
+    assert "/soir" in SENSITIVE
+    assert rt.evening and rt.brain.evening and rt.guardian.evening, "allumé par défaut"
+    assert "21 h 30" in fmt.status_msg(rt.status())
+    g = Guardian(None, Store(f"sqlite:///{tmp_path}/g.db"), EconomicCalendar(None))
+    t = {"symbol": "XAUUSD"}
+    assert "fenêtre" in g._should_close(t, "petit", 0.1, 0.2, at(18)), "sans /soir : fermé à 16:30 comme le 11/12"
+    g.evening = True
+    assert g._should_close(t, "petit", 0.1, 0.2, at(18)) == "" and "fenêtre" in g._should_close(t, "petit", 0.1, 0.2, at(20, 31))
+    assert "17 h 30" in rt.telegram.handlers["/soir"](["off"])
+    assert not (rt.evening or rt.brain.evening or rt.guardian.evening) and rt.store.get("runtime")["evening"] is False
+    again = AgentRuntime(rt.broker, rt.store, rt.brain, symbols=["EURUSD"], scan_tfs=["H1"])
+    assert not again.evening and not again.brain.evening, "gardé après un redémarrage"
+    rt.telegram.handlers["/soir"](["on"])
+    assert rt.evening and rt.store.get("runtime")["evening"] is True

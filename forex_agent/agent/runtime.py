@@ -97,6 +97,8 @@ class AgentRuntime:
         self.paused = st.get("paused", False)
         self.halted = st.get("halted", False)
         self.halt_reason = st.get("halt_reason", "")
+        self.evening = False
+        self._set_evening(bool(st.get("evening", True)))   # /soir : allumé par défaut (choix de l'utilisateur le 18/12)
         self.mode = "auto"  # l'agent épuré est toujours automatique ; /auto off coupe l'exécution
         self.trading_allowed = trading_allowed
         self.running = False
@@ -148,7 +150,10 @@ class AgentRuntime:
     # ---------- persistance ----------
     def _persist(self) -> None:
         self.store.set("runtime", {"auto_trading": self.auto_trading, "paused": self.paused,
-                                   "halted": self.halted, "halt_reason": self.halt_reason})
+                                   "halted": self.halted, "halt_reason": self.halt_reason, "evening": self.evening})
+
+    def _set_evening(self, on: bool) -> None:
+        self.evening = self.brain.evening = self.guardian.evening = on
 
     def _event(self, cat: str, msg: str, level: str = "info", data: Any = None, notify: bool = False) -> None:
         log.log(logging.WARNING if level in ("warning", "error") else logging.INFO, "[%s] %s", cat, msg)
@@ -206,6 +211,7 @@ class AgentRuntime:
                               f"{'connecté ✅' if ok else 'NON connecté ❌'}, "
                               f"auto {'ON' if self.auto_trading else 'OFF'}, {mode}, présent {'/'.join(self.scan_tfs)}, "
                               f"instruments {', '.join(x + (' (lecture seule)' if x in self.no_trade else '') for x in self.symbols)}"
+                              f"{', 🌙 petits gains jusqu’à 21 h 30 (/soir off pour revenir au 11/12)' if self.evening else ''}"
                               f"{state})", notify=True)
         if background:
             self._thread = threading.Thread(target=self._loop, name="agent-loop", daemon=True)
@@ -775,6 +781,18 @@ class AgentRuntime:
         self._event("contrôle", f"Exécution automatique {'ON' if on else 'OFF'} ({by})", notify=True)
         return f"Exécution automatique {'ON' if on else 'OFF'}"
 
+    def set_evening(self, on: bool, by: str = "user") -> str:
+        """/soir on|off : petits gains de l'or, de l'argent et des devises jusqu'à 20:30 UTC (≈ 21 h 30 Paris) au lieu de
+        16:30 ; off = exactement le robot du 11/12. Risque, stops et Risk Engine inchangés."""
+        self._set_evening(on)
+        self._persist()
+        msg = ("🌙 Petits gains le soir : l'or, l'argent et les devises peuvent ouvrir des petits gains jusqu'à 21 h 30 "
+               "(heure de Paris) au lieu de 17 h 30. Risque par trade et protections inchangés. "
+               "/soir off pour revenir exactement au robot du 11/12." if on else
+               "Petits gains arrêtés à 17 h 30, comme le robot du 11/12 (/soir on pour les prolonger jusqu'à 21 h 30).")
+        self._event("contrôle", f"{msg} ({by})", notify=True)
+        return msg
+
     def pause(self, by: str = "user") -> str:
         self.paused = True
         self._persist()
@@ -879,6 +897,7 @@ class AgentRuntime:
                 "calendar": {"events": len(self.calendar.events), "error": self.calendar.error},
                 "account": acct, "pnl_today": round(pnl_today, 2), "pnl_week": round(pnl_week, 2),
                 "open_positions": n_open, "symbols": self.symbols, "no_trade": sorted(self.no_trade),
+                "evening": self.evening,
                 "scan_tfs": self.scan_tfs,
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
@@ -896,7 +915,7 @@ class AgentRuntime:
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
             "/help": lambda a: ("Agent IA Forex — /status /positions /performance /pause /resume /reset /auto /go "
-                                "/stop /close /utilisateurs"),
+                                "/stop /close /soir /utilisateurs"),
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
@@ -908,6 +927,8 @@ class AgentRuntime:
             "/go": lambda a: self.force_best("telegram"),
             "/stop": lambda a: self.emergency_stop(True, "telegram"),
             "/close": lambda a: self.close_position(int(a[0]), "telegram") if a else "Usage : /close <ticket>",
+            "/soir": lambda a: self.set_evening(a[0].lower() == "on", "telegram") if a
+            else f"Petits gains le soir (jusqu'à 21 h 30) : {'ON' if self.evening else 'OFF'} (/soir on|off)",
         }
         tg.on_security = lambda m: self._event("sécurité", m, "warning")
         if hasattr(tg, "load_members"):
