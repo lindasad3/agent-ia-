@@ -8,6 +8,7 @@ l'utilisateur.
 |---|---|---|
 | I-001 | Robot concentré : or + argent en H4, sans petits gains ni devises | Mesurée le 18/12/2026, en attente de discussion |
 | I-002 | Faire tourner le robot sur 3 comptes en même temps / ajouter une 3ᵉ session de marché | À discuter (reportée par l'utilisateur le 18/12/2026) |
+| I-003 | Coupe-circuit de la firme : le robot s'arrête avant les limites de perte de la firme | Refusée le 18/12/2026 : l'utilisateur surveille lui-même les limites |
 
 ---
 
@@ -83,3 +84,19 @@ Deux sens possibles :
   tâche « AgentIAForex », dossier `C:\AgentIAForex` et port 8000 sont fixes).
 - **Une 3ᵉ session de marché** (petits gains pendant la session asiatique) : à mesurer avant ; vu I-001, les petits
   gains perdent à toutes les heures testées (07:00-20:30 UTC).
+
+---
+
+## I-003 — Coupe-circuit de la firme
+
+**Contexte (18/12/2026)** : le robot du 11/12 (+ `/soir` + « gain devenu instable ») tourne sur le compte de la firme
+(Funded Trader Markets, 25 000 $, équité ≈ 24 771 $ au redémarrage du 18/12 à 14:08 UTC). Le coupe-circuit de la firme
+(commit 22a986d : journée comptée à l'heure de la firme, arrêt avant ses limites) a été retiré avec le retour au 11/12.
+
+**Limites de la firme** (dites le 17/12) : −750 $ sur une journée, −1 250 $ au total depuis 25 000 $ (≈ 1 020 $ de marge
+le 18/12). Le robot, lui, n'arrête ses nouvelles entrées qu'à −2 R de trades fermés dans la journée (≈ −150 $), et peut
+avoir jusqu'à 10 positions ouvertes à ≈ 75 $ de risque chacune.
+
+**Décision** : l'utilisateur ne veut pas le coupe-circuit, « je m'en charge des limites ». Pour le remettre : reprendre
+22a986d (et ce qui en dépend) avec son accord.
+

@@ -112,6 +112,9 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   journée à −0,27 % où les positions ont atteint +312 € puis sont revenues à ≈ 0 ; l'utilisateur a choisi « Ajouter la
   protection » après l'explication (moins de pertes pleines, pas plus de gains en moyenne). Rien d'autre de 22a986d →
   36c41e1 n'est remis.
+  **Le 18/12 (≈ 14:08 UTC), le robot est passé sur le compte de la firme** (FTM 25 000 $, base neuve) : choix de
+  l'utilisateur, qui surveille lui-même les limites de la firme (−750 $/jour, −1 250 $ au total) et a refusé le
+  coupe-circuit (`docs/IDEES.md` I-003).
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
