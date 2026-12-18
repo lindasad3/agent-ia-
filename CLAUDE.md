@@ -44,7 +44,12 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   sortie si le dernier creux/sommet est cassé franchement ; stop resserré derrière une grosse bougie contraire ;
   escalier sous les nouveaux creux ; peur réglée par la volatilité (calme/nerveux) et le fondamental ;
   TP repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle ; stagnation → risque ÷2 puis
-  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ; garde ≥ 50 % du sommet ;
+  sortie ; signal inverse du cerveau → encaisse ou risque ÷2 ; +0,5 R → plus de perte (Telegram « 🔒 protégée ») ;
+  **gain devenu instable** (demandé par l'utilisateur le 17/12 : « si c'est instable, avant qu'il aille dans le rouge, monte
+  le SL dans le positif ») : trade déjà à ≥ +0,2 R puis bougie clôturée contre lui d'au moins 0,25 R → stop à l'entrée
+  + 0,05 R, ou sortie s'il est déjà retombé près de l'entrée. Mesuré (2023-03 → 2025-07, 8 instruments, 6 000 idées,
+  M15) : pertes pleines 32 % → 20 %, moyenne −0,054 → −0,058 R (quasi identique ; or +0,027 → +0,015) : moins de grosses
+  pertes, pas plus de gains ; gardé sur décision de l'utilisateur, le compte juge ; garde ≥ 50 % du sommet ;
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
   **Panier protégé** (choix de l'utilisateur le 10/12, à la place de « fermer 4 positions dès +15 $ chacune », qui
   aurait coupé les gros gains à ~0,1 R) : ≥ 4 positions en gain ensemble et gain total ≥ +1 R (risque moyen) → le panier
@@ -94,7 +99,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   accord. Mesuré le 17/12 (OANDA 5 min, 2023-03 → 2026-11, frais compris, chaque idée prise, sans gardien) : devises
   −0,06 R/idée (négatives chaque année), or +0,04 R, argent +0,05 R (métaux ≈ 0 ou négatifs en 2023-2024, positifs
   en 2025-2026).
-  **Seul ajout depuis, `/soir on|off`** (Telegram, PIN ; `/api/control/evening_on|evening_off` ; allumé par défaut, état
+  **Ajouts depuis (sur décision de l'utilisateur), `/soir on|off`** (Telegram, PIN ; `/api/control/evening_on|evening_off` ; allumé par défaut, état
   dans la clé `runtime`) : le 17/12 au soir le robot n'a vu aucune idée et l'utilisateur a choisi « débloque-le quand
   même ». Petits gains de l'or, de l'argent et des devises jusqu'à 20:30 UTC (≈ 21 h 30 Paris) au lieu de 16:30
   (`present.EVENING_END`, `in_window(..., evening)` dans le cerveau et le gardien ; NASDAQ/QQQM inchangés).
@@ -103,6 +108,10 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   −0,068 R (métaux −0,052, devises −0,078) contre −0,038 R pour les idées déjà prises : ne passe pas la règle fixée
   avant (ne pas faire baisser la moyenne), activé sur décision de l'utilisateur ; le vrai spread du soir est plus large
   (le filtre des frais en refusera une partie). Le démo juge.
+  **Puis, le 18/12, « gain devenu instable » remis seul** (e22f223, voir le gardien ci-dessus) : sur le compte de 100 000,
+  journée à −0,27 % où les positions ont atteint +312 € puis sont revenues à ≈ 0 ; l'utilisateur a choisi « Ajouter la
+  protection » après l'explication (moins de pertes pleines, pas plus de gains en moyenne). Rien d'autre de 22a986d →
+  36c41e1 n'est remis.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
