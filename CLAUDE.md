@@ -122,6 +122,11 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   automatique au mode normal si la moyenne est négative. Seuls les gros gains sur l'or ont un vrai avantage mesuré
   (+0,18 R/trade, positifs 2023-24 et 2025).
 
+## Liste d'idées
+`docs/IDEES.md` : idées mesurées ou discutées mais **pas appliquées**, chacune avec un numéro (I-001…). L'utilisateur
+peut dire « on reprend I-001 ». Y ajouter chaque nouvelle idée mise de côté ; ne rien activer sans son accord.
+I-001 (18/12) : sur 16 ans, petits gains et devises négatifs chaque année, seuls l'or et l'argent en H4 gagnent.
+
 ## Règles du projet (ne pas déroger)
 - Aucune information future dans les features : pivots confirmés, HTF alignés sur leur clôture
   (`tests/test_analysis.py::test_no_lookahead` doit rester vert).

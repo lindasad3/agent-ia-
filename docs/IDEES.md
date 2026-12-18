@@ -1,0 +1,85 @@
+# Liste d'idées
+
+Idées mesurées ou discutées, **pas encore appliquées au robot**. Chaque idée a un numéro (I-001, I-002…) pour y
+revenir quand on veut : il suffit de dire « on reprend I-001 ». Rien de cette liste n'est activé sans l'accord de
+l'utilisateur.
+
+| N° | Idée | Statut |
+|---|---|---|
+| I-001 | Robot concentré : or + argent en H4, sans petits gains ni devises | Mesurée le 18/12/2026, en attente de discussion |
+| I-002 | Faire tourner le robot sur 3 comptes en même temps / ajouter une 3ᵉ session de marché | À discuter (reportée par l'utilisateur le 18/12/2026) |
+
+---
+
+## I-001 — Robot concentré : or + argent en H4
+
+**Demande (18/12/2026)** : « Challenge ce robot au maximum pour qu'il rapporte le plus de gains possible
+(ne modifie rien jusqu'à ce qu'on en parle). »
+
+**Ce qui a été mesuré** : toutes les idées du cerveau actuel rejouées sur 16 ans (OANDA 5 min, 2010-06 → 2026-11),
+frais compris (spread habituel + commission, idées à plus de 10 % de frais refusées), puis simulation d'un compte avec
+les règles d'organisation du robot (1 position par instrument, 10 positions au plus, 5 par famille, 4 paris au plus sur
+une même devise, plus d'entrée dès que la journée atteint +3 R ou −2 R). 1 R = le risque d'un trade (≈ 300 € sur un
+compte de 100 000 à 0,3 %). Sortie simulée : objectif de la famille, stop au prix d'entrée dès +0,5 R, sans gardien.
+
+**Résultat : plus le trade est court, plus il perd.**
+
+| Type de trade | Moyenne par trade | Années gagnantes | Par an (16 ans) | Par an depuis 2023-03 |
+|---|---|---|---|---|
+| Robot actuel (tout) | −0,06 R | 0 sur 17 | −113 R | −87 R |
+| Petits gains 15 min, devises seules | −0,09 R | 0 sur 17 | −128 R | −124 R |
+| Petits gains 15 min, or (par idée) | −0,08 R | 0 sur 17 | | |
+| Devises en H1 + H4 seules | −0,04 R | 4 sur 17 | −20 R | −18 R |
+| Métaux H1 + H4 | +0,03 R | 8 sur 17 | +4 R | +23 R |
+| **Or + argent en H4 seulement** | **+0,13 R** | **14 sur 17** | **+7 R** | **+17 R** |
+| **Or seul en H4** | **+0,16 R** | **13 sur 17** | **+5 R** | **+12,5 R** |
+| Or en journalier seul | +0,36 R | 11 sur 17 | +3 R | +7 R |
+| Or + argent en H4 + journalier | +0,13 R | 14 sur 17 | +8 R | +19 R |
+
+- Petits gains : négatifs chaque année, à chaque heure de la journée, dans les deux sens ; même sans aucun frais ils
+  ne gagnent pas (brut ≈ −0,02 R).
+- Devises : aucune sortie testée (objectifs 1 à 6 R, stop suiveur, stop à l'entrée ou non) ni aucun filtre ne les rend
+  positives sur les deux moitiés de l'historique (2010-18 et 2019-26).
+- Or + argent en H4 : environ 1 trade par semaine ; 1 trade sur 5 est un vrai gagnant (+2,3 R en moyenne), la moitié
+  finit à zéro, 3 sur 10 perdent ; pire série 13 pertes ; jusqu'à 62 mois sans nouveau sommet ; pire année −11 R,
+  creux maximal 22 R, meilleure période de 12 mois +62 R. Or seul : pire année −3 R, creux maximal 12 R.
+
+**Proposition (rien n'est fait)**
+1. Arrêter les petits gains de 15 minutes (devises d'abord, or et argent aussi).
+2. Arrêter les devises.
+3. Garder l'or et l'argent en H4 ; ajouter l'or en journalier (≈ 9 trades par an ; demande de relever le plafond du
+   stop de l'or pour ces trades, le risque en euros ne change pas).
+4. Décider ensemble du risque par trade sur ces trades-là (à 1 % : +7 % par an en moyenne, pire année −11 %, creux
+   maximal 22 % ; pour une société de financement, rester bas : la limite de perte totale est souvent de 10 %).
+
+**Testé aussi, sans amélioration fiable** (règle fixée avant : mieux sur les deux moitiés de l'historique)
+- Objectif plus lointain (6 R) ou stop suiveur seul sur les gros trades : mieux depuis 2019, pas avant.
+- Filtres horaires, volatilité, ADX, RSI, achat seul / vente seule.
+- 9 autres paires en H4 (AUDJPY, CADJPY, CHFJPY, GBPJPY, NZDJPY, EURAUD, EURCHF, EURGBP, NZDUSD) : ensemble ≈ 0.
+  À surveiller seulement : les croisées du yen (AUDJPY, CHFJPY, GBPJPY) sont légèrement positives sur les deux moitiés,
+  mais avec des frais supposés trop bas.
+- Argent en journalier : bon par idée, ≈ 0 une fois limité à une position.
+
+**Un filtre qui tient sur les deux moitiés** : pour les gros trades en H1, exiger que le contexte H4 soit aligné
+(non aligné : or −0,19 / −0,13 R, argent −0,16 / −0,15 R, devises −0,06 / −0,06 R). Utile seulement si on garde le H1.
+
+**Limites** : simulation simplifiée, sans le gardien (mesuré avant comme neutre en moyenne) ni la discipline ; NASDAQ
+et QQQM non mesurés (pas de données) ; idées prises au prix de clôture de la bougie ; le passé ne garantit pas la suite.
+
+**Pour refaire la mesure** : scripts dans `docs/idees/I-001_mesure/` (`idees.py` produit les idées et leurs résultats
+par instrument, `compte.py` et `compte_journalier.py` simulent le compte, `petits_gains.py` et `filtres.py` font les
+tableaux). Ils lisent des bougies OANDA 5 min (un dossier par instrument, fichiers parquet) et ne touchent pas au robot.
+
+---
+
+## I-002 — 3 comptes en même temps / 3ᵉ session de marché
+
+**Question de l'utilisateur (18/12/2026)** : « Est-ce que le robot peut être activé dans 3 sessions différentes ? »
+Reportée : « on en parlera après ».
+
+Deux sens possibles :
+- **3 comptes en même temps** (par exemple démo 100 000, démo 25 000, société de financement) : aujourd'hui non. Il
+  faudrait 3 terminaux MT5, 3 dossiers et 3 bases, 3 robots Telegram, et adapter les scripts de déploiement (nom de la
+  tâche « AgentIAForex », dossier `C:\AgentIAForex` et port 8000 sont fixes).
+- **Une 3ᵉ session de marché** (petits gains pendant la session asiatique) : à mesurer avant ; vu I-001, les petits
+  gains perdent à toutes les heures testées (07:00-20:30 UTC).
