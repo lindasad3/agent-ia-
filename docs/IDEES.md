@@ -9,6 +9,7 @@ l'utilisateur.
 | I-001 | Robot concentré : or + argent en H4, sans petits gains ni devises | Mesurée le 18/12/2026, en attente de discussion |
 | I-002 | Faire tourner le robot sur 3 comptes en même temps / ajouter une 3ᵉ session de marché | À discuter (reportée par l'utilisateur le 18/12/2026) |
 | I-003 | Coupe-circuit de la firme : le robot s'arrête avant les limites de perte de la firme | Refusée le 18/12/2026 : l'utilisateur surveille lui-même les limites |
+| I-004 | Revenir vite à 4 positions après des fermetures à la main (signaux qui vivent plus longtemps, ou reprise sur le même instrument) | À mesurer avant (demandée le 20/12/2026) |
 
 ---
 
@@ -99,4 +100,25 @@ avoir jusqu'à 10 positions ouvertes à ≈ 75 $ de risque chacune.
 
 **Décision** : l'utilisateur ne veut pas le coupe-circuit, « je m'en charge des limites ». Pour le remettre : reprendre
 22a986d (et ce qui en dépend) avec son accord.
+
+---
+
+## I-004 — Revenir vite à 4 positions après des fermetures à la main
+
+**Demande (20/12/2026)** : « qu'il ne rouvre pas qu'une seule, qu'il reparte avec les 4 positions ».
+
+**Déjà fait le 20/12** : une position fermée à la main ne bloque plus l'instrument (avant : 2 h de pause).
+
+**Pourquoi il ne rouvre souvent qu'une position** : il n'ouvre que sur un signal encore valable. Un signal naît à la
+clôture d'une bougie et vit 2 bougies (30 min en M15, 2 h en H1, 8 h en H4) ; il est refusé si le prix est déjà parti
+de plus de 0,4 R. Au moment où l'utilisateur ferme, il reste en général un seul signal en attente (celui que la limite
+de 4 paris sur une même devise bloquait). Autre frein : dès que la journée réalisée atteint +3 R (≈ 225 $ sur la firme à
+0,3 %), plus aucune entrée jusqu'au lendemain ; fermer des gagnants à la main y amène plus vite.
+
+**Pistes, à mesurer avant d'activer** (règle : ne pas faire baisser la moyenne par trade)
+1. Signaux qui vivent plus longtemps (3 ou 4 bougies au lieu de 2), avec le même filtre « prix déjà parti ».
+2. Reprise sur le même instrument après une fermeture à la main en gain, si le signal d'origine est toujours valable
+   (tendance intacte, prix pas trop loin). Attention : fermer puis rouvrir au même endroit revient à garder la position
+   en payant le spread une 2ᵉ fois.
+3. Ne jamais ouvrir sans signal pour « remplir » : ce serait jouer au hasard.
 

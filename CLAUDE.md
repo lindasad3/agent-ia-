@@ -72,7 +72,9 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   familles sur un instrument faisait mieux (−52 R contre −87 R ; sans les petits +24 R contre +0 R) car un petit gain
   or occupe la place de l'or et bloque un gros gain ; choix de l'utilisateur gardé, le démo juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
-  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ; clôture manuelle → pause 2 h ;
+  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ;
+  clôture manuelle → **rien n'est bloqué** (choix de l'utilisateur le 20/12, avant : pause 2 h) : ni pause, ni taille
+  réduite, ni perte comptée pour la recette ; le résultat compte toujours dans la journée (+3 R / −2 R, ±1,5 %) ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
   discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.

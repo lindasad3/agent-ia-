@@ -3,7 +3,9 @@
 Règles, reconstruites à chaque cycle à partir des trades enregistrés :
   * après une perte sur un instrument : pause (45 min), puis prochaine taille réduite de moitié jusqu'à un gain ;
   * la même stratégie perd 2 fois de suite dans la journée : stoppée jusqu'au lendemain ;
-  * l'utilisateur ferme une position à la main : pas de nouvelle entrée sur cet instrument pendant 2 h ;
+  * l'utilisateur ferme une position à la main : rien n'est bloqué (choix de l'utilisateur le 20/12, avant : 2 h de
+    pause sur l'instrument) ; c'est sa décision, pas un échec de la recette : ni pause, ni taille réduite, ni perte
+    comptée pour la stratégie. Le résultat compte toujours dans la journée (protections de la journée inchangées) ;
   * journée déjà bien gagnante (>= +1,5 %) : tailles réduites de moitié pour ne pas rendre les gains ;
   * journée déjà en perte (<= -1,5 %) : tailles réduites de moitié avant la limite de sécurité (3 %).
 """
@@ -16,7 +18,6 @@ from datetime import datetime, timedelta, timezone
 @dataclass
 class DisciplineConfig:
     loss_pause_min: float = 45.0        # pause sur l'instrument après une perte
-    manual_pause_min: float = 120.0     # pause après une clôture manuelle de l'utilisateur
     strategy_stop_losses: int = 2       # pertes consécutives le même jour -> stratégie stoppée jusqu'au lendemain
     size_after_loss: float = 0.5
     day_guard_pct: float = 1.5          # au-delà de +/-1,5 % sur la journée : tailles réduites
@@ -49,6 +50,8 @@ class Discipline:
             ct = _aware(t.get("close_time"))
             if ct is None or t.get("pnl") is None:
                 continue
+            if self._closed_manually(t):
+                continue   # clôture de l'utilisateur : ne bloque rien (choix de l'utilisateur le 20/12)
             t = {**t, "_ct": ct}
             per_symbol.setdefault(t["symbol"], []).append(t)
             if ct.date() == today and t.get("strategy"):
@@ -56,14 +59,9 @@ class Discipline:
         for sym, ts in per_symbol.items():
             ts.sort(key=lambda x: x["_ct"])
             last = ts[-1]
-            manual = self._closed_manually(last)
-            if manual:
-                until = last["_ct"] + timedelta(minutes=cfg.manual_pause_min)
-                if now < until:
-                    self.cooldowns[sym] = (until, "tu as fermé la dernière position à la main : l'agent respecte ta décision")
             if last["pnl"] <= 0:
                 until = last["_ct"] + timedelta(minutes=cfg.loss_pause_min)
-                if now < until and sym not in self.cooldowns:
+                if now < until:
                     self.cooldowns[sym] = (until, f"dernier trade perdant ({last['pnl']:+.2f}) : pause avant de réessayer")
                 self.small_size[sym] = f"dernier trade perdant ({last['pnl']:+.2f}) : taille réduite jusqu'à un gain"
         for strat, ts in per_strategy.items():

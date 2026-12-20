@@ -37,14 +37,23 @@ def test_strategy_stopped_after_two_losses_same_day():
     assert d.check("NAS100", "trend_pullback", NOW)[0], "les autres stratégies continuent"
 
 
-def test_manual_close_respected_two_hours():
+def test_manual_close_blocks_nothing():
+    """Choix de l'utilisateur (20/12) : une position fermée à la main ne bloque plus l'instrument (avant : 2 h de pause)."""
     d = Discipline()
     d.rebuild([t(pnl=+5, minutes_ago=30, close_reason="client")], 0.0, NOW)
-    ok, why = d.check("EURUSD", "momentum", NOW)
-    assert not ok and "à la main" in why
-    # une clôture du gardien n'est PAS une clôture manuelle
-    d.rebuild([t(pnl=+5, minutes_ago=30, close_reason="client", closed_by="gardien")], 0.0, NOW)
     assert d.check("EURUSD", "momentum", NOW)[0]
+    # fermée à la main en perte : ce n'est pas un échec de la recette (ni pause, ni taille réduite, ni stratégie stoppée)
+    d.rebuild([t(pnl=-20, minutes_ago=5, close_reason="client"),
+               t(symbol="XAUUSD", pnl=-15, minutes_ago=60, close_reason="client")], 0.0, NOW)
+    assert d.check("EURUSD", "momentum", NOW)[0] and d.check("NAS100", "momentum", NOW)[0]
+    assert d.size_mult("EURUSD")[0] == 1.0
+    # une perte de la recette juste avant reste comptée (stop touché, puis l'utilisateur ferme la suivante)
+    d.rebuild([t(pnl=-20, minutes_ago=15), t(pnl=+3, minutes_ago=5, close_reason="client")], 0.0, NOW)
+    ok, why = d.check("EURUSD", "momentum", NOW)
+    assert not ok and "perdant" in why
+    # une clôture du gardien en perte n'est PAS une clôture manuelle : pause et taille réduite comme avant
+    d.rebuild([t(pnl=-20, minutes_ago=5, close_reason="client", closed_by="gardien")], 0.0, NOW)
+    assert not d.check("EURUSD", "momentum", NOW)[0] and d.size_mult("EURUSD")[0] == 0.5
 
 
 def test_day_guard_reduces_size_both_ways():
