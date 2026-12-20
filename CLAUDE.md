@@ -61,7 +61,9 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   par défaut) : plusieurs positions à la fois, **chacune sur un instrument différent, jamais deux fois le même**
   (l'utilisateur a refusé l'empilement et le renfort sur l'or ; le Risk Engine refuse aussi, quel que soit le sens,
   `max_per_symbol` = 1 non réglable), ~0,3 % par trade (0,6 × le max, plafond 2,5 % inchangé), plus de nouvelle
-  entrée dès que la journée réalisée atteint +3 R (choix de l'utilisateur le 8/12) ou −2 R.
+  entrée dès que la journée réalisée atteint −2 R ; **plus de limite côté gains depuis le 20/12** (choix de l'utilisateur,
+  avant : +3 R, choisi le 8/12 ; `ActiveConfig.day_win_r` = 0). Mesuré (2010-2026, sans gardien) : ≈ 6 % de trades en
+  plus, même moyenne par trade (−0,063 → −0,065 R ; depuis 2023 −0,049 R inchangé).
   **Essai libéré 7 jours** (demandé le 10/12 : « agent trop restreint ») : petits gains M15 aussi sur les devises
   (07:00-16:30 UTC, filtre des frais inchangé), quotas de 5 par famille, 4 paris au plus sur une même devise, score
   minimal 50 (55 en normal), prix déjà parti accepté jusqu'à 0,4 R (0,25 R), 3 entrées par cycle (2), discipline
@@ -74,7 +76,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
   2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ;
   clôture manuelle → **rien n'est bloqué** (choix de l'utilisateur le 20/12, avant : pause 2 h) : ni pause, ni taille
-  réduite, ni perte comptée pour la recette ; le résultat compte toujours dans la journée (+3 R / −2 R, ±1,5 %) ;
+  réduite, ni perte comptée pour la recette ; le résultat compte toujours dans la journée (−2 R, ±1,5 %) ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
   discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.

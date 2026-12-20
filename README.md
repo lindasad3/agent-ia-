@@ -89,7 +89,8 @@ Voulu par l'utilisateur : plus de positions dans la journée, à condition de sa
 * **plus d'occasions** (« essai libéré », 10/12) : 11 instruments, petits gains aussi sur les devises pendant
   Londres + New York, jusqu'à 4 paris sur une même devise, score minimal 50, prix déjà parti accepté jusqu'à 0,4 R,
   3 entrées par cycle, pause de 20 min après une perte (45 en normal), stratégie stoppée après 3 pertes du jour (2) ;
-* **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint +3 R ou −2 R (1 R ≈ 0,3 % du compte),
+* **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint −2 R (1 R ≈ 0,3 % du compte ; plus de
+  limite côté gains depuis le 20/12),
   plus de nouvelle position jusqu'au lendemain (message Telegram) ; les positions ouvertes restent gérées par le gardien ;
 * **jugé avec des conditions fixées à l'avance** : au bout de 7 jours (au moins 10 trades), si la moyenne par trade
   est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.

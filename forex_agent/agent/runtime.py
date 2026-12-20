@@ -201,8 +201,10 @@ class AgentRuntime:
                                   f"fois, chacune sur un instrument différent (jamais deux fois le même), environ "
                                   f"{self.risk.cfg.risk_per_trade_pct * c.risk_frac:.1f} % du compte par trade ; petits gains "
                                   f"aussi sur les devises (Londres + New York), quotas de {c.quota} par famille ; nouvelles "
-                                  f"entrées arrêtées pour la journée à +{c.day_win_r:g} R ou -{c.day_loss_r:g} R. "
-                                  f"Jugé {c.judged()} : retour automatique aux réglages normaux si la moyenne par trade "
+                                  f"entrées arrêtées pour la journée à "
+                                  + (f"+{c.day_win_r:g} R ou -{c.day_loss_r:g} R. " if c.day_win_r > 0
+                                     else f"-{c.day_loss_r:g} R (aucune limite côté gains). ")
+                                  + f"Jugé {c.judged()} : retour automatique aux réglages normaux si la moyenne par trade "
                                   "est négative.", notify=True)
         self._apply_mode()
         mode = (f"mode actif ({self.active.state.get('status')})" if self.active.on else "mode normal")

@@ -1,5 +1,5 @@
 """Mode actif (essai libéré) : plusieurs positions à la fois mais jamais deux sur un même instrument, ~0,3 % par trade,
-plus d'occasions (petits gains devises, prix parti jusqu'à 0,4 R, quotas 5), arrêt de la journée à +3 R / -2 R, essai
+plus d'occasions (petits gains devises, prix parti jusqu'à 0,4 R, quotas 5), arrêt de la journée à -2 R, essai
 jugé au bout de 7 jours (retour automatique si la moyenne est négative)."""
 from datetime import datetime, timedelta, timezone
 
@@ -152,12 +152,14 @@ def closed_trade(pnl, when, r=None, mode="actif"):
             "analysis": {"family": "moyen", "mode": mode}}
 
 
-def test_day_stops_at_plus_three_r_or_minus_two_r():
+def test_day_stops_at_minus_two_r_only():
     m = ActiveMode(True)
     m.begin(NOW)
     yesterday = NOW - timedelta(days=1)
     assert m.day_stop([closed_trade(-100, yesterday), closed_trade(20, NOW)], NOW, 30) == ""
     assert m.day_stop([closed_trade(20, NOW), closed_trade(12, NOW)], NOW, 30) == "", "+1 R : la journée continue"
+    assert m.day_stop([closed_trade(50, NOW), closed_trade(42, NOW)], NOW, 30) == "", "+3 R : plus d'arrêt (20/12)"
+    m.cfg.day_win_r = 3.0     # remis si on le veut un jour
     assert "gagnante" in m.day_stop([closed_trade(50, NOW), closed_trade(42, NOW)], NOW, 30)
     assert "perdante" in m.day_stop([closed_trade(-30, NOW), closed_trade(-31, NOW)], NOW, 30)
     assert m.day["r"] == pytest.approx(-61 / 30, abs=0.01)
@@ -222,8 +224,18 @@ def test_loop_opens_one_position_per_instrument_with_small_size(rt_active):
     assert rt.status()["active_mode"]["on"]
 
 
-def test_loop_stops_new_entries_once_the_day_is_won(rt_active):
+def test_no_daily_limit_on_gains(rt_active):
+    """Choix de l'utilisateur (20/12) : plus d'arrêt de la journée côté gains (avant : +3 R) ; -2 R reste."""
     rt = rt_active
+    assert rt.active.cfg.day_win_r == 0
+    assert rt.active.day_stop([{"pnl": 500.0, "close_time": rt.clock().isoformat()}], rt.clock(), 30.0) == ""
+    assert "journée perdante" in rt.active.day_stop([{"pnl": -60.0, "close_time": rt.clock().isoformat()}], rt.clock(), 30.0)
+
+
+def test_loop_stops_new_entries_once_the_day_is_won(rt_active):
+    """Le seuil côté gains reste possible si on le remet (ActiveConfig.day_win_r > 0)."""
+    rt = rt_active
+    rt.active.cfg.day_win_r = 3.0
     rt.broker.market.advance(10 * 60)   # jeudi 10 h UTC
     now = rt.clock()
     rt.store.open_trade(ticket=99, symbol="EURUSD", direction="BUY", strategy="momentum", timeframe="H1", volume=0.1,

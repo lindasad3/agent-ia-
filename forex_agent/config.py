@@ -41,7 +41,8 @@ class Settings(BaseSettings):
     # Exécution automatique (modifiable à chaud : /auto on|off)
     auto_trading: bool = True
     # Mode actif (essai sur le démo, brain/active.py) : jamais deux fois le même instrument, ~0,3 % par trade,
-    # arrêt de la journée à +3 R / -2 R ; retour automatique aux réglages normaux si l'essai est négatif
+    # arrêt de la journée à -2 R (plus de limite côté gains depuis le 20/12) ; retour automatique aux réglages
+    # normaux si l'essai est négatif
     active_mode: bool = True
 
     # Telegram

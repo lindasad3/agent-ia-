@@ -13,9 +13,10 @@ l'agent sait s'arrêter.
     même devise dans le même sens (4 x 0,3 % = 1,2 %, sous la limite d'exposition par devise du Risk Engine) ;
   * environ 0,3 % du compte par trade (0,6 x le maximum du Risk Engine) : le plafond de risque total (2,5 %)
     ne bouge pas ;
-  * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint +3 R ou -2 R
-    (1 R = la mise du mode actif ; les positions ouvertes restent gérées par le gardien ; +3 R choisi par
-    l'utilisateur le 8/12 pour laisser place à plusieurs gains dans la journée) ;
+  * la journée est finie pour les nouvelles entrées dès que le résultat réalisé du jour atteint -2 R (1 R = la mise
+    du mode actif ; les positions ouvertes restent gérées par le gardien). Plus de limite côté gains depuis le 20/12
+    (choix de l'utilisateur ; avant : arrêt à +3 R, choisi le 8/12). Mesuré (2010-2026, robot actuel, sans gardien) :
+    sans ce seuil, ≈ 6 % de trades en plus, même moyenne par trade (−0,063 → −0,065 R ; depuis 2023 : −0,049 R) ;
   * c'est un essai sur le compte démo, jugé avec des conditions fixées à l'avance (décision de l'utilisateur) :
     au bout de 7 jours (au moins 10 trades), si la moyenne par trade est négative -> retour automatique aux
     réglages normaux ; sinon le mode actif est gardé. Quand les règles changent (`ActiveConfig.rules`), l'essai
@@ -37,7 +38,7 @@ class ActiveConfig:
     quota: int = 5                 # par famille, tous instruments confondus (10 positions au plus au total)
     same_currency: int = 4         # instruments qui parient sur une même devise dans le même sens (4 x 0,3 % < 1,5 %)
     risk_frac: float = 0.6         # 0,6 x 0,5 % = 0,3 % du compte par trade
-    day_win_r: float = 3.0         # journée finie à +3 R réalisés
+    day_win_r: float = 0.0         # 0 = pas de limite côté gains (choix de l'utilisateur le 20/12 ; avant : +3 R)
     day_loss_r: float = 2.0        # ... ou à -2 R réalisés
     # plus d'occasions (le mode normal garde ses réglages prudents)
     min_score: float = 50.0
@@ -98,7 +99,7 @@ class ActiveMode:
         r = pnl / unit if unit > 0 else 0.0
         self.day = {"date": now.date().isoformat(), "pnl": round(pnl, 2), "r": round(r, 2)}
         c = self.cfg
-        if r >= c.day_win_r:
+        if c.day_win_r > 0 and r >= c.day_win_r:
             return (f"mode actif : journée gagnante ({r:+.1f} R, {pnl:+.2f}) — objectif +{c.day_win_r:g} R atteint, "
                     "plus de nouvelle position aujourd'hui")
         if r <= -c.day_loss_r:
