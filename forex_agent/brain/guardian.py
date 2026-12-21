@@ -27,7 +27,7 @@ Règles absolues : le stop n'est jamais élargi ni redescendu ; les positions ex
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import pandas as pd
@@ -126,6 +126,7 @@ class Guardian:
             if p is None:
                 continue
             try:
+                t, p = self._as_original(t, p)
                 if self._manage_one(t, p, now, macro, opposite or {}):
                     dirty = True
             except Exception as e:  # noqa: BLE001 - un trade en erreur ne bloque pas les autres
@@ -141,6 +142,24 @@ class Guardian:
         self.reads = {k: v for k, v in self.reads.items() if str(k) in alive}
         if dirty:
             self._save()
+
+    @staticmethod
+    def _as_original(t: dict, p):
+        """Position rouverte après une clôture manuelle en gain (/reprise) : gérée comme si elle n'avait jamais été
+        fermée (prix d'entrée, stop initial et heure d'ouverture de la position d'origine). Le stop et l'objectif
+        réels restent ceux de la position ; le gardien ne les élargit jamais."""
+        an = t.get("analysis")
+        ref = an.get("resume") if isinstance(an, dict) else None
+        if not isinstance(ref, dict):
+            return t, p
+        try:
+            entry, sl0 = float(ref["entry"]), float(ref["sl_initial"])
+        except (KeyError, TypeError, ValueError):
+            return t, p
+        if entry <= 0 or sl0 <= 0 or entry == sl0:
+            return t, p
+        return ({**t, "entry_price": entry, "sl_initial": sl0, "open_time": ref.get("open_time") or t.get("open_time")},
+                replace(p, entry_price=entry))
 
     # ---------- lecture du marché ----------
     def _read(self, t: dict, p, st: dict) -> MarketRead | None:

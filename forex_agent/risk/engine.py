@@ -137,7 +137,16 @@ class RiskEngine:
         add("Stop Loss cohérent", risk_dist > 0 and cfg.min_sl_pips <= sl_pips <= max_sl,
             f"{sl_pips:.1f} pips (bornes {cfg.min_sl_pips}-{max_sl:.0f})")
         rr = reward_dist / risk_dist if risk_dist > 0 else 0.0
-        add("Ratio Risk/Reward", rr >= cfg.min_rr, f"{rr:.2f} / min {cfg.min_rr}")
+        banked = max(0.0, float(getattr(sig, "resume_banked", 0.0) or 0.0))
+        if banked > 0 and risk_dist > 0 and reward_dist > 0:
+            # reprise d'une position fermée à la main en gain (choix de l'utilisateur le 21/12) : le gain déjà encaissé
+            # couvre une partie du risque ; le ratio est jugé sur le trade complet, comme s'il n'avait pas été fermé.
+            # Le risque maximum par trade, le stop et toutes les autres limites restent jugés sur l'ordre lui-même.
+            left = risk_dist - banked
+            rr = reward_dist / left if left > 0 else float("inf")
+        add("Ratio Risk/Reward", rr >= cfg.min_rr,
+            ("∞" if rr == float("inf") else f"{rr:.2f}") + f" / min {cfg.min_rr}"
+            + (" (reprise : gain déjà encaissé compté)" if banked > 0 else ""))
         spread_pips = spec.pips(tick.spread)
         lim = cfg.spread_limit(sig.symbol)
         sp_ratio = tick.spread / risk_dist if risk_dist > 0 else 1

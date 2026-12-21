@@ -130,6 +130,16 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   (2) clôture exécutée mais encore visible (10009/10010, « Clôture partielle ») : `mt5_broker.close` attend jusqu'à 2 s
   et la clôture reste marquée « gardien » (le 21/12, la perte USDCHF du gardien n'était pas comptée par la discipline).
   Aucune règle de stratégie ne change. Le reste de 22a986d → 36c41e1 n'est pas remis.
+  **`/reprise on|off` (21/12, demandé par l'utilisateur ; Telegram, PIN ; `/api/control/reopen_on|reopen_off` ; allumé
+  par défaut, clé `runtime`)** : une position de l'agent que l'utilisateur ferme à la main **en gain** (résultat net > 0,
+  clôture ni SL ni TP ni gardien, vue il y a moins de 5 min) est rouverte dans le même cycle : même sens, même stop et
+  même objectif qu'au moment de la clôture, même taille (ramenée au risque max par trade s'il le faut) ; fermée en
+  perte → rien. Le gardien la gère comme si elle n'avait pas été fermée (`analysis.resume` : entrée, stop initial et
+  heure de la position d'origine ; `Guardian._as_original` ; son état est recopié) ; 1 R = celui de l'origine. Tous les
+  blocages (arrêt de sécurité, pause, /auto off, Algo Trading coupé, autre position sur l'instrument) et le Risk Engine
+  s'appliquent ; seul le ratio gain/risque compte le gain déjà encaissé (`Signal.resume_banked`, trade complet), le
+  risque max par trade reste jugé sur l'ordre. Spread trop large → nouvel essai pendant 2 min. Non mesurable sur
+  l'historique (dépend des clôtures de l'utilisateur) ; frais payés deux fois. `tests/test_reopen.py`.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
