@@ -458,6 +458,12 @@ class Guardian:
         res = self.broker.close(t["ticket"])
         if not res.ok:
             self._fail_at[t["ticket"]] = time.time()
+            if res.retcode in (10009, 10010):
+                # le courtier a exécuté la clôture mais montre encore la position : c'est bien le gardien qui ferme
+                # (sinon la clôture passerait pour une décision manuelle -> pause de 2 h sur l'instrument)
+                an = t.get("analysis") or {}
+                self.store.update_trade(t["ticket"], analysis={**(an if isinstance(an, dict) else {}),
+                                                               "closed_by": "gardien", "close_note": why})
             self.event("gestion", f"{p.symbol} #{t['ticket']} clôture refusée : {res.message}", "warning")
             return False
         self._fail_at.pop(t["ticket"], None)

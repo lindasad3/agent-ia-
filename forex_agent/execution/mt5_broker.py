@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ..models import AccountInfo, ClosedDeal, OrderRequest, OrderResult, Position, Tick
@@ -41,6 +42,7 @@ KEYWORDS = {"NAS100": ["nasdaq 100", "nasdaq100", "us tech 100", "nasdaq"]}
 
 class MT5Broker(Broker):
     name = "MT5"
+    CLOSE_WAIT_STEPS = 10   # clôture exécutée : jusqu'à 10 x 0,2 s pour que la position disparaisse du terminal
 
     def __init__(self, login: int | None, password: str | None, server: str | None, path: str | None = None,
                  allow_live: bool = False, symbol_suffix: str = "auto", magic: int = 770077, mt5_module: Any = None,
@@ -59,6 +61,7 @@ class MT5Broker(Broker):
         self.last_error = ""
         self.missing_symbols: list[str] = []
         self.disabled_symbols: list[str] = []   # présents chez le broker mais trading désactivé sur ce compte
+        self._spread_cache: dict[str, tuple[float, float]] = {}  # symbole -> (heure de mesure, spread habituel en pips)
 
     # ---------- connexion ----------
     @property
@@ -336,10 +339,45 @@ class MT5Broker(Broker):
             pip = i.point * 10 if i.digits in (3, 5) else i.point
             if base.asset != "fx":  # or, indices : le « pip » de l'agent est fixé (0,1 $ pour l'or, 1 point d'indice)
                 pip = base.pip_size
+            typical = max(base.typical_spread_pips, self._broker_spread_pips(symbol, i, pip))
             return SymbolSpec(symbol, base.base, base.quote, pip, i.digits, i.trade_contract_size, i.volume_min,
-                              i.volume_step, i.volume_max, base.typical_spread_pips, base.commission_per_lot, base.asset)
+                              i.volume_step, i.volume_max, typical, base.commission_per_lot, base.asset)
         except Exception:  # noqa: BLE001
             return base
+
+    def _broker_spread_pips(self, symbol: str, info, pip: float) -> float:
+        """Spread habituel de CE broker, relu toutes les heures : médiane des écarts achat-vente de ses vrais prix
+        (ticks) des 6 dernières heures ; à défaut, médiane des bougies M15 du jour (qui gardent souvent le spread le plus
+        bas de chaque bougie, donc une mesure trop basse).
+
+        Le spread « habituel » du code vient du démo ; chez un broker plus large (firme : or à 0,35-0,45 $ contre
+        0,25 $), un spread normal passait pour anormal et l'or attendait des heures. On garde le plus large des deux :
+        un broker aussi serré que le démo ne change rien, et un vrai pic (annonce, nuit) reste bloqué."""
+        now = time.time()
+        hit = self._spread_cache.get(symbol)
+        if hit and now - hit[0] < 3600:
+            return hit[1]
+        pips = 0.0
+        if pip > 0:
+            try:
+                since = datetime.now(timezone.utc) - timedelta(hours=6)
+                ticks = self.mt5.copy_ticks_from(self._s(symbol), since, 200_000, self.mt5.COPY_TICKS_INFO)
+                if ticks is not None and len(ticks) >= 200:
+                    bid, ask = np.asarray(ticks["bid"], float), np.asarray(ticks["ask"], float)
+                    ok = (bid > 0) & (ask > bid)
+                    if ok.sum() >= 200:
+                        pips = float(np.median(ask[ok] - bid[ok])) / pip
+            except Exception:  # noqa: BLE001 - pas de ticks : on lit les bougies
+                pips = 0.0
+            if pips <= 0:
+                try:
+                    rates = self.mt5.copy_rates_from_pos(self._s(symbol), self.mt5.TIMEFRAME_M15, 1, 96)
+                    if rates is not None and len(rates) >= 20:
+                        pips = float(pd.DataFrame(rates)["spread"].median()) * float(info.point) / pip
+                except Exception:  # noqa: BLE001 - sans mesure, le spread habituel du code s'applique
+                    pips = 0.0
+        self._spread_cache[symbol] = (now, pips)
+        return pips
 
     def value_per_price_unit(self, spec: SymbolSpec, price: float) -> float:
         """Valeur fournie par le broker : tick_value / tick_size (déjà en devise du compte)."""
@@ -500,6 +538,13 @@ class MT5Broker(Broker):
             code = res.retcode if res else None
             return OrderResult(False, ticket=ticket, retcode=code, message=RETCODE_TEXT.get(code, "Échec clôture"))
         still = mt5.positions_get(ticket=ticket) or []
+        # serveur d'une firme (vu le 16/12) : la position reste visible un court instant après la clôture exécutée ;
+        # sans cette attente la clôture du gardien passait pour une clôture manuelle (pause de 2 h sur l'instrument)
+        waited = 0
+        while still and volume is None and waited < self.CLOSE_WAIT_STEPS:
+            time.sleep(0.2)
+            waited += 1
+            still = mt5.positions_get(ticket=ticket) or []
         return OrderResult(not still or volume is not None, verified=not still, ticket=ticket, deal=res.deal,
                            price=res.price, volume=res.volume, retcode=res.retcode,
                            message="Position clôturée et vérifiée" if not still else "Clôture partielle")

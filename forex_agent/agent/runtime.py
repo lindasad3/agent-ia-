@@ -42,6 +42,7 @@ TRADE_DISABLED = 10017   # code MT5 : trading désactivé sur ce compte / cet in
 MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américain pour QQQM)
 ALGO_OFF = 10027         # code MT5 : bouton « Algo Trading » coupé dans le terminal
 ALGO_WAIT = "Algo Trading coupé dans MT5 : l'idée attend sa réactivation (bouton « Algo Trading »)"
+SPREAD_WAIT = "spread au-dessus de la limite du Risk Engine : on attend qu'il se resserre"
 # Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
 # redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
 # l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
@@ -568,6 +569,8 @@ class AgentRuntime:
                 acted += 1
             elif res.get("algo_off"):
                 o.status, o.status_reason = "bloquée", ALGO_WAIT
+            elif res.get("spread_wait"):
+                o.status, o.status_reason = "bloquée", SPREAD_WAIT
             elif res.get("reasons"):
                 o.status, o.status_reason = "écartée", "Risk Engine : " + " | ".join(res["reasons"][:2])
             else:
@@ -596,6 +599,11 @@ class AgentRuntime:
                                 margin_fn=lambda v: self.broker.margin_required(sig.symbol, sig.direction, v, price))
         sig.volume, sig.risk_amount, sig.risk_pct = rd.volume, rd.risk_amount, rd.risk_pct
         if not rd.approved:
+            failed = [c for c in rd.checks if not c.ok]
+            if failed and all(c.name == "Spread" for c in failed):
+                # seul le spread gêne : l'idée attend qu'il se resserre au lieu d'être perdue (le cerveau, qui suit le
+                # spread habituel du broker, peut laisser passer un spread que le Risk Engine refuse encore)
+                return {"status": "blocked", "spread_wait": True, "reasons": rd.rejections}
             self.store.save_signal(sig, "blocked", "risk_engine", rd.checks, "auto")
             return {"status": "blocked", "reasons": rd.rejections}
         self.store.save_signal(sig, "approved", "auto", rd.checks, "auto")

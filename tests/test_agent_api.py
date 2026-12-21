@@ -402,3 +402,20 @@ def test_evening_small_gains_switch(rt, tmp_path):
     assert not again.evening and not again.brain.evening, "gardé après un redémarrage"
     rt.telegram.handlers["/soir"](["on"])
     assert rt.evening and rt.store.get("runtime")["evening"] is True
+
+
+def test_spread_refused_by_risk_engine_keeps_the_idea_waiting(rt):
+    """Le cerveau suit le spread habituel du broker (firme, 17/12) ; si le Risk Engine refuse encore ce spread, l'idée
+    attend qu'il se resserre au lieu d'être perdue. Le Risk Engine reste seul juge : aucun ordre tant qu'il refuse."""
+    calls = []
+    real = rt.broker.place_market
+    rt.broker.place_market = lambda req: (calls.append(req.symbol), real(req))[1]
+    rt.risk.cfg.max_spread_pips["EURUSD"] = 0.01
+    rt.cycle()
+    rt.cycle()
+    assert calls == [] and not rt.broker.positions(rt.magic)
+    board = rt.opportunity_board()
+    assert board and all(o["status"] == "bloquée" and "spread" in o["reason"] for o in board), "en attente, pas perdue"
+    rt.risk.cfg.max_spread_pips["EURUSD"] = 2.5
+    rt.cycle()
+    assert calls == ["EURUSD"] and len(rt.broker.positions(rt.magic)) == 1

@@ -308,3 +308,23 @@ def test_small_pullback_or_never_in_profit_is_not_unstable(tmp_path):
     b2.frames["M15"], b2.price = frame(rows2), 1.0997
     run(g2, store2, b2, after(rows2))
     assert not b2.closed and not b2.modified
+
+
+def test_close_executed_but_still_visible_is_still_the_guardians(tmp_path):
+    """Serveur d'une firme (16/12) : clôture exécutée (10009) mais position encore affichée -> c'est quand même le
+    gardien qui ferme, jamais une « clôture manuelle » (qui mettait l'instrument en pause 2 h)."""
+    from forex_agent.brain.discipline import Discipline
+    g, b, store, _ = setup(tmp_path, 1.1002)
+    b.close = lambda ticket, volume=None: OrderResult(False, False, ticket, retcode=10009, message="Clôture partielle")
+    run(g, store, b, OPEN + timedelta(hours=13))
+    run(g, store, b, OPEN + timedelta(hours=25), sl=1.0990)
+    an = store.trades(status="open")[0]["analysis"]
+    assert an["closed_by"] == "gardien" and "avance pas" in an["close_note"]
+    assert not Discipline._closed_manually({"close_reason": "Clôture", "analysis": an})
+    # un vrai refus du courtier (marché fermé...) ne marque rien : le gardien réessaiera
+    (tmp_path / "b").mkdir()
+    g, b, store, _ = setup(tmp_path / "b", 1.1002)
+    b.close = lambda ticket, volume=None: OrderResult(False, False, ticket, retcode=10018, message="Marché fermé")
+    run(g, store, b, OPEN + timedelta(hours=13))
+    run(g, store, b, OPEN + timedelta(hours=25), sl=1.0990)
+    assert "closed_by" not in store.trades(status="open")[0]["analysis"]

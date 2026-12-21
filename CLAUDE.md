@@ -119,6 +119,13 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   **Le 18/12 (≈ 14:08 UTC), le robot est passé sur le compte de la firme** (FTM 25 000 $, base neuve) : choix de
   l'utilisateur, qui surveille lui-même les limites de la firme (−750 $/jour, −1 250 $ au total) et a refusé le
   coupe-circuit (`docs/IDEES.md` I-003).
+  **Le 21/12, les deux réglages propres au serveur de la firme remis** (b397df9 + 5969521, demandé par l'utilisateur :
+  « version du 11/12 avec la correction du 17 ») : (1) spread habituel lu chez le broker (médiane achat-vente des ticks
+  des 6 dernières heures, bougies M15 à défaut, jamais sous la valeur du code) : l'argent de la firme passait pour
+  « spread anormalement large » et attendait ; un refus du Risk Engine pour le seul spread laisse l'idée en attente ;
+  (2) clôture exécutée mais encore visible (10009/10010, « Clôture partielle ») : `mt5_broker.close` attend jusqu'à 2 s
+  et la clôture reste marquée « gardien » (le 21/12, la perte USDCHF du gardien n'était pas comptée par la discipline).
+  Aucune règle de stratégie ne change. Le reste de 22a986d → 36c41e1 n'est pas remis.
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →
