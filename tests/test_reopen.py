@@ -131,3 +131,21 @@ def test_risk_engine_counts_the_banked_gain_for_a_reopened_position_only():
     d = eng.evaluate(sig, acct, [], tick, state, vf, spec=spec)
     assert rr(d).ok and "reprise" in rr(d).detail
     assert d.risk_pct <= 0.5 + 1e-9, "le risque maximum par trade reste jugé sur l'ordre lui-même"
+
+
+def test_close_seen_only_after_a_restart_is_not_reopened(rt):
+    """Fermée pendant que l'agent était arrêté (vue au redémarrage) : le prix n'est plus celui de la clôture."""
+    b = rt.broker
+    t = b.tick("EURUSD")
+    res = b.place_market(OrderRequest("EURUSD", "BUY", 0.10, round(t.bid - 0.003, 5), round(t.bid + 0.004, 5),
+                                      magic=rt.magic, comment="fxa test"))
+    b._pos[res.ticket].entry_price = round(t.bid - 0.001, 5)
+    rt.store.open_trade(ticket=res.ticket, symbol="EURUSD", direction="BUY", strategy="momentum", timeframe="H1",
+                        volume=0.10, entry_price=round(t.bid - 0.001, 5), sl_initial=round(t.bid - 0.003, 5),
+                        tp_initial=round(t.bid + 0.004, 5), sl=round(t.bid - 0.003, 5), tp=round(t.bid + 0.004, 5),
+                        open_time=rt.clock() - timedelta(hours=2), risk_amount=30.0, mode="auto",
+                        analysis={"family": "moyen", "mode": "normal"}, events=[])
+    b.close(res.ticket)          # aucun cycle de l'agent entre l'ouverture et la clôture
+    rt.cycle()
+    assert rt.store.trade_by_ticket(res.ticket)["pnl"] > 0
+    assert b.positions(rt.magic) == []

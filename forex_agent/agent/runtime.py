@@ -299,7 +299,7 @@ class AgentRuntime:
                 if rs.get("day_start_equity") else 0.0
             open_trades = self.store.trades(status="open")
             positions = {p.ticket: p for p in self.broker.positions(None)}
-            seen, self._last_pos = self._last_pos, dict(positions)
+            self._last_pos.update(positions)   # dernière vue de chaque position, gardée jusqu'à sa clôture enregistrée
             # clôtures d'abord, discipline ensuite : la leçon d'un stop touché s'applique dès ce cycle
             # (avant, la discipline ne voyait la perte qu'au cycle suivant et l'agent rachetait aussitôt)
             self._closing = set()
@@ -307,13 +307,15 @@ class AgentRuntime:
                 if t["ticket"] in positions:
                     continue
                 if self._record_close(t):
-                    self._queue_reopen(t["ticket"], seen.get(t["ticket"]))
+                    self._queue_reopen(t["ticket"], self._last_pos.pop(t["ticket"], None))
                 else:
                     self._closing.add(t["symbol"])
             if self._reopen_wait and self._reopen_pending(acct):
                 open_trades = self.store.trades(status="open")
                 positions = {p.ticket: p for p in self.broker.positions(None)}
-                self._last_pos = dict(positions)
+                self._last_pos.update(positions)
+            known = {t["ticket"] for t in open_trades}
+            self._last_pos = {k: v for k, v in self._last_pos.items() if k in positions or k in known}
             open_trades = [t for t in open_trades if t["ticket"] in positions]
             closed = self.store.trades(status="closed", limit=100, source="agent")
             self.discipline.rebuild(closed, day_pnl, self.clock())
@@ -744,8 +746,8 @@ class AgentRuntime:
         """Clôture tout juste enregistrée : si l'utilisateur a fermé à la main une position de l'agent en gain, elle est
         mise en attente de réouverture (tentée dans ce même cycle). En perte, au stop, à l'objectif ou fermée par le
         gardien : rien n'est rouvert."""
-        if not self.reopen:
-            return
+        if not self.reopen or last_pos is None:
+            return   # last_pos absent : fermée avant que l'agent (re)démarré ne la voie, le prix n'est plus le même
         t = self.store.trade_by_ticket(ticket)
         if not t or (t.get("source") or "agent") != "agent" or t.get("pnl") is None or float(t["pnl"]) <= 0:
             return
@@ -761,9 +763,9 @@ class AgentRuntime:
                                    "sl_initial": float(t.get("sl_initial") or t.get("sl") or 0),
                                    "open_time": ot.isoformat() if hasattr(ot, "isoformat") else ot,
                                    "risk_amount": t.get("risk_amount")}
-        sl = float(getattr(last_pos, "sl", 0) or t.get("sl") or 0)
-        tp = float(getattr(last_pos, "tp", 0) or t.get("tp") or 0)
-        vol = float(getattr(last_pos, "volume", 0) or t.get("volume") or 0)
+        sl = float(last_pos.sl or t.get("sl") or 0)
+        tp = float(last_pos.tp or t.get("tp") or 0)
+        vol = float(last_pos.volume or t.get("volume") or 0)
         if sl <= 0 or vol <= 0 or not ref.get("sl_initial"):
             self._event("reprise", f"{t['symbol']} #{ticket} fermée à la main en gain : pas rouverte (stop inconnu)",
                         "warning", notify=True)

@@ -132,7 +132,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   Aucune règle de stratégie ne change. Le reste de 22a986d → 36c41e1 n'est pas remis.
   **`/reprise on|off` (21/12, demandé par l'utilisateur ; Telegram, PIN ; `/api/control/reopen_on|reopen_off` ; allumé
   par défaut, clé `runtime`)** : une position de l'agent que l'utilisateur ferme à la main **en gain** (résultat net > 0,
-  clôture ni SL ni TP ni gardien, vue il y a moins de 5 min) est rouverte dans le même cycle : même sens, même stop et
+  clôture ni SL ni TP ni gardien, position vue ouverte par l'agent en marche, clôture de moins de 5 min) est rouverte dans le même cycle : même sens, même stop et
   même objectif qu'au moment de la clôture, même taille (ramenée au risque max par trade s'il le faut) ; fermée en
   perte → rien. Le gardien la gère comme si elle n'avait pas été fermée (`analysis.resume` : entrée, stop initial et
   heure de la position d'origine ; `Guardian._as_original` ; son état est recopié) ; 1 R = celui de l'origine. Tous les
