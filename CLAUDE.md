@@ -60,10 +60,14 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/active.py` — **mode actif** (essai sur le démo voulu par l'utilisateur, `FXA_ACTIVE_MODE`, vrai
   par défaut) : plusieurs positions à la fois, **chacune sur un instrument différent, jamais deux fois le même**
   (l'utilisateur a refusé l'empilement et le renfort sur l'or ; le Risk Engine refuse aussi, quel que soit le sens,
-  `max_per_symbol` = 1 non réglable), ~0,3 % par trade (0,6 × le max, plafond 2,5 % inchangé), plus de nouvelle
-  entrée dès que la journée réalisée atteint −2 R ; **plus de limite côté gains depuis le 20/12** (choix de l'utilisateur,
-  avant : +3 R, choisi le 8/12 ; `ActiveConfig.day_win_r` = 0). Mesuré (2010-2026, sans gardien) : ≈ 6 % de trades en
-  plus, même moyenne par trade (−0,063 → −0,065 R ; depuis 2023 −0,049 R inchangé).
+  `max_per_symbol` = 1 non réglable), ~0,3 % par trade (0,6 × le max, plafond 2,5 % inchangé). **Plus d'arrêt de la
+  journée propre au mode actif** : côté gains retiré le 20/12 (avant : +3 R, choisi le 8/12 ; `ActiveConfig.day_win_r`
+  = 0 ; mesuré 2010-2026 sans gardien : ≈ 6 % de trades en plus, même moyenne −0,063 → −0,065 R) ; côté pertes retiré
+  le 21/12 (« je veux pas de cette protection », puis « Enlever complètement » plutôt que −3 R ; avant : plus d'entrée
+  à −2 R réalisés ; `day_loss_r` = 0). Mesuré avant (compte simulé depuis 2023-03, 1 R ≈ 75 $, sans gardien) : moyenne
+  −0,049 → −0,056 R, pire journée −5,6 R → −10 R (≈ −750 $, la limite journalière de la firme), journées à −5 R ou
+  pire 7 → 51 ; avec −3 R : pire journée −6,4 R. Ne passe pas la règle fixée d'avance, retiré sur décision de
+  l'utilisateur ; seule la limite journalière du Risk Engine (−3 % du compte) reste. Le démo juge.
   **Essai libéré 7 jours** (demandé le 10/12 : « agent trop restreint ») : petits gains M15 aussi sur les devises
   (07:00-16:30 UTC, filtre des frais inchangé), quotas de 5 par famille, 4 paris au plus sur une même devise, score
   minimal 50 (55 en normal), prix déjà parti accepté jusqu'à 0,4 R (0,25 R), 3 entrées par cycle (2), discipline
@@ -76,7 +80,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
   2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ;
   clôture manuelle → **rien n'est bloqué** (choix de l'utilisateur le 20/12, avant : pause 2 h) : ni pause, ni taille
-  réduite, ni perte comptée pour la recette ; le résultat compte toujours dans la journée (−2 R, ±1,5 %) ;
+  réduite, ni perte comptée pour la recette ; le résultat compte toujours dans la journée (±1,5 %, Risk Engine −3 %) ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
   discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.

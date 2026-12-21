@@ -89,9 +89,9 @@ Voulu par l'utilisateur : plus de positions dans la journée, à condition de sa
 * **plus d'occasions** (« essai libéré », 10/12) : 11 instruments, petits gains aussi sur les devises pendant
   Londres + New York, jusqu'à 4 paris sur une même devise, score minimal 50, prix déjà parti accepté jusqu'à 0,4 R,
   3 entrées par cycle, pause de 20 min après une perte (45 en normal), stratégie stoppée après 3 pertes du jour (2) ;
-* **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint −2 R (1 R ≈ 0,3 % du compte ; plus de
-  limite côté gains depuis le 20/12),
-  plus de nouvelle position jusqu'au lendemain (message Telegram) ; les positions ouvertes restent gérées par le gardien ;
+* **pas d'arrêt de la journée propre au mode actif** (choix de l'utilisateur : côté gains retiré le 20/12, avant
+  +3 R ; côté pertes retiré le 21/12, avant −2 R, 1 R ≈ 0,3 % du compte) : seule la limite journalière du Risk Engine
+  (−3 % du compte) arrête les nouvelles entrées ; les seuils restent réglables (`ActiveConfig.day_win_r` / `day_loss_r`) ;
 * **jugé avec des conditions fixées à l'avance** : au bout de 7 jours (au moins 10 trades), si la moyenne par trade
   est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.
   Quand les règles changent, l'essai repart de zéro (seuls les trades ouverts depuis comptent).

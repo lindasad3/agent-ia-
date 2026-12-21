@@ -116,7 +116,7 @@ async function pageJournal() {
   const amText = !am.enabled ? "" : am.status === "arrêté" ? `Arrêté : ${esc(am.verdict || "")}`
     : `${am.status === "essai" ? `Essai : ${pr.n || 0}${ru.trial_trades ? "/" + ru.trial_trades : ""} trades · jour ${num(pr.days || 0, 0)}/${num(ru.trial_days || 7, 0)}`
        : "Gardé après l'essai"}${pr.mean_r != null ? ` · moyenne ${signed(pr.mean_r, 2)} R` : ""}
-       ${day.date ? ` · aujourd'hui ${signed(day.r, 1)} R (arrêt des entrées à +${ru.day_win_r} / −${ru.day_loss_r} R)` : ""}
+       ${day.date ? ` · aujourd'hui ${signed(day.r, 1)} R${ru.day_limits ? ` (arrêt des entrées à ${esc(ru.day_limits)})` : ""}` : ""}
        <div class="muted">${esc(ru.name || "")} — plusieurs positions à la fois, chacune sur un instrument différent (jamais deux fois le même), mises plus petites.
        Retour automatique aux réglages normaux si la moyenne est négative, jugé ${esc(ru.judged || "")}.</div>`;
   return `
