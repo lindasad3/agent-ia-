@@ -105,7 +105,6 @@ def status_msg(s: dict) -> str:
         f"· Positions : {s.get('open_positions', 0)}",
         f"Fondamental : {macro}" if macro else "",
         "🌙 Petits gains jusqu'à 21 h 30 (/soir off pour revenir au robot du 11/12)" if s.get("evening") else "",
-        "↩️ Position fermée à la main en gain rouverte aussitôt (/reprise off pour arrêter)" if s.get("reopen") else "",
         active_line(s.get("active_mode") or {}),
         f"Dernier cycle : {s.get('last_cycle') or '-'} · Version : {s.get('version') or '-'}",
     ])
@@ -123,8 +122,8 @@ def active_line(m: dict) -> str:
     head = ("Mode actif (essai) : " + f"{count} trades · jour "
             f"{pr.get('days', 0):.0f}/{ru.get('trial_days', 7):.0f}" if st == "essai" else "Mode actif (gardé)")
     return (head + (f" · moyenne {mean:+.2f} R" if mean is not None else "")
-            + (f" · aujourd'hui {day.get('r', 0):+.1f} R"
-               + (f" (arrêt à {ru['day_limits']})" if ru.get("day_limits") else "") if day else ""))
+            + (f" · aujourd'hui {day.get('r', 0):+.1f} R (arrêt à +{ru.get('day_win_r', 3):g} / "
+               f"-{ru.get('day_loss_r', 2):g} R)" if day else ""))
 
 
 def positions_msg(pos: list, currency: str) -> str:

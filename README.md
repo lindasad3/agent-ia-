@@ -77,7 +77,7 @@ positions manuelles ne sont jamais touchées. Sur l'accueil, chaque position aff
 
 * une perte → pause 45 min sur l'instrument, puis taille réduite de moitié jusqu'à un gain ;
 * la même recette perd 2 fois dans la journée → stoppée jusqu'au lendemain ;
-* vous fermez une position à la main → rien n'est bloqué : l'agent peut rouvrir dès le signal suivant (choix du 20/12) ;
+* vous fermez une position à la main → l'agent respecte votre décision (pause 2 h) ;
 * journée déjà à ±1,5 % → toutes les tailles réduites de moitié.
 
 ## Le mode actif (essai sur le compte démo)
@@ -89,9 +89,8 @@ Voulu par l'utilisateur : plus de positions dans la journée, à condition de sa
 * **plus d'occasions** (« essai libéré », 10/12) : 11 instruments, petits gains aussi sur les devises pendant
   Londres + New York, jusqu'à 4 paris sur une même devise, score minimal 50, prix déjà parti accepté jusqu'à 0,4 R,
   3 entrées par cycle, pause de 20 min après une perte (45 en normal), stratégie stoppée après 3 pertes du jour (2) ;
-* **pas d'arrêt de la journée propre au mode actif** (choix de l'utilisateur : côté gains retiré le 20/12, avant
-  +3 R ; côté pertes retiré le 21/12, avant −2 R, 1 R ≈ 0,3 % du compte) : seule la limite journalière du Risk Engine
-  (−3 % du compte) arrête les nouvelles entrées ; les seuils restent réglables (`ActiveConfig.day_win_r` / `day_loss_r`) ;
+* **savoir s'arrêter** : dès que le résultat réalisé de la journée atteint +3 R ou −2 R (1 R ≈ 0,3 % du compte),
+  plus de nouvelle position jusqu'au lendemain (message Telegram) ; les positions ouvertes restent gérées par le gardien ;
 * **jugé avec des conditions fixées à l'avance** : au bout de 7 jours (au moins 10 trades), si la moyenne par trade
   est négative, retour automatique aux réglages normaux (message Telegram) ; sinon il est gardé.
   Quand les règles changent, l'essai repart de zéro (seuls les trades ouverts depuis comptent).
@@ -109,9 +108,7 @@ cp .env.example .env           # remplir (ou : python scripts/setup.py all)
 
 * **Application Web** : http://127.0.0.1:8000 (Accueil, Décisions, Historique, Risque, Réglages).
 * **Telegram** : /status /positions /performance /pause /resume /reset (relance après un arrêt de sécurité, compte
-  vérifié dans MT5) /auto /go (ordre de test) /stop /close /soir /utilisateurs ; **/reprise on|off** : une position de
-  l'agent fermée à la main en gain est rouverte aussitôt (même sens, stop, objectif et taille), fermée en perte elle
-  reste fermée (allumé par défaut).
+  vérifié dans MT5) /auto /go (ordre de test) /stop /close /utilisateurs.
 * **Simulation** : `FXA_BROKER=paper` après `scripts/download_data.py` (data/fx/*.parquet, non versionné).
 * **Diagnostic (VPS)** : `scripts/diagnose.py` (dont la version qui tourne) · **Autopsie des trades** :
   `scripts/post_mortem.py` (agent épuré séparé de l'ancienne version).

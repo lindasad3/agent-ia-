@@ -10,6 +10,8 @@ l'utilisateur.
 | I-002 | Faire tourner le robot sur 3 comptes en même temps / ajouter une 3ᵉ session de marché | À discuter (reportée par l'utilisateur le 18/12/2026) |
 | I-003 | Coupe-circuit de la firme : le robot s'arrête avant les limites de perte de la firme | Refusée le 18/12/2026 : l'utilisateur surveille lui-même les limites |
 | I-004 | Revenir vite à 4 positions après des fermetures à la main (signaux qui vivent plus longtemps, ou reprise sur le même instrument) | À mesurer avant (demandée le 20/12/2026) |
+| I-005 | Encaisser par morceaux (4 objectifs : un quart à +0,3 R puis stop au-dessus de l'entrée, un quart à 1 R, 2 R, 3 R) | Mesurée le 21-22/12/2026, mise de côté (retour à la version du 18/12) |
+| I-006 | Protections : arrêt de la journée dès qu'elle est positive (et à −2 R), un seul pari par devise | Mesurée le 22/12/2026, mise de côté (retour à la version du 18/12) |
 
 ---
 
@@ -121,4 +123,45 @@ de 4 paris sur une même devise bloquait). Autre frein : dès que la journée r�
    (tendance intacte, prix pas trop loin). Attention : fermer puis rouvrir au même endroit revient à garder la position
    en payant le spread une 2ᵉ fois.
 3. Ne jamais ouvrir sans signal pour « remplir » : ce serait jouer au hasard.
+
+---
+
+## I-005 — Encaisser par morceaux (4 objectifs)
+
+**Demande (21-22/12/2026)** : « il ne s'est pas arrêté au moment où c'était positif », « c'est à cause du grand TP
+qu'on n'encaisse pas les petits gains ».
+
+**Mesuré** (13 605 idées du robot, OANDA 5 min, 2023-03 → 2026-11, frais compris, sans gardien) :
+
+| Sortie | Trades gagnants ou à zéro | Pertes pleines | Moyenne par trade |
+|---|---|---|---|
+| Actuelle (un objectif par famille) | 40 % | 29 % | −0,050 R |
+| Fermer dès +0,05 R net (≈ +4 $) | 88 % | | −0,069 R |
+| Fermer dès +0,2 R net (≈ +15 $) | 76 % | | −0,068 R |
+| 4 objectifs 0,3 / 1 / 2 / 3 R + stop au-dessus de l'entrée après le 1er | 74 % | | −0,054 R |
+| **4 objectifs sauf moyens/gros sur les métaux** | **72 %** | **22 %** | **−0,047 R** |
+
+- Fermer tôt : un gain ≈ +15 $ contre une perte ≈ −70 $ ; il faudrait gagner > 82 % du temps, le marché donne ≈ 76 %.
+- 4 objectifs : la seule façon mesurée d'encaisser les petits gains sans baisser la moyenne. Par année :
+  2023 −0,061, 2024 −0,010, 2025 −0,032, 2026 −0,088 (actuel −0,063, +0,015, −0,040, −0,116).
+- Mise en œuvre envisagée : une seule position par instrument, clôtures partielles dans MT5 (moins de morceaux sous
+  0,04 lot), interrupteur `/objectifs on|off`.
+
+## I-006 — Arrêt dès que la journée est positive, un seul pari par devise
+
+**Demande (22/12/2026)** : le 22/12, les 3 pertes (or vendu, USDCAD acheté, GBPUSD vendu) étaient le même pari
+« le dollar monte » ; l'utilisateur veut que le robot s'arrête quand c'est positif.
+
+**Mesuré** (compte simulé avec les règles du robot, 11 instruments, frais compris, 1 R ≈ 75 $, sans gardien) :
+
+| Depuis 2023-03 | $ par mois | Années gagnantes | Pire journée |
+|---|---|---|---|
+| Sans arrêt de journée, 4 paris par devise | −778 | 0/4 | −10 R |
+| Arrêt dès +0,01 R réalisé et à −2 R | −316 | 0/4 | −5,5 R |
+| Un seul pari par devise, arrêt à −2 R | −256 | 0/4 | −3,3 R |
+| **Les deux** | **−158** | 0/4 | −3,4 R |
+
+Sur 2010-2026 : −274 $/mois avec les deux (0 année gagnante sur 17). Les pertes sont divisées par 5 parce que le
+robot trade 3 fois moins ; la moyenne par trade ne change presque pas (−0,056 → −0,044 R). Scripts :
+`defi.py`, `defi2.py` (à partir de `pf_loss.py`, mêmes données que I-001).
 

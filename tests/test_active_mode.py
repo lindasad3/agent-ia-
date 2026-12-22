@@ -1,5 +1,5 @@
 """Mode actif (essai libéré) : plusieurs positions à la fois mais jamais deux sur un même instrument, ~0,3 % par trade,
-plus d'occasions (petits gains devises, prix parti jusqu'à 0,4 R, quotas 5), plus d'arrêt de la journée propre au mode actif (21/12), essai
+plus d'occasions (petits gains devises, prix parti jusqu'à 0,4 R, quotas 5), arrêt de la journée à +3 R / -2 R, essai
 jugé au bout de 7 jours (retour automatique si la moyenne est négative)."""
 from datetime import datetime, timedelta, timezone
 
@@ -152,20 +152,12 @@ def closed_trade(pnl, when, r=None, mode="actif"):
             "analysis": {"family": "moyen", "mode": mode}}
 
 
-def test_no_day_stop_by_default_but_thresholds_still_work():
-    """Choix de l'utilisateur : plus d'arrêt côté gains (20/12, avant +3 R) ni côté pertes (21/12, avant -2 R)."""
+def test_day_stops_at_plus_three_r_or_minus_two_r():
     m = ActiveMode(True)
     m.begin(NOW)
-    assert m.cfg.day_win_r == 0 and m.cfg.day_loss_r == 0 and m.cfg.day_limits() == ""
     yesterday = NOW - timedelta(days=1)
     assert m.day_stop([closed_trade(-100, yesterday), closed_trade(20, NOW)], NOW, 30) == ""
     assert m.day_stop([closed_trade(20, NOW), closed_trade(12, NOW)], NOW, 30) == "", "+1 R : la journée continue"
-    assert m.day_stop([closed_trade(50, NOW), closed_trade(42, NOW)], NOW, 30) == "", "+3 R : plus d'arrêt (20/12)"
-    assert m.day_stop([closed_trade(-30, NOW), closed_trade(-31, NOW)], NOW, 30) == "", "-2 R : plus d'arrêt (21/12)"
-    assert m.day_stop([closed_trade(-150, NOW)], NOW, 30) == "", "-5 R : seul le Risk Engine (-3 %/jour) arrête"
-    assert m.day["r"] == pytest.approx(-5.0, abs=0.01), "le résultat du jour reste suivi et affiché"
-    m.cfg.day_win_r, m.cfg.day_loss_r = 3.0, 2.0     # remis si on le veut un jour
-    assert m.cfg.day_limits() == "+3 R ou -2 R"
     assert "gagnante" in m.day_stop([closed_trade(50, NOW), closed_trade(42, NOW)], NOW, 30)
     assert "perdante" in m.day_stop([closed_trade(-30, NOW), closed_trade(-31, NOW)], NOW, 30)
     assert m.day["r"] == pytest.approx(-61 / 30, abs=0.01)
@@ -230,20 +222,8 @@ def test_loop_opens_one_position_per_instrument_with_small_size(rt_active):
     assert rt.status()["active_mode"]["on"]
 
 
-def test_no_daily_limit_on_gains_or_losses(rt_active):
-    """Choix de l'utilisateur : plus d'arrêt de la journée côté gains (20/12, avant +3 R) ni côté pertes (21/12,
-    avant -2 R). La limite journalière du Risk Engine reste (tests/test_risk.py)."""
-    rt = rt_active
-    assert rt.active.cfg.day_win_r == 0 and rt.active.cfg.day_loss_r == 0
-    assert rt.active.day_stop([{"pnl": 500.0, "close_time": rt.clock().isoformat()}], rt.clock(), 30.0) == ""
-    assert rt.active.day_stop([{"pnl": -60.0, "close_time": rt.clock().isoformat()}], rt.clock(), 30.0) == ""
-    assert rt.risk.cfg.max_daily_loss_pct == 3.0
-
-
 def test_loop_stops_new_entries_once_the_day_is_won(rt_active):
-    """Le seuil côté gains reste possible si on le remet (ActiveConfig.day_win_r > 0)."""
     rt = rt_active
-    rt.active.cfg.day_win_r = 3.0
     rt.broker.market.advance(10 * 60)   # jeudi 10 h UTC
     now = rt.clock()
     rt.store.open_trade(ticket=99, symbol="EURUSD", direction="BUY", strategy="momentum", timeframe="H1", volume=0.1,

@@ -34,7 +34,7 @@ from ..performance.metrics import compute
 from ..risk.engine import RiskConfig, RiskEngine, RiskState
 from ..storage.db import Store
 from ..strategies.base import FeatureView
-from ..symbols import fx_market_open, underlying
+from ..symbols import fx_market_open
 from ..version import code_version
 
 log = logging.getLogger("agent")
@@ -43,11 +43,6 @@ MARKET_CLOSED = 10018    # code MT5 : marché fermé (ex. jour férié américai
 ALGO_OFF = 10027         # code MT5 : bouton « Algo Trading » coupé dans le terminal
 ALGO_WAIT = "Algo Trading coupé dans MT5 : l'idée attend sa réactivation (bouton « Algo Trading »)"
 SPREAD_WAIT = "spread au-dessus de la limite du Risk Engine : on attend qu'il se resserre"
-# Reprise (/reprise, choix de l'utilisateur le 21/12) : une position de l'agent fermée à la main en gain est rouverte
-# aussitôt (même sens, même stop, même objectif, même taille), comme si elle n'avait pas été fermée. Seulement pour une
-# clôture récente (pas une clôture vue des heures plus tard au redémarrage) ; on réessaie 2 min si le spread gêne.
-REOPEN_FRESH_MIN = 5
-REOPEN_WAIT_MIN = 2
 # Lecture du compte : une équité qui saute de plus de 10 % d'un cycle à l'autre est à vérifier (terminal MT5 qui
 # redémarre, autre compte, ou trades extérieurs à l'agent sur le même compte). Avec 0,3-0,5 % de risque par trade,
 # l'agent seul ne peut pas faire ça en 20 s. Elle n'est acceptée qu'une fois confirmée ~5 min ; d'ici là, aucune entrée.
@@ -57,13 +52,6 @@ EQUITY_CONFIRM_CYCLES = 15
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _aware(x) -> datetime | None:
-    if x is None:
-        return None
-    d = datetime.fromisoformat(x) if isinstance(x, str) else x
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
 def origin_of(comment: str, magic: int) -> str:
@@ -112,9 +100,6 @@ class AgentRuntime:
         self.halt_reason = st.get("halt_reason", "")
         self.evening = False
         self._set_evening(bool(st.get("evening", True)))   # /soir : allumé par défaut (choix de l'utilisateur le 18/12)
-        self.reopen = bool(st.get("reopen", True))         # /reprise : allumé par défaut (choix de l'utilisateur le 21/12)
-        self._last_pos: dict[int, Any] = {}                # positions vues au cycle précédent (stop/objectif à la clôture)
-        self._reopen_wait: dict[int, dict] = {}            # reprises en attente (spread trop large...)
         self.mode = "auto"  # l'agent épuré est toujours automatique ; /auto off coupe l'exécution
         self.trading_allowed = trading_allowed
         self.running = False
@@ -166,8 +151,7 @@ class AgentRuntime:
     # ---------- persistance ----------
     def _persist(self) -> None:
         self.store.set("runtime", {"auto_trading": self.auto_trading, "paused": self.paused,
-                                   "halted": self.halted, "halt_reason": self.halt_reason, "evening": self.evening,
-                                   "reopen": self.reopen})
+                                   "halted": self.halted, "halt_reason": self.halt_reason, "evening": self.evening})
 
     def _set_evening(self, on: bool) -> None:
         self.evening = self.brain.evening = self.guardian.evening = on
@@ -214,15 +198,12 @@ class AgentRuntime:
         if how := self.active.begin(self.clock()):
             self.store.set("active_mode", self.active.state)
             c = self.active.cfg
-            stops = c.day_limits()
             self._event("system", f"Mode actif : essai {how} sur le compte démo ({c.rules}) — plusieurs positions à la "
                                   f"fois, chacune sur un instrument différent (jamais deux fois le même), environ "
                                   f"{self.risk.cfg.risk_per_trade_pct * c.risk_frac:.1f} % du compte par trade ; petits gains "
-                                  f"aussi sur les devises (Londres + New York), quotas de {c.quota} par famille ; "
-                                  + (f"nouvelles entrées arrêtées pour la journée à {stops}. " if stops
-                                     else "pas d'arrêt de la journée propre au mode actif (le Risk Engine garde sa "
-                                          "limite journalière). ")
-                                  + f"Jugé {c.judged()} : retour automatique aux réglages normaux si la moyenne par trade "
+                                  f"aussi sur les devises (Londres + New York), quotas de {c.quota} par famille ; nouvelles "
+                                  f"entrées arrêtées pour la journée à +{c.day_win_r:g} R ou -{c.day_loss_r:g} R. "
+                                  f"Jugé {c.judged()} : retour automatique aux réglages normaux si la moyenne par trade "
                                   "est négative.", notify=True)
         self._apply_mode()
         mode = (f"mode actif ({self.active.state.get('status')})" if self.active.on else "mode normal")
@@ -232,7 +213,6 @@ class AgentRuntime:
                               f"auto {'ON' if self.auto_trading else 'OFF'}, {mode}, présent {'/'.join(self.scan_tfs)}, "
                               f"instruments {', '.join(x + (' (lecture seule)' if x in self.no_trade else '') for x in self.symbols)}"
                               f"{', 🌙 petits gains jusqu’à 21 h 30 (/soir off pour revenir au 11/12)' if self.evening else ''}"
-                              f"{', ↩️ position fermée à la main en gain rouverte aussitôt (/reprise off)' if self.reopen else ''}"
                               f"{state})", notify=True)
         if background:
             self._thread = threading.Thread(target=self._loop, name="agent-loop", daemon=True)
@@ -299,23 +279,10 @@ class AgentRuntime:
                 if rs.get("day_start_equity") else 0.0
             open_trades = self.store.trades(status="open")
             positions = {p.ticket: p for p in self.broker.positions(None)}
-            self._last_pos.update(positions)   # dernière vue de chaque position, gardée jusqu'à sa clôture enregistrée
             # clôtures d'abord, discipline ensuite : la leçon d'un stop touché s'applique dès ce cycle
             # (avant, la discipline ne voyait la perte qu'au cycle suivant et l'agent rachetait aussitôt)
-            self._closing = set()
-            for t in open_trades:
-                if t["ticket"] in positions:
-                    continue
-                if self._record_close(t):
-                    self._queue_reopen(t["ticket"], self._last_pos.pop(t["ticket"], None))
-                else:
-                    self._closing.add(t["symbol"])
-            if self._reopen_wait and self._reopen_pending(acct):
-                open_trades = self.store.trades(status="open")
-                positions = {p.ticket: p for p in self.broker.positions(None)}
-                self._last_pos.update(positions)
-            known = {t["ticket"] for t in open_trades}
-            self._last_pos = {k: v for k, v in self._last_pos.items() if k in positions or k in known}
+            self._closing = {t["symbol"] for t in open_trades
+                             if t["ticket"] not in positions and not self._record_close(t)}
             open_trades = [t for t in open_trades if t["ticket"] in positions]
             closed = self.store.trades(status="closed", limit=100, source="agent")
             self.discipline.rebuild(closed, day_pnl, self.clock())
@@ -741,146 +708,6 @@ class AgentRuntime:
         self.telegram.send(fmt.close_msg(t2, self.broker.account().currency, self.simulation))
         return True
 
-    # ---------- reprise d'une position fermée à la main en gain (/reprise) ----------
-    def _queue_reopen(self, ticket: int, last_pos: Any) -> None:
-        """Clôture tout juste enregistrée : si l'utilisateur a fermé à la main une position de l'agent en gain, elle est
-        mise en attente de réouverture (tentée dans ce même cycle). En perte, au stop, à l'objectif ou fermée par le
-        gardien : rien n'est rouvert."""
-        if not self.reopen or last_pos is None:
-            return   # last_pos absent : fermée avant que l'agent (re)démarré ne la voie, le prix n'est plus le même
-        t = self.store.trade_by_ticket(ticket)
-        if not t or (t.get("source") or "agent") != "agent" or t.get("pnl") is None or float(t["pnl"]) <= 0:
-            return
-        if not Discipline._closed_manually(t):
-            return
-        now, ct = self.clock(), _aware(t.get("close_time"))
-        if ct is None or now - ct > timedelta(minutes=REOPEN_FRESH_MIN):
-            return   # clôture ancienne (vue au redémarrage) : le prix n'est plus celui de la clôture
-        an = t.get("analysis") if isinstance(t.get("analysis"), dict) else {}
-        ot = t.get("open_time")
-        # référence = la position d'origine (si elle était déjà une reprise, on garde la toute première)
-        ref = an.get("resume") or {"ticket": ticket, "entry": float(t["entry_price"]),
-                                   "sl_initial": float(t.get("sl_initial") or t.get("sl") or 0),
-                                   "open_time": ot.isoformat() if hasattr(ot, "isoformat") else ot,
-                                   "risk_amount": t.get("risk_amount")}
-        sl = float(last_pos.sl or t.get("sl") or 0)
-        tp = float(last_pos.tp or t.get("tp") or 0)
-        vol = float(last_pos.volume or t.get("volume") or 0)
-        if sl <= 0 or vol <= 0 or not ref.get("sl_initial"):
-            self._event("reprise", f"{t['symbol']} #{ticket} fermée à la main en gain : pas rouverte (stop inconnu)",
-                        "warning", notify=True)
-            return
-        self._reopen_wait[ticket] = {"t": t, "sl": sl, "tp": tp, "volume": vol, "ref": ref,
-                                     "until": now + timedelta(minutes=REOPEN_WAIT_MIN)}
-
-    def _reopen_pending(self, acct) -> bool:
-        """Rouvre les positions en attente ; True si au moins une l'a été. Les blocages de l'agent (arrêt de sécurité,
-        pause, /auto off, Algo Trading coupé...) et le Risk Engine s'appliquent comme pour toute entrée."""
-        now, opened = self.clock(), False
-        blocked = (f"arrêt de sécurité ({self.halt_reason})" if self.halted else self.account_doubt if self.account_doubt
-                   else "agent en pause" if self.paused
-                   else "exécution automatique coupée (/auto on)" if not self.auto_trading
-                   else "observation seulement (compte réel non autorisé)" if not self.trading_allowed
-                   else "bouton « Algo Trading » coupé dans MT5" if self.algo_off else "")
-        for ticket, w in list(self._reopen_wait.items()):
-            t = w["t"]
-            sym = t["symbol"]
-            if blocked:
-                state, why = "stop", blocked
-            elif sym in self.no_trade or self._closed_day.get(sym) == now.date().isoformat():
-                state, why = "stop", "instrument fermé au trading aujourd'hui"
-            else:
-                try:
-                    state, why = self._reopen_one(ticket, w, acct, now)
-                except Exception as e:  # noqa: BLE001 - une reprise ratée ne casse jamais le cycle
-                    state, why = "wait", f"erreur ({e})"
-            if state == "executed":
-                opened = True
-            elif state == "wait" and now < w["until"]:
-                continue
-            else:
-                self._event("reprise", f"{sym} #{ticket} fermée à la main en gain ({float(t['pnl']):+.2f}) : "
-                                       f"pas rouverte — {why}", "warning", notify=True)
-            self._reopen_wait.pop(ticket, None)
-        return opened
-
-    def _reopen_one(self, ticket: int, w: dict, acct, now: datetime) -> tuple[str, str]:
-        t, sl, tp = w["t"], w["sl"], w["tp"]
-        sym, d = t["symbol"], t["direction"]
-        sgn = 1.0 if d == "BUY" else -1.0
-        tick = self.broker.tick(sym)
-        price = tick.ask if d == "BUY" else tick.bid
-        if (price - sl) * sgn <= 0:
-            return "stop", "le prix a déjà atteint le stop"
-        if tp and (tp - price) * sgn <= 0:
-            return "stop", "le prix a déjà atteint l'objectif"
-        positions = list(self.broker.positions(None))
-        if any(underlying(p.symbol) == underlying(sym) for p in positions):
-            return "stop", "une autre position est déjà ouverte sur cet instrument"
-        spec = self.broker.symbol_spec(sym)
-        vpu = self.broker.value_per_price_unit(spec, price)
-        dist = abs(price - sl)
-        max_amt = acct.equity * self.risk.cfg.risk_per_trade_pct / 100
-        want = (w["volume"] + 0.01 * spec.lot_step) * dist * vpu     # même taille qu'avant (le Risk Engine arrondit)
-        an = t.get("analysis") if isinstance(t.get("analysis"), dict) else {}
-        pnl = float(t["pnl"])
-        expl = (f"Reprise de la position #{ticket} fermée à la main en gain ({pnl:+.2f}) : même sens, même stop, même "
-                "objectif, même taille, comme si elle n'avait pas été fermée.")
-        sig = Signal(sym, t.get("timeframe") or "H1", d, t.get("strategy") or "reprise", price, sl, tp,
-                     max(float(an.get("score") or 0), self.risk.cfg.min_score), 0.0,
-                     ((tp - price) * sgn / dist) if tp else 0.0, 0.0, t.get("regime") or "", [f"reprise de #{ticket}"],
-                     expl, analysis={"family": an.get("family", "moyen"), "mode": an.get("mode", "normal"),
-                                     "resume_of": ticket}, valid_minutes=REOPEN_WAIT_MIN + 1)
-        sig.created_at = now
-        sig.trail = float(t.get("trail") or 0.0)
-        sig.risk_scale = min(1.0, want / max_amt) if max_amt > 0 else 0.0
-        vol0 = float(t.get("volume") or 0)
-        sig.resume_banked = pnl / (vol0 * vpu) if vol0 > 0 and vpu > 0 else 0.0
-        res = self._try_execute(sig, acct, positions, tick, now)
-        if res.get("status") != "executed":
-            if res.get("spread_wait") or res.get("algo_off"):
-                return "wait", "spread trop large" if res.get("spread_wait") else "bouton « Algo Trading » coupé"
-            if res.get("reasons"):
-                return "stop", "Risk Engine : " + " | ".join(res["reasons"][:2])
-            return "stop", res.get("message", "exécution impossible")
-        new = int(res["ticket"])
-        ref = w["ref"]
-        nt = self.store.trade_by_ticket(new) or {}
-        nan = nt.get("analysis") if isinstance(nt.get("analysis"), dict) else {}
-        r1 = float(ref.get("risk_amount") or 0) or float(nt.get("risk_amount") or 0)   # 1 R = celui de l'origine
-        self.store.update_trade(new, analysis={**nan, "resume": ref, "resume_of": ticket,
-                                               "resume_risk": nt.get("risk_amount")},
-                                risk_amount=r1, risk_pct=100 * r1 / acct.equity if acct.equity else None)
-        self.store.add_trade_event(new, f"Reprise de #{ticket}, fermée à la main en gain ({pnl:+.2f})")
-        st = self.guardian.state.get(str(ticket))
-        if st:   # le gardien reprend là où il en était (sommet atteint, stop déjà protégé...)
-            self.guardian.state[str(new)] = dict(st)
-            self.guardian._save()
-        vol = float(res.get("volume") or 0)
-        smaller = (f" Taille ramenée à {vol:.2f} lot (au lieu de {w['volume']:.2f}) : risque maximum par trade."
-                   if vol + 1e-9 < w["volume"] else "")
-        self._event("reprise", f"↩️ {sym} {d} reprise : fermée à la main en gain ({pnl:+.2f}), rouverte aussitôt "
-                               f"{vol:.2f} lot @ {spec.round_price(float(res['price']))} avec le même stop "
-                               f"{spec.round_price(sl)} et le même objectif {spec.round_price(tp) if tp else '-'}. "
-                               f"Le gardien la suit comme si elle n'avait pas été fermée.{smaller} "
-                               "(/reprise off pour ne plus rouvrir)", notify=True)
-        return "executed", ""
-
-    def set_reopen(self, on: bool, by: str = "user") -> str:
-        """/reprise on|off : une position de l'agent fermée à la main en gain est rouverte aussitôt (même sens, stop,
-        objectif et taille) ; fermée en perte, elle reste fermée. Risk Engine et protections inchangés."""
-        self.reopen = on
-        if not on:
-            self._reopen_wait.clear()
-        self._persist()
-        msg = ("↩️ Reprise ON : une position de l'agent que tu fermes à la main en gain est rouverte aussitôt (même "
-               "sens, même stop, même objectif, même taille), comme si tu ne l'avais pas fermée. Fermée en perte : "
-               "elle reste fermée. /reprise off pour arrêter." if on else
-               "Reprise OFF : une position fermée à la main reste fermée (/reprise on pour la rouvrir quand elle est "
-               "fermée en gain).")
-        self._event("contrôle", f"{msg} ({by})", notify=True)
-        return msg
-
     # ---------- synchronisation avec le compte ----------
     def sync_broker(self) -> int:
         """Toute position du compte inconnue de l'agent (ordre manuel MT5...) est enregistrée et notifiée."""
@@ -1078,7 +905,7 @@ class AgentRuntime:
                 "calendar": {"events": len(self.calendar.events), "error": self.calendar.error},
                 "account": acct, "pnl_today": round(pnl_today, 2), "pnl_week": round(pnl_week, 2),
                 "open_positions": n_open, "symbols": self.symbols, "no_trade": sorted(self.no_trade),
-                "evening": self.evening, "reopen": self.reopen,
+                "evening": self.evening,
                 "scan_tfs": self.scan_tfs,
                 "families": {k: v["label"] for k, v in FAMILIES.items()},
                 "discipline": self.discipline.summary(), "scan": self.scan_stats,
@@ -1096,7 +923,7 @@ class AgentRuntime:
         tg.handlers = {
             "/start": lambda a: fmt.status_msg(self.status()),
             "/help": lambda a: ("Agent IA Forex — /status /positions /performance /pause /resume /reset /auto /go "
-                                "/stop /close /soir /reprise /utilisateurs"),
+                                "/stop /close /soir /utilisateurs"),
             "/status": lambda a: fmt.status_msg(self.status()),
             "/positions": lambda a: fmt.positions_msg(self.broker.positions(None), cur()),
             "/performance": lambda a: fmt.performance_msg(self.performance(), cur()),
@@ -1110,9 +937,6 @@ class AgentRuntime:
             "/close": lambda a: self.close_position(int(a[0]), "telegram") if a else "Usage : /close <ticket>",
             "/soir": lambda a: self.set_evening(a[0].lower() == "on", "telegram") if a
             else f"Petits gains le soir (jusqu'à 21 h 30) : {'ON' if self.evening else 'OFF'} (/soir on|off)",
-            "/reprise": lambda a: self.set_reopen(a[0].lower() == "on", "telegram") if a
-            else (f"Reprise d'une position fermée à la main en gain : {'ON' if self.reopen else 'OFF'} "
-                  "(/reprise on|off)"),
         }
         tg.on_security = lambda m: self._event("sécurité", m, "warning")
         if hasattr(tg, "load_members"):

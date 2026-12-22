@@ -60,9 +60,6 @@ class Signal:
     status: str = "new"
     trail: float = 0.0
     risk_scale: float = 1.0  # fraction du risque max par trade demandée par le cerveau (le Risk Engine ne peut que réduire)
-    # Reprise d'une position fermée à la main en gain : distance de prix déjà encaissée (clôture vérifiée chez le
-    # broker), comptée par le Risk Engine pour juger le ratio gain/risque du trade complet
-    resume_banked: float = 0.0
 
     @property
     def valid_until(self) -> datetime:

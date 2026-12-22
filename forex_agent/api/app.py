@@ -223,7 +223,6 @@ def create_app(rt: AgentRuntime, auth: Auth, quantower_token: str | None = None)
         acts = {"auto_on": lambda: rt.set_auto(True, by), "auto_off": lambda: rt.set_auto(False, by),
                 "pause": lambda: rt.pause(by), "resume": lambda: rt.resume(by),
                 "evening_on": lambda: rt.set_evening(True, by), "evening_off": lambda: rt.set_evening(False, by),
-                "reopen_on": lambda: rt.set_reopen(True, by), "reopen_off": lambda: rt.set_reopen(False, by),
                 "force_best": lambda: rt.force_best(by),
                 "emergency_stop": lambda: rt.emergency_stop(bool(body.get("close_all", True)), by),
                 "reset_safety": lambda: rt.reset_safety(by),
