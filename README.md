@@ -77,7 +77,7 @@ positions manuelles ne sont jamais touchées. Sur l'accueil, chaque position aff
 
 * une perte → pause 45 min sur l'instrument, puis taille réduite de moitié jusqu'à un gain ;
 * la même recette perd 2 fois dans la journée → stoppée jusqu'au lendemain ;
-* vous fermez une position à la main → l'agent respecte votre décision (pause 2 h) ;
+* vous fermez une position à la main → rien n'est bloqué : l'agent peut rouvrir dès le signal suivant (choix du 20/12) ;
 * journée déjà à ±1,5 % → toutes les tailles réduites de moitié.
 
 ## Le mode actif (essai sur le compte démo)

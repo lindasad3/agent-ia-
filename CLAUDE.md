@@ -72,7 +72,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   familles sur un instrument faisait mieux (−52 R contre −87 R ; sans les petits +24 R contre +0 R) car un petit gain
   or occupe la place de l'or et bloque un gros gain ; choix de l'utilisateur gardé, le démo juge.
 - `forex_agent/brain/discipline.py` — leçon du dernier trade : perte → pause 45 min + taille ÷2 ;
-  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ; clôture manuelle → pause 2 h ;
+  2 pertes de suite d'une stratégie → stop jusqu'au lendemain (mode actif : 20 min et 3 pertes, `_apply_mode`) ; clôture manuelle → rien n'est bloqué (choix de l'utilisateur le 20/12, remis le 22/12 ; avant : pause 2 h) ;
   journée à ±1,5 % → tailles ÷2. Appliquée dès le cycle où le stop est touché (clôtures enregistrées avant la
   discipline ; clôture pas encore visible chez le broker → aucune entrée sur l'instrument).
 - `forex_agent/analysis/macro.py` — fondamental simple : force du dollar, humeur risque/refuge.
@@ -124,7 +124,7 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   Aucune règle de stratégie ne change. Le reste de 22a986d → 36c41e1 n'est pas remis.
   **Retour à la version du 18/12 (décision de l'utilisateur le 22/12, « repars à la version du 18 »)** : le code est
   celui d'ea0979d (18/12 : 077ead9 + `/soir` + « gain devenu instable ») plus les deux réglages de la firme ci-dessus
-  (b65076c). Retirés : clôture manuelle qui ne bloque rien (5a23116 → de nouveau 2 h de pause sur l'instrument), plus
+  (b65076c) et, à sa demande le même jour, 5a23116 (une position fermée à la main ne bloque plus l'instrument). Retirés : plus
   d'arrêt de journée à +3 R (1ed0d02) ni à −2 R (b2e8c6e) → les deux arrêts reviennent, reprise d'une position fermée à
   la main en gain `/reprise` (65ba76c, 28cceca). Ils restent dans l'historique git : ne rien remettre sans son accord.
   Contexte : compte de la firme à −475,85 $ depuis le dépôt (22/12 matin). Idées mesurées ce jour-là et mises de côté :
