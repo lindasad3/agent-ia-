@@ -794,14 +794,12 @@ class AgentRuntime:
 
     def set_secure(self, on: bool, by: str = "user") -> str:
         """/securise on|off (choix de l'utilisateur le 28/12) : stop au-dessus du prix d'entrée dès le premier gain
-        (frais payés, ≈ +0,05 R) et sortie d'un trade encore dans le rouge après 4 bougies ; off = la version du 18/12.
-        Risque par trade, stop initial et Risk Engine inchangés."""
+        (frais payés, ≈ +0,05 R) ; off = la version du 18/12. Risque par trade, stop initial et Risk Engine inchangés."""
         self.secure = self.guardian.secure = on
         self._persist()
         msg = ("🔐 Gain sécurisé : dès qu'une position gagne un peu (frais payés), le stop passe au-dessus du prix "
-               "d'entrée ; si elle monte, elle continue, si elle redescend, le petit gain est gardé. Une position encore "
-               "dans le rouge après 4 bougies est fermée avec la plus petite perte possible. /securise off pour revenir "
-               "à la version du 18/12." if on else
+               "d'entrée ; si elle monte, elle continue, si elle redescend, le petit gain est gardé. /securise off pour "
+               "revenir à la version du 18/12." if on else
                "Gain sécurisé coupé : le gardien revient à la version du 18/12 (/securise on pour le remettre).")
         self._event("contrôle", f"{msg} ({by})", notify=True)
         return msg

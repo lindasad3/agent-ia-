@@ -14,6 +14,7 @@ l'utilisateur.
 | I-006 | Protections : arrêt de la journée dès qu'elle est positive (et à −2 R), un seul pari par devise | Mesurée le 22/12/2026, mise de côté (retour à la version du 18/12) |
 | I-007 | Stop serré juste sous le sommet dès +0,5 R (comme l'utilisateur sur l'USDJPY), avec pause de 3 h | Mesurée le 28/12/2026, mise de côté (« on reviendra après ») |
 | I-008 | Cœur or/argent H1 à 3 R sans protection précoce, et « plan B » (cœur + reste du robot en petite taille) | Mesurée le 28/12/2026, mise de côté (« on reviendra après ») |
+| I-009 | Fermer une position encore dans le rouge après 4 bougies (« si ça ne fait que descendre, on arrête ») | Mesurée le 28/12/2026, mise de côté par l'utilisateur (« ici ça remonte après ») |
 
 ---
 
@@ -196,3 +197,22 @@ idées : 1,2/jour à +0,31 R (pire baisse −40 R). Devises H1 à 3 R : −0,07 
 
 « Plan B » proposé : ce cœur à 0,25 % + le reste du robot à 0,1 % avec I-007 → ≈ 4 positions/jour, ≈ +55 $/mois
 (estimation). Refusé pour l'instant (« pas or et argent seuls », gains jugés trop faibles). Scripts `cells.py`, `choose.py`.
+
+## I-009 — Fermer une position restée dans le rouge
+
+**Demande (28/12/2026)** : « si ça reste dans le négatif longtemps, la plus petite perte » ; puis « au début on laisse, mais
+si ça ne fait que descendre on arrête ». Mise de côté le même jour par l'utilisateur (« je sais pas, ici ça remonte
+après ») : seul le gain sécurisé dès le premier gain (`/securise`) a été gardé.
+
+**Mesuré** (avec `/securise`, idées du robot, mode normal, M1 2023 → 2025/26, 9 instruments, frais compris) : toujours
+dans le rouge après N bougies de son unité de temps → sortie au cours.
+
+| | Gagnants | Pertes pleines | Perte moyenne | Moyenne par trade |
+|---|---|---|---|---|
+| `/securise` seul | 80 % | 13 % | −0,70 R | −0,054 R |
+| + sortie après 2 bougies | 69 % | 5 % | −0,40 R | −0,052 R |
+| + sortie après 4 bougies | 74 % | 8 % | −0,51 R | −0,053 R |
+| + sortie après 8 bougies | 78 % | 11 % | −0,64 R | −0,056 R |
+
+Moins de grosses pertes, presque pas de changement de la moyenne. Code prêt dans le commit fccc8d3 (retiré ensuite).
+Script `stop_neg.py`.
