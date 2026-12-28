@@ -12,6 +12,8 @@ l'utilisateur.
 | I-004 | Revenir vite à 4 positions après des fermetures à la main (signaux qui vivent plus longtemps, ou reprise sur le même instrument) | À mesurer avant (demandée le 20/12/2026) |
 | I-005 | Encaisser par morceaux (4 objectifs : un quart à +0,3 R puis stop au-dessus de l'entrée, un quart à 1 R, 2 R, 3 R) | Mesurée le 21-22/12/2026, mise de côté (retour à la version du 18/12) |
 | I-006 | Protections : arrêt de la journée dès qu'elle est positive (et à −2 R), un seul pari par devise | Mesurée le 22/12/2026, mise de côté (retour à la version du 18/12) |
+| I-007 | Stop serré juste sous le sommet dès +0,5 R (comme l'utilisateur sur l'USDJPY), avec pause de 3 h | Mesurée le 28/12/2026, mise de côté (« on reviendra après ») |
+| I-008 | Cœur or/argent H1 à 3 R sans protection précoce, et « plan B » (cœur + reste du robot en petite taille) | Mesurée le 28/12/2026, mise de côté (« on reviendra après ») |
 
 ---
 
@@ -165,3 +167,32 @@ Sur 2010-2026 : −274 $/mois avec les deux (0 année gagnante sur 17). Les pert
 robot trade 3 fois moins ; la moyenne par trade ne change presque pas (−0,056 → −0,044 R). Scripts :
 `defi.py`, `defi2.py` (à partir de `pf_loss.py`, mêmes données que I-001).
 
+
+## I-007 — Stop serré juste sous le sommet (comme l'utilisateur sur l'USDJPY du 28/12)
+
+**Demande (28/12/2026)** : l'utilisateur a remonté lui-même le stop de l'USDJPY (+91 $, 94 % du sommet) ; « fais que
+l'agent fasse ça ». Règle mesurée : dès +0,5 R, stop à 0,05 R sous le meilleur prix (jamais à moins de 2 spreads).
+
+**Mesuré** (idées du robot, mode normal, M1 2023 → 2025/2026, 9 instruments, frais et spread compris, gardien simplifié) :
+
+| Sur les mêmes trades | Moyenne par trade | Total |
+|---|---|---|
+| Robot actuel (gardien) | −0,058 R | −157 R |
+| Stop serré dès +0,5 R | −0,049 R | −131 R |
+| Sans protection précoce (stop et objectif fixes) | −0,016 R | −44 R |
+
+En vrai (l'instrument se libère plus tôt, le robot reprend plus de trades) : −201 R ; avec 3 h de pause après une sortie
+en gain par le stop serré : −110 R, 55 % de gagnants, mieux chaque année (2023 de peu). Reste négatif. Script `stop_serre.py`.
+
+## I-008 — Cœur or/argent H1 à 3 R et « plan B »
+
+**Défi (28/12/2026)** : « rendre ce robot gagnant avec beaucoup de positions ». Protocole fixé avant : choix sur
+2023-2024, vérification sur 2025+. Garder « tout ce qui gagnait en 2023-2024 » donne −0,057 R/trade en 2025+ (rejeté).
+
+Seule partie positive chaque année : les recettes de tendance H1 sur l'or et l'argent, objectif 3 R, sans protection
+précoce : +0,48 / +0,34 / +0,42 R par trade (2023 / 2024 / 2025), ≈ 6 trades par mois (0,3/jour), 35 % de gagnants,
+pire série 9 pertes (−9 R), 19 mois gagnants sur 28. Jusqu'à 3 positions à la fois : 0,8/jour à +0,33 R ; toutes les
+idées : 1,2/jour à +0,31 R (pire baisse −40 R). Devises H1 à 3 R : −0,07 R/trade.
+
+« Plan B » proposé : ce cœur à 0,25 % + le reste du robot à 0,1 % avec I-007 → ≈ 4 positions/jour, ≈ +55 $/mois
+(estimation). Refusé pour l'instant (« pas or et argent seuls », gains jugés trop faibles). Scripts `cells.py`, `choose.py`.

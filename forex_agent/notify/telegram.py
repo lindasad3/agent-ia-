@@ -21,11 +21,12 @@ from ..logging_setup import redact
 
 log = logging.getLogger("telegram")
 
-SENSITIVE = {"/pause", "/resume", "/reset", "/auto", "/go", "/stop", "/close", "/soir"}
+SENSITIVE = {"/pause", "/resume", "/reset", "/auto", "/go", "/stop", "/close", "/soir", "/securise"}
 HELP = ("Commandes : /status · /positions · /performance · /pause · /resume · "
         "/reset (réinitialise la sécurité, compte vérifié) · "
         "/auto [on|off] · /go (ordre de test) · /stop (arrêt d'urgence) · /close &lt;ticket&gt; · "
         "/soir [on|off] (petits gains jusqu'à 21 h 30) · "
+        "/securise [on|off] (gain sécurisé dès le premier gain) · "
         "/utilisateurs · /retirer &lt;chat_id&gt; (propriétaire) · /help")
 
 

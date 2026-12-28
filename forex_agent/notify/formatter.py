@@ -105,6 +105,7 @@ def status_msg(s: dict) -> str:
         f"· Positions : {s.get('open_positions', 0)}",
         f"Fondamental : {macro}" if macro else "",
         "🌙 Petits gains jusqu'à 21 h 30 (/soir off pour revenir au robot du 11/12)" if s.get("evening") else "",
+        "🔐 Gain sécurisé dès le premier gain (/securise off pour revenir au 18/12)" if s.get("secure") else "",
         active_line(s.get("active_mode") or {}),
         f"Dernier cycle : {s.get('last_cycle') or '-'} · Version : {s.get('version') or '-'}",
     ])
