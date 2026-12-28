@@ -66,10 +66,12 @@ class GuardianConfig:
     # 6 000 idées, bougies M15) : pertes pleines 32 % -> 20 %, moyenne -0,054 -> -0,058 R (quasi identique).
     unstable_from_r: float = 0.2
     unstable_bar_r: float = 0.25
-    # /securise (choix de l'utilisateur le 28/12 : « on sécurise dès que c'est en positif, même 2 $ ; si ça monte tant
-    # mieux, si ça redescend on a sécurisé les 1 ou 2 $ ») : dès que le prix est à 2 spreads au-dessus de
-    # « entrée + 0,05 R » -> stop à entrée + 0,05 R (frais payés).
-    secure_lock_r: float = 0.05
+    # /securise (choix de l'utilisateur le 28/12 : « on sécurise dès que c'est en positif ; je veux que ça sécurise dès
+    # le zéro, pour ne pas avoir de perte ; même des petits gains de centimes ») : stop au prix d'entrée + la commission
+    # de la position + 0,01 R (≈ 1 $ : le glissement d'exécution du stop ne fait pas passer en perte), posé dès que le
+    # prix est à 2 spreads au-dessus de ce niveau.
+    secure_margin_r: float = 0.01
+    secure_lock_r: float = 0.03     # si le risque en argent du trade est inconnu
     secure_gap_spreads: float = 2.0
     stall_bars: dict = field(default_factory=lambda: {"petit": 8, "moyen": 12, "grand": 20})
     stall_tighten_r: float = -0.5   # le trade n'avance pas : risque réduit de moitié
@@ -309,6 +311,9 @@ class Guardian:
             best_r, what, loud = max(cands, key=lambda x: x[0])
             target_r = min(best_r, prog - gap_r)
         lock = cfg.secure_lock_r
+        risk_money = float(t.get("risk_amount") or 0)
+        if risk_money > 0:   # commission de la position (aller-retour) ramenée en R : frais payés, puis ≈ 1 $
+            lock = float(getattr(spec, "commission_per_lot", 0) or 0) * float(p.volume or 0) / risk_money + cfg.secure_margin_r
         if self.secure and prog - cfg.secure_gap_spreads * spread / r0 >= lock and (target_r is None or target_r < lock):
             target_r, what, loud = lock, "Gain sécurisé dès le premier gain (/securise) : stop au-dessus du prix d'entrée", False
         if target_r is not None:

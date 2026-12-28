@@ -212,12 +212,13 @@ def test_secure_moves_the_stop_above_entry_at_the_first_small_gain(tmp_path):
     assert not b.modified, "sans /securise : rien avant +0,5 R (version du 18/12)"
     g.secure = True
     g.manage([t], pos(t), TUE_10)
-    assert b.modified and b.modified[-1][1] == pytest.approx(1.1001, abs=1e-5), "stop à entrée + 0,05 R (1 pip)"
+    # commission 7 $/lot x 0,2 lot = 1,40 $ sur 40 $ risqués = 0,035 R, + 0,01 R -> 0,045 R = 0,9 pip -> 1.10009
+    assert b.modified and b.modified[-1][1] == pytest.approx(1.10009, abs=1e-5), "stop au zéro, frais payés"
     assert any(n and m.startswith("🔒") and "ne peut plus perdre" in m for m, n in sent)
 
 
 def test_secure_waits_until_the_stop_can_sit_two_spreads_below_the_price(tmp_path):
-    g, b, store = mk(tmp_path, 1.1002)   # +0,10 R : un stop à +0,05 R serait collé au prix (< 2 spreads)
+    g, b, store = mk(tmp_path, 1.1002)   # +0,10 R : un stop à +0,045 R serait collé au prix (< 2 spreads)
     g.secure = True
     t = trade(store)
     g.manage([t], pos(t), TUE_10)
@@ -227,7 +228,7 @@ def test_secure_waits_until_the_stop_can_sit_two_spreads_below_the_price(tmp_pat
 def test_secure_retries_a_refused_stop_once_the_price_has_moved(tmp_path):
     g, b, store = mk(tmp_path, 1.1003)
     g.secure = True
-    answers = [OrderResult(False, message="Invalid stops"), OrderResult(True, True, 1, sl=1.1001)]
+    answers = [OrderResult(False, message="Invalid stops"), OrderResult(True, True, 1, sl=1.10009)]
     calls = []
     b.modify = lambda ticket, sl, tp: (calls.append(sl), answers.pop(0))[1]
     t = trade(store)
@@ -236,7 +237,7 @@ def test_secure_retries_a_refused_stop_once_the_price_has_moved(tmp_path):
     assert len(calls) == 1, "même prix : pas de nouvel essai à chaque cycle"
     b.price = 1.1005
     g.manage([t], pos(t), TUE_10)
-    assert len(calls) == 2 and calls[-1] == pytest.approx(1.1001, abs=1e-5)
+    assert len(calls) == 2 and calls[-1] == pytest.approx(1.10009, abs=1e-5)
 
 
 def test_secure_never_closes_a_trade_that_is_only_in_the_red(tmp_path):

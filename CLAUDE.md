@@ -53,10 +53,11 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   petits gains clôturés en fin de session ; pas de petits/moyens trades le week-end. Stop jamais élargi.
   **`/securise on|off`** (demandé par l'utilisateur le 28/12 : « on sécurise dès que c'est en positif, même 2 $ ; si ça
   monte tant mieux, si ça redescend on a sécurisé les 1 ou 2 $ » ; allumé par défaut, PIN, clé `runtime.secure`,
-  `/api/control/secure_on|secure_off`) : dès que le prix est à 2 spreads au-dessus de « entrée + 0,05 R » → stop à
-  entrée + 0,05 R (frais payés, « 🔒 protégée ») ; stop refusé par le courtier → réessayé quand le prix s'est encore
+  `/api/control/secure_on|secure_off`) puis « sécurise dès le zéro, pour ne pas avoir de perte » (objectif : la survie du
+  compte de la firme) : stop au prix d'entrée + la commission de la position + 0,01 R (≈ 1 $), posé dès que le prix est
+  à 2 spreads au-dessus (« 🔒 protégée ») ; stop refusé par le courtier → réessayé quand le prix s'est encore
   éloigné. `/securise off` = gardien du 18/12. Mesuré (idées du robot, mode normal, M1 2023 → 2025/26, 9 instruments,
-  frais compris, gardien simplifié) : gagnants 50 % → 80 %, pertes pleines 23 % → 13 %, mais gain moyen +0,50 → +0,11 R ;
+  frais compris, gardien simplifié, verrou mesuré à +0,02 R net) : gagnants 50 % → 80 %, pertes pleines 23 % → 13 %, mais gain moyen +0,50 → +0,11 R ;
   moyenne −0,059 → −0,054 R/trade ; l'instrument se libère plus tôt (≈ 6 trades/jour au lieu de 3,6) donc total plus
   négatif (−172 → −258 R). Activé sur décision de l'utilisateur, le compte juge. La sortie d'un trade resté dans le
   rouge a été mise de côté le même jour (I-009).
