@@ -73,6 +73,10 @@ class GuardianConfig:
     secure_margin_r: float = 0.01
     secure_lock_r: float = 0.03     # si le risque en argent du trade est inconnu
     secure_gap_spreads: float = 2.0
+    # ... et I-009 remise le 28/12 (« elle fluctue de −7 à −1, puis tombe encore plus bas ; je ne l'ai jamais vue remonter
+    # si elle reste longtemps dans le négatif ») : toujours dans le rouge après 4 bougies de son unité de temps (vérifié
+    # une seule fois) -> sortie au cours, la plus petite perte possible.
+    red_bars: int = 4
     stall_bars: dict = field(default_factory=lambda: {"petit": 8, "moyen": 12, "grand": 20})
     stall_tighten_r: float = -0.5   # le trade n'avance pas : risque réduit de moitié
     stall_close_below_r: float = 0.3  # ... puis, après 2x ce délai, sortie s'il gagne moins de 0,3 R
@@ -111,7 +115,7 @@ class Guardian:
         self.basket: dict = store.get("basket") or {}  # panier protégé en cours (survit à un redémarrage)
         self._closed_now: set[int] = set()
         self.evening = False                         # /soir on : la fenêtre des petits gains finit à 20:30 UTC
-        self.secure = False                          # /securise on : gain sécurisé dès le premier gain
+        self.secure = False                          # /securise on : gain sécurisé dès le premier gain, rouge coupé
 
     def _save(self) -> None:
         self.store.set("guardian", self.state)
@@ -255,6 +259,11 @@ class Guardian:
         if not why and unstable and prog <= cfg.be_lock_r + gap_r:
             why = (f"gain devenu instable (bougie contraire après +{peak:.1f} R) et déjà retombé : sortie avant de "
                    "repasser dans le rouge")
+        if not why and self.secure and age_bars >= cfg.red_bars and not st.get("red_checked"):
+            st["red_checked"] = 1                     # une seule vérification, à la N-ième bougie
+            if prog < 0:
+                why = (f"toujours dans le rouge après {cfg.red_bars} bougies {tf} : sortie avec la plus petite perte "
+                       "possible (/securise)")
         if not why and stall and fam != "grand" and age_bars >= 2 * stall and prog < cfg.stall_close_below_r:
             why = f"le trade n'avance pas depuis {age_bars:.0f} bougies : l'agent libère le capital"
         if why:

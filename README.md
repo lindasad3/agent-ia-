@@ -59,8 +59,8 @@ clôturée et adapte le stop (SL) et l'objectif (TP) en plein trade.
 
 **Ce que fait le gain :** à +0,5 R le trade ne peut plus perdre (message Telegram « 🔒 protégée ») ; ensuite le stop garde au moins 50 % du meilleur
 gain ; si le gain s'essouffle, l'agent encaisse.
-Avec `/securise on` (par défaut) : dès le premier petit gain (frais payés), le stop passe au-dessus du prix d'entrée
-(`/securise off` = version du 18/12).
+Avec `/securise on` (par défaut) : dès le premier petit gain (frais payés), le stop passe au-dessus du prix d'entrée ;
+une position encore dans le rouge après 4 bougies est fermée avec la plus petite perte possible (`/securise off` = version du 18/12).
 
 **Le panier protégé** (choix de l'utilisateur le 10/12) : dès qu'au moins 4 positions sont en gain en même temps et que
 leur gain total atteint +1 R (le risque moyen d'une de ces positions), l'agent garde au moins la moitié du meilleur gain

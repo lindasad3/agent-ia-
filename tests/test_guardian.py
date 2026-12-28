@@ -202,7 +202,7 @@ def test_basket_counts_a_member_closed_on_its_own(tmp_path):
 
 
 # ---- /securise (choix de l'utilisateur le 28/12) : « on sécurise dès que c'est en positif, même 2 $ ; si ça monte tant
-# mieux, si ça redescend on a sécurisé les 1 ou 2 $ » (la sortie d'un trade resté dans le rouge est mise de côté : I-009)
+# mieux, si ça redescend on a sécurisé les 1 ou 2 $ » ; puis I-009 remise : sortie d'un trade resté dans le rouge
 def test_secure_moves_the_stop_above_entry_at_the_first_small_gain(tmp_path):
     g, b, store = mk(tmp_path, 1.1003)   # +0,15 R seulement (stop initial 20 pips, spread 0,8 pip)
     sent = []
@@ -240,10 +240,31 @@ def test_secure_retries_a_refused_stop_once_the_price_has_moved(tmp_path):
     assert len(calls) == 2 and calls[-1] == pytest.approx(1.10009, abs=1e-5)
 
 
-def test_secure_never_closes_a_trade_that_is_only_in_the_red(tmp_path):
+def test_secure_closes_a_trade_still_in_the_red_after_four_bars(tmp_path):
     from datetime import timedelta
-    g, b, store = mk(tmp_path, 1.0995)   # -0,25 R après 6 bougies : on laisse le stop normal faire son travail
+    g, b, store = mk(tmp_path, 1.0995)   # -0,25 R
     g.secure = True
     t = trade(store)
+    g.manage([t], pos(t), TUE_10 + timedelta(hours=3))
+    assert not b.closed, "3 bougies H1 : on laisse encore sa chance"
+    g.manage([t], pos(t), TUE_10 + timedelta(hours=4))
+    assert b.closed == [1], "toujours dans le rouge après 4 bougies : la plus petite perte possible"
+
+
+def test_secure_checks_the_red_only_once(tmp_path):
+    from datetime import timedelta
+    g, b, store = mk(tmp_path, 1.1001)   # légèrement positif à la 4e bougie
+    g.secure = True
+    t = trade(store)
+    g.manage([t], pos(t), TUE_10 + timedelta(hours=4))
+    b.price = 1.0995
+    g.manage([t], pos(t), TUE_10 + timedelta(hours=5))
+    assert not b.closed, "positif au moment du contrôle : le trade garde son stop"
+
+
+def test_red_rule_off_without_secure(tmp_path):
+    from datetime import timedelta
+    g, b, store = mk(tmp_path, 1.0995)
+    t = trade(store)
     g.manage([t], pos(t), TUE_10 + timedelta(hours=6))
-    assert not b.closed and not b.modified
+    assert not b.closed, "/securise off : version du 18/12"

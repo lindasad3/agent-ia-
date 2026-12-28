@@ -59,8 +59,10 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   éloigné. `/securise off` = gardien du 18/12. Mesuré (idées du robot, mode normal, M1 2023 → 2025/26, 9 instruments,
   frais compris, gardien simplifié, verrou mesuré à +0,02 R net) : gagnants 50 % → 80 %, pertes pleines 23 % → 13 %, mais gain moyen +0,50 → +0,11 R ;
   moyenne −0,059 → −0,054 R/trade ; l'instrument se libère plus tôt (≈ 6 trades/jour au lieu de 3,6) donc total plus
-  négatif (−172 → −258 R). Activé sur décision de l'utilisateur, le compte juge. La sortie d'un trade resté dans le
-  rouge a été mise de côté le même jour (I-009).
+  négatif (−172 → −258 R). Activé sur décision de l'utilisateur, le compte juge. Puis I-009 remise le même jour à sa
+  demande (« je ne l'ai jamais vue remonter si elle reste longtemps dans le négatif ») : toujours dans le rouge après
+  4 bougies de son unité de temps (vérifié une seule fois) → sortie au cours. Mesuré avec le verrou : gagnants 74 %,
+  pertes pleines 8 %, perte moyenne −0,70 → −0,51 R, moyenne −0,053 R/trade (voir `docs/IDEES.md` I-009).
   **Panier protégé** (choix de l'utilisateur le 10/12, à la place de « fermer 4 positions dès +15 $ chacune », qui
   aurait coupé les gros gains à ~0,1 R) : ≥ 4 positions en gain ensemble et gain total ≥ +1 R (risque moyen) → le panier
   garde ≥ 50 % de son meilleur gain total, sinon tout le panier est fermé (résultat réel des membres déjà fermés
@@ -140,8 +142,10 @@ clôturée et à chaque mouvement de prix (boucle 20 s), en entrée comme en ple
   Contexte : compte de la firme à −475,85 $ depuis le dépôt (22/12 matin). Idées mesurées ce jour-là et mises de côté :
   `docs/IDEES.md` I-005 (encaissement par morceaux) et I-006 (arrêt dès que la journée est positive, un pari par devise).
   **Le 28/12, `/securise` ajouté** (voir le gardien ci-dessus) sur la version du 18/12 ; défis du même jour mis de côté :
-  I-007 (stop serré sous le sommet), I-008 (cœur or/argent H1 à 3 R, « plan B ») et I-009 (sortie d'un trade resté
-  dans le rouge).
+  I-007 (stop serré sous le sommet) et I-008 (cœur or/argent H1 à 3 R, « plan B ») ; I-009 (sortie d'un trade resté
+  dans le rouge) mise de côté puis remise le même jour dans `/securise`. Programme de la firme : Instant Standard
+  (3 %/jour depuis le plus haut solde ou équité du début de journée, 5 % au total suiveur sur le plus haut solde des
+  positions fermées, sans limite de positions ni de lots, d'après le site le 28/12).
 - Instruments (11, choix de l'utilisateur le 8/12/2026 pour avoir plus de positions dans la journée) : XAUUSD,
   XAGUSD, NAS100, QQQM, EURUSD, EURJPY, USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD (`forex_agent/config.py`, tous suivis
   par `main.effective_symbols` même si un ancien `.env` en liste moins). Instrument fermé au trading par le broker →

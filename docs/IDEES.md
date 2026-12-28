@@ -14,7 +14,7 @@ l'utilisateur.
 | I-006 | Protections : arrêt de la journée dès qu'elle est positive (et à −2 R), un seul pari par devise | Mesurée le 22/12/2026, mise de côté (retour à la version du 18/12) |
 | I-007 | Stop serré juste sous le sommet dès +0,5 R (comme l'utilisateur sur l'USDJPY), avec pause de 3 h | Mesurée le 28/12/2026, mise de côté (« on reviendra après ») |
 | I-008 | Cœur or/argent H1 à 3 R sans protection précoce, et « plan B » (cœur + reste du robot en petite taille) | Mesurée le 28/12/2026, mise de côté (« on reviendra après ») |
-| I-009 | Fermer une position encore dans le rouge après 4 bougies (« si ça ne fait que descendre, on arrête ») | Mesurée le 28/12/2026, mise de côté par l'utilisateur (« ici ça remonte après ») |
+| I-009 | Fermer une position encore dans le rouge après 4 bougies (« si ça ne fait que descendre, on arrête ») | Mesurée le 28/12/2026, mise de côté puis **appliquée le même jour** dans `/securise` |
 
 ---
 
@@ -214,5 +214,7 @@ dans le rouge après N bougies de son unité de temps → sortie au cours.
 | + sortie après 4 bougies | 74 % | 8 % | −0,51 R | −0,053 R |
 | + sortie après 8 bougies | 78 % | 11 % | −0,64 R | −0,056 R |
 
-Moins de grosses pertes, presque pas de changement de la moyenne. Code prêt dans le commit fccc8d3 (retiré ensuite).
+Moins de grosses pertes, presque pas de changement de la moyenne. **Appliquée le 28/12 au soir** (4 bougies, dans
+`/securise`) à la demande de l'utilisateur : « elle fluctue de −7 à −1, puis tombe encore plus bas ; je ne l'ai jamais vue
+remonter si elle reste longtemps dans le négatif ».
 Script `stop_neg.py`.
