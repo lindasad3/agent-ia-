@@ -419,19 +419,3 @@ def test_spread_refused_by_risk_engine_keeps_the_idea_waiting(rt):
     rt.risk.cfg.max_spread_pips["EURUSD"] = 2.5
     rt.cycle()
     assert calls == ["EURUSD"] and len(rt.broker.positions(rt.magic)) == 1
-
-
-def test_secure_switch(rt):
-    """/securise (choix de l'utilisateur le 28/12) : allumé par défaut, protégé par le PIN, gardé après un redémarrage ;
-    /securise off = le gardien de la version du 18/12."""
-    from forex_agent.notify import formatter as fmt
-    from forex_agent.notify.telegram import SENSITIVE
-    assert "/securise" in SENSITIVE
-    assert rt.secure and rt.guardian.secure, "allumé par défaut"
-    assert "Gain sécurisé" in fmt.status_msg(rt.status())
-    assert "18/12" in rt.telegram.handlers["/securise"](["off"])
-    assert not rt.secure and not rt.guardian.secure and rt.store.get("runtime")["secure"] is False
-    again = AgentRuntime(rt.broker, rt.store, rt.brain, symbols=["EURUSD"], scan_tfs=["H1"])
-    assert not again.secure and not again.guardian.secure, "gardé après un redémarrage"
-    rt.telegram.handlers["/securise"](["on"])
-    assert rt.secure and rt.guardian.secure and rt.store.get("runtime")["secure"] is True

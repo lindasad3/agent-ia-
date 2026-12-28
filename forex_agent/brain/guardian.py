@@ -66,17 +66,6 @@ class GuardianConfig:
     # 6 000 idées, bougies M15) : pertes pleines 32 % -> 20 %, moyenne -0,054 -> -0,058 R (quasi identique).
     unstable_from_r: float = 0.2
     unstable_bar_r: float = 0.25
-    # /securise (choix de l'utilisateur le 28/12 : « on sécurise dès que c'est en positif ; je veux que ça sécurise dès
-    # le zéro, pour ne pas avoir de perte ; même des petits gains de centimes ») : stop au prix d'entrée + la commission
-    # de la position + 0,01 R (≈ 1 $ : le glissement d'exécution du stop ne fait pas passer en perte), posé dès que le
-    # prix est à 2 spreads au-dessus de ce niveau.
-    secure_margin_r: float = 0.01
-    secure_lock_r: float = 0.03     # si le risque en argent du trade est inconnu
-    secure_gap_spreads: float = 2.0
-    # ... et I-009 remise le 28/12 (« elle fluctue de −7 à −1, puis tombe encore plus bas ; je ne l'ai jamais vue remonter
-    # si elle reste longtemps dans le négatif ») : toujours dans le rouge après 4 bougies de son unité de temps (vérifié
-    # une seule fois) -> sortie au cours, la plus petite perte possible.
-    red_bars: int = 4
     stall_bars: dict = field(default_factory=lambda: {"petit": 8, "moyen": 12, "grand": 20})
     stall_tighten_r: float = -0.5   # le trade n'avance pas : risque réduit de moitié
     stall_close_below_r: float = 0.3  # ... puis, après 2x ce délai, sortie s'il gagne moins de 0,3 R
@@ -115,7 +104,6 @@ class Guardian:
         self.basket: dict = store.get("basket") or {}  # panier protégé en cours (survit à un redémarrage)
         self._closed_now: set[int] = set()
         self.evening = False                         # /soir on : la fenêtre des petits gains finit à 20:30 UTC
-        self.secure = False                          # /securise on : gain sécurisé dès le premier gain, rouge coupé
 
     def _save(self) -> None:
         self.store.set("guardian", self.state)
@@ -259,11 +247,6 @@ class Guardian:
         if not why and unstable and prog <= cfg.be_lock_r + gap_r:
             why = (f"gain devenu instable (bougie contraire après +{peak:.1f} R) et déjà retombé : sortie avant de "
                    "repasser dans le rouge")
-        if not why and self.secure and age_bars >= cfg.red_bars and not st.get("red_checked"):
-            st["red_checked"] = 1                     # une seule vérification, à la N-ième bougie
-            if prog < 0:
-                why = (f"toujours dans le rouge après {cfg.red_bars} bougies {tf} : sortie avec la plus petite perte "
-                       "possible (/securise)")
         if not why and stall and fam != "grand" and age_bars >= 2 * stall and prog < cfg.stall_close_below_r:
             why = f"le trade n'avance pas depuis {age_bars:.0f} bougies : l'agent libère le capital"
         if why:
@@ -315,25 +298,15 @@ class Guardian:
                           False))
         cands += [(float(f[0]), str(f[1]), bool(f[2])) for f in floors]
         changed = False
-        target_r, what, loud = None, "", False
         if cands:
             best_r, what, loud = max(cands, key=lambda x: x[0])
             target_r = min(best_r, prog - gap_r)
-        lock = cfg.secure_lock_r
-        risk_money = float(t.get("risk_amount") or 0)
-        if risk_money > 0:   # commission de la position (aller-retour) ramenée en R : frais payés, puis ≈ 1 $
-            lock = float(getattr(spec, "commission_per_lot", 0) or 0) * float(p.volume or 0) / risk_money + cfg.secure_margin_r
-        if self.secure and prog - cfg.secure_gap_spreads * spread / r0 >= lock and (target_r is None or target_r < lock):
-            target_r, what, loud = lock, "Gain sécurisé dès le premier gain (/securise) : stop au-dessus du prix d'entrée", False
-        if target_r is not None:
             if target_r > cur_sl_r + cfg.min_move_r:
                 new_sl = spec.round_price(p.entry_price + sgn * target_r * r0)
-                # stop refusé (trop près du prix pour le courtier) : réessayé quand le prix s'est encore éloigné
-                if new_sl != st.get("sl_refused") or prog > float(st.get("refused_at", 9e9)) + spread / r0:
+                if new_sl != st.get("sl_refused"):
                     res = self.broker.modify(t["ticket"], new_sl, None)
                     if res.ok:
                         st.pop("sl_refused", None)
-                        st.pop("refused_at", None)
                         self.store.update_trade(t["ticket"], sl=res.sl, be_done=1 if target_r >= 0 else 0)
                         self.store.add_trade_event(t["ticket"], f"{what} -> SL {res.sl}")
                         self.event("gestion", f"{p.symbol} #{t['ticket']} {what} -> SL {res.sl} "
@@ -348,7 +321,7 @@ class Guardian:
                                                   "Elle ne peut plus perdre.", notify=True)
                         changed = True
                     else:
-                        st["sl_refused"], st["refused_at"] = new_sl, prog
+                        st["sl_refused"] = new_sl
                         self.event("gestion", f"{p.symbol} #{t['ticket']} stop refusé : {res.message}", "warning")
 
         # ---- 4) objectif : repoussé si ça accélère, rapproché si ça faiblit, placé devant un obstacle
